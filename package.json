@@ -1,0 +1,17 @@
+{
+  "name": "viber-review",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @viber-review/api",
+    "build": "npm run build -w @viber-review/providers && npm run build -w @viber-review/api",
+    "start": "npm run start -w @viber-review/api",
+    "generate-token": "node scripts/generate-token.mjs"
+  }
+}

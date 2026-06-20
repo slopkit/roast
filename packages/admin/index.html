@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Viber Review Admin</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "@viber-kit/": "https://kit.wito.dev/"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="https://kit.wito.dev/viber-kit.css">
+  <link rel="stylesheet" href="admin.css">
+  <link rel="modulepreload" href="https://kit.wito.dev/vk-all.js">
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="/">
+      <span class="logo-mark" aria-hidden="true"></span>
+      <span class="logo-text">Viber Review</span>
+    </a>
+    <nav class="site-nav">
+      <a href="/">Home</a>
+      <a href="/admin/" aria-current="page">Admin</a>
+    </nav>
+    <div class="header-actions">
+      <vk-button variant="ghost" size="sm" onclick="location.href='/'">Back to site</vk-button>
+    </div>
+  </header>
+
+  <main id="app"></main>
+
+  <footer class="site-footer">
+    <span>Viber Review</span>
+    <span class="footer-links">
+      <a href="/">Home</a>
+      <a href="/health">API health</a>
+    </span>
+  </footer>
+
+  <script type="module" src="admin.js"></script>
+</body>
+</html>

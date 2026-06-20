@@ -1,0 +1,100 @@
+const PREFIX = "viber-review";
+
+export function storageKeys(projectId, changeRequestId) {
+  const base = `${PREFIX}:${projectId}:${changeRequestId || "production"}`;
+  return {
+    comments: `${base}:comments`,
+    tracking: `${base}:tracking`,
+    active: `${PREFIX}:active:${projectId}`,
+  };
+}
+
+export function loadComments(keys) {
+  try {
+    const raw = sessionStorage.getItem(keys.comments);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveComments(keys, comments) {
+  sessionStorage.setItem(keys.comments, JSON.stringify(comments));
+}
+
+export function loadTracking(keys) {
+  try {
+    const raw = sessionStorage.getItem(keys.tracking);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveTracking(keys, tracking) {
+  if (tracking) {
+    sessionStorage.setItem(keys.tracking, JSON.stringify(tracking));
+  } else {
+    sessionStorage.removeItem(keys.tracking);
+  }
+}
+
+export function normalizePagePath() {
+  let path = window.location.pathname || "/";
+  if (path.endsWith("/index.html")) {
+    path = path.slice(0, -"/index.html".length) || "/";
+  }
+  if (!path.endsWith("/") && !path.includes(".")) {
+    path += "/";
+  }
+  return path;
+}
+
+export function buildSelector(element) {
+  if (!element || element === document.body) {
+    return "body";
+  }
+  const parts = [];
+  let current = element;
+  let depth = 0;
+  while (current && current !== document.body && depth < 4) {
+    let part = current.tagName.toLowerCase();
+    if (current.id) {
+      part += `#${CSS.escape(current.id)}`;
+      parts.unshift(part);
+      break;
+    }
+    if (current.classList.length) {
+      const classes = [...current.classList]
+        .filter((c) => !c.startsWith("vr-"))
+        .slice(0, 2)
+        .map((c) => `.${CSS.escape(c)}`)
+        .join("");
+      if (classes) {
+        part += classes;
+      }
+    }
+    const parent = current.parentElement;
+    if (parent) {
+      const siblings = [...parent.children].filter((s) => s.tagName === current.tagName);
+      if (siblings.length > 1) {
+        const index = siblings.indexOf(current) + 1;
+        part += `:nth-of-type(${index})`;
+      }
+    }
+    parts.unshift(part);
+    current = current.parentElement;
+    depth += 1;
+  }
+  return parts.join(" > ");
+}
+
+export function elementLabel(element) {
+  const tag = element.tagName.toLowerCase();
+  const text = (element.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
+  return text ? `${tag}: ${text}` : tag;
+}
+
+export function createCommentId() {
+  return `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}

@@ -1,0 +1,26 @@
+## Learned User Preferences
+
+- Do not use Cloudflare Workers; backend is a self-hosted Hono API on Node.
+- Pin Node to the newest version (v26) in `.nvmrc`, `engines`, and Docker.
+- Ship a generic HTML script embed for any site first; defer the Astro integration plugin.
+- Do not port the old dev-agency/website review UI; redesign the shell and port backend logic only.
+- Review shell uses `vk-dock` (tab slot, pin/push/overlay, resize), `vk-popover` for comments, and `vk-command-palette` (⌘K); port logic only from website toolbar.
+- Isolate review UI styles with shadow DOM for panel chrome, Viber Kit CSS loaded inside shadow only, and light DOM for pins/overlay.
+- Prefer per-site script embed over a review portal with iframe for v1 (direct DOM access, no framing/CSP issues).
+- Build admin, landing, and review UIs with Viber Kit web components (no React/Vue build step); match kit visual design.
+- Don't oversell Viber Kit in product copy (landing, docs).
+- Abstract VCS behind a provider interface; avoid GitLab-specific coupling in API routes and toolbar.
+- Keep admin project onboarding minimal: GitLab URL (default gitlab.com), token, and project picker.
+
+## Learned Workspace Facts
+
+- viber-review generalizes the dev-agency/website visual-review system into a public multi-project service.
+- Backend stack is Hono on Node 26 with SQLite project storage and admin at `/admin`.
+- Service is self-hosted at a user-controlled URL (e.g. `review.wito.dev`), not embedded in client sites.
+- Client integration is a generic HTML script tag; `@viber-review/astro` is deferred.
+- `packages/providers` defines `ReviewProvider`; GitLab is v1, GitHub/Bitbucket are stubs.
+- Review shell and admin UI consume Viber Kit via importmap from kit.wito.dev.
+- `vk-dock` and anchored `vk-popover` shipped in viber-kit; original request in `docs/viber-kit-feature-request.md`.
+- Reference implementation to port logic from: dev-agency/website `workers/visual-review/*` and `public/visual-review/toolbar.js`.
+- Marketing landing page lives in `packages/landing` at `/`.
+- Admin supports email signup; `ADMIN_PASSWORD` is optional legacy login (disable signup with `SIGNUP_DISABLED`).

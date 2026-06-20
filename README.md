@@ -1,30 +1,54 @@
 # Viber Review
 
-Agentic page editor for [Viber Kit](https://gitlab.techtailors.net/dev-agency/viber-kit) — visual canvas, AI chat panel, component tree, and export to static HTML.
+Public visual review service — embeddable toolbar, Hono API, GitLab integration (v1).
 
-Consumes `@viber-kit/components` via importmap. No build step for the editor shell; ESM modules throughout.
+Replaces the per-site visual review workers in [dev-agency/website](https://gitlab.techtailors.net/dev-agency/website) with a multi-project hosted service.
 
-## Related repositories
+## Stack
 
-| Repository | Role |
+| Layer | Technology |
 |---|---|
-| [viber-kit](https://gitlab.techtailors.net/dev-agency/viber-kit) | Web component library (`vk-*`) |
-| **viber-review** (this repo) | Page editor, GitLab integration, Cursor bridge |
+| API | Hono on Node 26, SQLite |
+| Admin | Static HTML at `/admin` |
+| Toolbar | ESM embed script |
+| VCS | `ReviewProvider` abstraction; GitLab v1 |
+
+## Quick start
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:8787/admin/ and sign up, or use legacy login with `ADMIN_PASSWORD` only (no email).
+
+Set env vars for production:
+
+- `ADMIN_PASSWORD` — optional legacy single-password login (omit email on sign-in)
+- `SIGNUP_DISABLED` — set to `true` to disable public registration
+- `ADMIN_ENCRYPTION_KEY` — encrypts stored GitLab tokens
+- `DATABASE_PATH` — SQLite file path
+- `PORT` — default 8787
 
 ## Project structure
 
 ```
 viber-review/
-├── plan.md              Development roadmap
-├── packages/review/     Page editor app (canvas, panels, export)
-├── git-integration/     GitLab API module (files, MRs, pipelines)
-├── cursor-bridge/       Remote agent session bridge (Cursor IDE)
-└── docs/                Documentation
+├── packages/
+│   ├── api/          Hono server, /v1/* + /admin/api/*
+│   ├── providers/    ReviewProvider + GitLab adapter
+│   ├── toolbar/      Embed script (toolbar.js)
+│   ├── landing/      Marketing site at /
+│   └── admin/        Admin UI
+├── scripts/
+│   └── generate-token.mjs
+└── docs/
+    └── embed.md
 ```
 
-## Status
+## Client embed
 
-Early planning — see [plan.md](plan.md) for phases and milestones.
+See [docs/embed.md](docs/embed.md).
 
 ## License
 

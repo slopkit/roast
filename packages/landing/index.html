@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Visual review for live preview sites. Pin comments on any page, submit to GitLab merge requests, track approval workflows.">
+  <title>Viber Review — Visual review for the web</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "@viber-kit/": "https://kit.wito.dev/"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="https://kit.wito.dev/viber-kit.css">
+  <link rel="stylesheet" href="landing.css">
+</head>
+<body>
+  <header class="site-header reveal">
+    <a class="logo" href="/">
+      <span class="logo-mark" aria-hidden="true"></span>
+      <span class="logo-text">Viber Review</span>
+    </a>
+    <nav class="site-nav">
+      <a href="#workflow">Workflow</a>
+      <a href="#features">Features</a>
+      <a href="#embed">Embed</a>
+    </nav>
+    <div class="header-actions">
+      <vk-button variant="ghost" size="sm" onclick="location.href='/admin/'">Admin</vk-button>
+      <vk-button variant="primary" size="sm" onclick="location.href='#embed'">Get started</vk-button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="hero-eyebrow reveal reveal-d1">
+          <vk-badge variant="info">Visual review</vk-badge>
+        </div>
+        <h1 class="hero-title reveal reveal-d2">
+          Pin feedback<br>
+          <em>where it belongs</em>
+        </h1>
+        <p class="hero-lede reveal reveal-d3">
+          Drop a script tag on any preview deployment. Reviewers click the page,
+          leave pinned comments, and submit straight into your merge request —
+          labels, pipelines, and agent workflows included.
+        </p>
+        <div class="hero-cta reveal reveal-d4">
+          <vk-button variant="primary" size="lg" onclick="location.href='/admin/'">
+            Open admin
+          </vk-button>
+          <vk-button variant="secondary" size="lg" onclick="document.getElementById('embed').scrollIntoView({behavior:'smooth'})">
+            View embed guide
+          </vk-button>
+        </div>
+        <div class="hero-stats reveal reveal-d5">
+          <vk-stat title="Integration" value="1 script" description="Any HTML site" variant="outlined"></vk-stat>
+          <vk-stat title="Backend" value="Hono" description="Self-hosted API" variant="outlined"></vk-stat>
+          <vk-stat title="VCS" value="GitLab" description="Provider abstraction" variant="outlined"></vk-stat>
+        </div>
+      </div>
+
+      <div class="hero-visual reveal reveal-d3">
+        <div class="browser-frame">
+          <div class="browser-chrome">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="url-bar">preview.example.com/about</span>
+            <vk-tag size="sm">MR !42</vk-tag>
+          </div>
+          <div class="browser-body">
+            <div class="mock-page">
+              <div class="mock-nav"></div>
+              <div class="mock-hero-block"></div>
+              <div class="mock-grid">
+                <div class="mock-card"></div>
+                <div class="mock-card"></div>
+                <div class="mock-card"></div>
+              </div>
+            </div>
+            <button type="button" class="mock-pin pin-1" aria-hidden="true"><span>1</span></button>
+            <button type="button" class="mock-pin pin-2" aria-hidden="true"><span>2</span></button>
+            <button type="button" class="mock-pin pin-3" aria-hidden="true"><span>3</span></button>
+            <aside class="mock-dock" aria-hidden="true">
+              <div class="mock-dock-head">Review <vk-badge>3</vk-badge></div>
+              <div class="mock-dock-line"></div>
+              <div class="mock-dock-line short"></div>
+              <div class="mock-dock-cta">Submit (3)</div>
+            </aside>
+          </div>
+        </div>
+        <vk-callout variant="info" class="floating-callout">
+          Pinned panel on desktop · overlay on mobile
+        </vk-callout>
+      </div>
+    </section>
+
+    <section id="workflow" class="section workflow-section">
+      <div class="section-head reveal">
+        <p class="section-label">Workflow</p>
+        <h2>From preview to merged</h2>
+        <p class="section-desc">The same flow teams already use — now as a service any project can embed.</p>
+      </div>
+      <vk-steps
+        class="workflow-steps reveal"
+        orientation="horizontal"
+        labels="Preview deploys,Pin &amp; comment,Submit review,Approve &amp; merge"
+        current="1"
+      ></vk-steps>
+    </section>
+
+    <section id="features" class="section features-section">
+      <div class="section-head reveal">
+        <p class="section-label">Features</p>
+        <h2>Everything reviewers need.<br>Nothing the page doesn&rsquo;t.</h2>
+      </div>
+      <div class="feature-grid">
+        <vk-card variant="elevated" hoverable class="feature-card reveal">
+          <span slot="header">Per-site embed</span>
+          <p>A generic <code>&lt;script&gt;</code> tag on any HTML site. Toolbar UI stays isolated from your page styles; comment pins render in the page DOM.</p>
+        </vk-card>
+        <vk-card variant="elevated" hoverable class="feature-card feature-card-accent reveal">
+          <span slot="header">Review panel</span>
+          <p>Side panel for drafts, submit, and status. Comment mode pins feedback to elements. Optional push layout on large screens.</p>
+        </vk-card>
+        <vk-card variant="elevated" hoverable class="feature-card reveal">
+          <span slot="header">Multi-project API</span>
+          <p>One hosted service, many repos. SQLite project registry, encrypted tokens, CORS per origin. Provider abstraction with GitLab v1 and room for GitHub later.</p>
+        </vk-card>
+        <vk-card variant="elevated" hoverable class="feature-card reveal">
+          <span slot="header">Automation hooks</span>
+          <p>Submit can call your webhook with structured context. Status labels track <code>changing → ready → approved</code> through CI and review.</p>
+        </vk-card>
+      </div>
+    </section>
+
+    <section id="embed" class="section embed-section">
+      <div class="embed-layout">
+        <div class="embed-copy reveal">
+          <p class="section-label">Embed</p>
+          <h2>Two lines on your preview site</h2>
+          <p class="section-desc">Register the project in admin, generate a token in CI, add the script to your preview layout. Done.</p>
+          <ul class="embed-checklist">
+            <li>HMAC-scoped tokens per change request</li>
+            <li>Legacy <code>/v1/mrs</code> aliases for existing pipelines</li>
+            <li><code>data-vr-source</code> for optional source locate</li>
+          </ul>
+          <vk-button variant="primary" onclick="location.href='/admin/'">Register a project</vk-button>
+        </div>
+        <div class="code-examples reveal">
+          <vk-tabs id="embed-code-tabs" labels="preview.html,generate-token">
+            <div>
+              <vk-source-code lang="html" linenumbers>&lt;link rel="stylesheet" href="https://review.example.com/toolbar.css"&gt;
+&lt;script
+  src="https://review.example.com/toolbar.js"
+  type="module"
+  defer
+  data-review-api-url="https://review.example.com"
+  data-project-id="291"
+  data-change-request-id="35"
+  data-remote-url="https://gitlab.example.com"
+  data-project-path="group/site"
+  data-review-token="…"
+  data-mode="preview"
+&gt;&lt;/script&gt;</vk-source-code>
+            </div>
+            <div>
+              <vk-source-code lang="text" linenumbers>npm run generate-token -- \
+  --secret="$VISUAL_REVIEW_SECRET" \
+  --project-id=291 \
+  --mr=35</vk-source-code>
+            </div>
+          </vk-tabs>
+        </div>
+      </div>
+    </section>
+
+    <section class="section cta-section reveal">
+      <vk-card variant="elevated" class="cta-card">
+        <div class="cta-inner">
+          <div>
+            <h2>Ready to review in context?</h2>
+            <p>Self-host the API, register your first project, and dogfood on your next preview deploy.</p>
+          </div>
+          <div class="cta-buttons">
+            <vk-button variant="primary" size="lg" onclick="location.href='/admin/'">Launch admin</vk-button>
+            <vk-button variant="ghost" size="lg" onclick="location.href='/health'">API health</vk-button>
+          </div>
+        </div>
+      </vk-card>
+    </section>
+  </main>
+
+  <footer class="site-footer reveal">
+    <span>Viber Review</span>
+    <span class="footer-links">
+      <a href="/admin/">Admin</a>
+    </span>
+  </footer>
+
+  <script type="module" src="landing.js"></script>
+</body>
+</html>
