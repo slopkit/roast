@@ -10,7 +10,6 @@ import {
   sessionUserIdFromContext,
   setAdminSessionCookie,
   SESSION_COOKIE,
-  verifyLegacyAdminPassword,
 } from "../admin-auth.js";
 import type { ProjectStore } from "../projects.js";
 import { jsonResponse } from "../review-auth.js";
@@ -28,8 +27,6 @@ import {
   isGitLabOAuthConfigured,
   storePendingOAuthToken,
 } from "../gitlab-oauth.js";
-
-export const LEGACY_USER_ID = "__legacy_admin__";
 
 function requestOrigin(c: Context): string {
   return publicOriginFromRequest(c.req.url, (name) => c.req.header(name));
@@ -50,7 +47,7 @@ function gitlabOAuthRedirectUri(c: Context): string {
 export function createAdminRoutes(
   store: ProjectStore,
   userStore: UserStore,
-  options: { adminPassword: string; signupDisabled?: boolean },
+  options: { signupDisabled?: boolean } = {},
 ) {
   const app = new Hono();
   const signupDisabled = options.signupDisabled ?? false;
@@ -80,12 +77,6 @@ export function createAdminRoutes(
     const userId = getSessionUserId(getCookie(c, SESSION_COOKIE));
     if (!userId) {
       return jsonResponse({ ok: true, user: null });
-    }
-    if (userId === LEGACY_USER_ID) {
-      return jsonResponse({
-        ok: true,
-        user: { id: LEGACY_USER_ID, email: "admin@local", name: "Admin" },
-      });
     }
     const user = userStore.getById(userId);
     if (!user) {
@@ -133,34 +124,21 @@ export function createAdminRoutes(
     const email = (body.email || "").trim().toLowerCase();
     const password = body.password || "";
 
-    if (email) {
-      const user = userStore.getByEmail(email);
-      if (!user || !(await userStore.verifyPassword(user, password))) {
-        return jsonResponse({ error: "Invalid email or password" }, 401);
-      }
-      const sessionId = createAdminSession(user.id);
-      setAdminSessionCookie(c, sessionId);
-      return c.json(
-        { ok: true, user: userStore.toPublic(user) },
-        200,
-        { "Cache-Control": "no-store" },
-      );
+    if (!email) {
+      return jsonResponse({ error: "Email is required" }, 400);
     }
 
-    if (await verifyLegacyAdminPassword(options.adminPassword, password)) {
-      const sessionId = createAdminSession(LEGACY_USER_ID);
-      setAdminSessionCookie(c, sessionId);
-      return c.json(
-        {
-          ok: true,
-          user: { id: LEGACY_USER_ID, email: "admin@local", name: "Admin" },
-        },
-        200,
-        { "Cache-Control": "no-store" },
-      );
+    const user = userStore.getByEmail(email);
+    if (!user || !(await userStore.verifyPassword(user, password))) {
+      return jsonResponse({ error: "Invalid email or password" }, 401);
     }
-
-    return jsonResponse({ error: "Invalid email or password" }, 401);
+    const sessionId = createAdminSession(user.id);
+    setAdminSessionCookie(c, sessionId);
+    return c.json(
+      { ok: true, user: userStore.toPublic(user) },
+      200,
+      { "Cache-Control": "no-store" },
+    );
   });
 
   app.post("/logout", async (c) => {
@@ -231,20 +209,9 @@ export function createAdminRoutes(
 
   app.use("/*", adminSessionMiddleware());
 
-  function ownerScope(userId: string) {
-    return userId === LEGACY_USER_ID ? undefined : userId;
-  }
-
-  function listProjectsForUser(userId: string) {
-    if (userId === LEGACY_USER_ID) {
-      return store.list();
-    }
-    return store.list(userId);
-  }
-
   app.get("/projects", (c) => {
     const userId = sessionUserIdFromContext(c)!;
-    const projects = listProjectsForUser(userId).map((project) => ({
+    const projects = store.list(userId).map((project) => ({
       id: project.id,
       provider: project.provider,
       remoteUrl: project.remoteUrl,
@@ -327,7 +294,7 @@ export function createAdminRoutes(
           automationWebhookUrl: null,
           cursorBotUsername: "agentpol-bot",
         },
-        ownerScope(userId),
+        userId,
       );
 
       const provider = createProvider(project);
@@ -372,7 +339,7 @@ export function createAdminRoutes(
         projectPath: body.projectPath ? String(body.projectPath) : undefined,
         accessToken: body.accessToken ? String(body.accessToken) : undefined,
       },
-      ownerScope(userId),
+      userId,
     );
 
     if (!updated) {
@@ -404,7 +371,7 @@ export function createAdminRoutes(
 
   app.delete("/projects/:id", (c) => {
     const userId = sessionUserIdFromContext(c)!;
-    const deleted = store.delete(c.req.param("id"), ownerScope(userId));
+    const deleted = store.delete(c.req.param("id"), userId);
     if (!deleted) {
       return jsonResponse({ error: "Project not found" }, 404);
     }
@@ -413,7 +380,7 @@ export function createAdminRoutes(
 
   app.post("/projects/:id/rotate-secret", (c) => {
     const userId = sessionUserIdFromContext(c)!;
-    const secret = store.rotateSecret(c.req.param("id"), ownerScope(userId));
+    const secret = store.rotateSecret(c.req.param("id"), userId);
     if (!secret) {
       return jsonResponse({ error: "Project not found" }, 404);
     }
@@ -422,7 +389,7 @@ export function createAdminRoutes(
 
   app.get("/projects/:id/secret", (c) => {
     const userId = sessionUserIdFromContext(c)!;
-    const project = store.get(c.req.param("id"), ownerScope(userId));
+    const project = store.get(c.req.param("id"), userId);
     if (!project) {
       return jsonResponse({ error: "Project not found" }, 404);
     }
@@ -431,7 +398,7 @@ export function createAdminRoutes(
 
   app.get("/projects/:id/review-link", async (c) => {
     const userId = sessionUserIdFromContext(c)!;
-    const project = store.get(c.req.param("id"), ownerScope(userId));
+    const project = store.get(c.req.param("id"), userId);
     if (!project) {
       return jsonResponse({ error: "Project not found" }, 404);
     }

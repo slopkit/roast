@@ -14,7 +14,7 @@ Self-host the Hono API + static admin/toolbar/landing on your infrastructure. Pr
 
 ```bash
 cp .env.example .env
-# Edit ADMIN_ENCRYPTION_KEY (required), optional ADMIN_PASSWORD
+# Edit ADMIN_ENCRYPTION_KEY (required)
 ```
 
 2. Pull and start:
@@ -30,7 +30,7 @@ docker compose up -d
 curl -sS https://roast.slopkit.dev/health
 ```
 
-4. Open `/admin/`, sign up (or legacy login), register your GitLab project.
+4. Open `/admin/`, sign up or sign in, and register your GitLab project.
 
 ## GitLab CI/CD
 
@@ -49,8 +49,6 @@ Set these on the **slopkit/roast** GitLab project (or group). Push uses in-clust
 | `ADMIN_ENCRYPTION_KEY` | Encrypts stored GitLab tokens (required in production) |
 | `GITLAB_OAUTH_CLIENT_ID` | GitLab OAuth app ID for admin |
 | `GITLAB_OAUTH_CLIENT_SECRET` | GitLab OAuth app secret |
-
-`ADMIN_PASSWORD` is for Docker Compose / local dev only unless referenced as `variables.ADMIN_PASSWORD` in [`deploy.nix`](../deploy.nix).
 
 Non-secret and secret env live in `app.env` (Kubernetes Secret). Use `{ variables, ... }:` and reference CI values as `variables.NAME`; Push discovers required GitLab CI/CD variables from those references (SlopKit Push `@1.0.5`+). Plain attrsets work for apps without CI variables.
 

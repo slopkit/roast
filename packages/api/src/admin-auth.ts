@@ -1,4 +1,3 @@
-import bcrypt from "bcryptjs";
 import type { Context, Next } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { randomBytes } from "node:crypto";
@@ -11,19 +10,6 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>();
-
-export async function verifyLegacyAdminPassword(
-  adminPassword: string,
-  candidate: string,
-): Promise<boolean> {
-  if (!adminPassword || !candidate) {
-    return false;
-  }
-  if (adminPassword.startsWith("$2")) {
-    return bcrypt.compare(candidate, adminPassword);
-  }
-  return candidate === adminPassword;
-}
 
 export function createAdminSession(userId: string): string {
   const id = randomBytes(24).toString("base64url");

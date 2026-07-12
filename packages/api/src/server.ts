@@ -35,9 +35,6 @@ const port = Number(process.env.PORT || 8787);
 const publicOrigin =
   process.env.SLOPKIT_ROAST_PUBLIC_URL?.replace(/\/$/, "") || `http://localhost:${port}`;
 const databasePath = process.env.DATABASE_PATH || join(repoRoot, "data", "slopkit-roast.db");
-const adminPassword = isProduction
-  ? (process.env.ADMIN_PASSWORD?.trim() ?? "")
-  : (process.env.ADMIN_PASSWORD || "changeme");
 const encryptionKey = requireEnv(
   "ADMIN_ENCRYPTION_KEY",
   process.env.ADMIN_ENCRYPTION_KEY,
@@ -73,7 +70,7 @@ app.get("/health", (c) => c.json({ ok: true, service: "slopkit-roast" }));
 
 app.route("/v1", createReviewRoutes(store, draftStore));
 app.route("/open", createOpenRoutes(store, databasePath));
-app.route("/admin/api", createAdminRoutes(store, userStore, { adminPassword, signupDisabled }));
+app.route("/admin/api", createAdminRoutes(store, userStore, { signupDisabled }));
 
 const adminDir = join(repoRoot, "packages/admin");
 const toolbarDir = join(repoRoot, "packages/toolbar");

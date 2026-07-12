@@ -1,17 +1,8 @@
 # Slopkit Roast
 
-Public visual review service — embeddable toolbar, Hono API, GitLab integration (v1).
+Hosted visual review for web previews — pin comments on live pages and sync feedback to GitLab merge requests.
 
-Replaces the per-site visual review workers in [dev-agency/website](https://gitlab.techtailors.net/dev-agency/website) with a multi-project hosted service.
-
-## Stack
-
-| Layer | Technology |
-|---|---|
-| API | Hono on Node 26, SQLite |
-| Admin | Static HTML at `/admin` |
-| Toolbar | ESM embed script |
-| VCS | `ReviewProvider` abstraction; GitLab v1 |
+Register GitLab projects in admin, embed a script on preview deployments, and review in the browser. Production: [roast.slopkit.dev](https://roast.slopkit.dev).
 
 ## Quick start
 
@@ -20,47 +11,56 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:8787/admin/ and sign up, or use legacy login with `ADMIN_PASSWORD` only (no email).
+Open http://localhost:8787/admin/ and **sign up** with email and password, or **sign in with GitLab** when OAuth is configured.
 
-**Try the toolbar on a sample page:**
+**Try the toolbar on the built-in sample page:**
 
 ```bash
 npm run sample
 ```
 
-Then open http://localhost:8787/sample/ — click the **Review** tab, switch to **Comment** mode, and pin feedback on the page.
+Open http://localhost:8787/sample/ — use the **Review** tab, switch to **Comment** mode, and pin feedback on the page.
 
-Set env vars for production:
+## Configuration
 
-- `ADMIN_PASSWORD` — optional legacy single-password login (omit email on sign-in)
-- `ADMIN_ENCRYPTION_KEY` — encrypts stored GitLab tokens
-- `GITLAB_OAUTH_CLIENT_ID` / `GITLAB_OAUTH_CLIENT_SECRET` — optional; enables **Connect with GitLab** in admin
-- `DATABASE_PATH` — SQLite file path
-- `PORT` — default 8787
+Copy `.env.example` to `.env` for local development. Important variables:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `ADMIN_ENCRYPTION_KEY` | production | Encrypts stored GitLab tokens |
+| `GITLAB_OAUTH_CLIENT_ID` / `GITLAB_OAUTH_CLIENT_SECRET` | no | GitLab OAuth — sign-in, sign-up, and **Connect with GitLab** in admin |
+| `SLOPKIT_ROAST_PUBLIC_URL` | production | Public base URL (OAuth callbacks, embed links) |
+| `SIGNUP_DISABLED` | no | Set to `true` to block new account registration |
+| `DEFAULT_GITLAB_URL` | no | Default GitLab instance (default `https://gitlab.com`) |
+| `DATABASE_PATH` | no | SQLite file path (default `./data/slopkit-roast.db`) |
+| `PORT` | no | HTTP port (default `8787`) |
+
+OAuth redirect URI (register in your GitLab OAuth app):  
+`https://<your-domain>/admin/api/gitlab/oauth/callback` — scopes: `api`, `read_user`.
 
 ## Deploy
 
-See [docs/deploy.md](docs/deploy.md) for Docker Compose and GitLab CI. Dogfood on dev-agency/website: [integrations/dev-agency-website/README.md](integrations/dev-agency-website/README.md).
+See [docs/deploy.md](docs/deploy.md) for Docker Compose and GitLab CI (SlopKit Push → k8s).
 
-## Project structure
-
-```
-slopkit-roast/
-├── packages/
-│   ├── api/          Hono server, /v1/* + /admin/api/*
-│   ├── providers/    ReviewProvider + GitLab adapter
-│   ├── toolbar/      Embed script (toolbar.js)
-│   ├── landing/      Marketing site at /
-│   └── admin/        Admin UI
-├── scripts/
-│   └── generate-token.mjs
-└── docs/
-    └── embed.md
-```
+Admin setup and project onboarding: [docs/admin-setup.md](docs/admin-setup.md).
 
 ## Client embed
 
-See [docs/embed.md](docs/embed.md).
+See [docs/embed.md](docs/embed.md) for the HTML script tag and CI token generation.
+
+## Project layout
+
+```
+packages/
+├── api/        API and static file server
+├── providers/  GitLab integration
+├── toolbar/    Embed script (toolbar.js)
+├── admin/      Admin UI at /admin/
+├── landing/    Marketing site at /
+└── sample/     Demo page at /sample/
+docs/           Deploy, embed, and admin guides
+scripts/        generate-token.mjs, sample seed
+```
 
 ## License
 

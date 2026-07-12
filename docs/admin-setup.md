@@ -7,7 +7,7 @@ The default GitLab instance is **https://gitlab.com**. Override with `DEFAULT_GI
 ## First login
 
 1. Open `https://roast.slopkit.dev/admin/` (or your deploy URL).
-2. **Sign up** with email + password, or use **legacy login** with `ADMIN_PASSWORD` only (leave email blank).
+2. **Sign up** with email + password, or **sign in with GitLab** when OAuth is configured.
 
 ## Register a project
 
