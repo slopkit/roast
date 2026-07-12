@@ -14,7 +14,7 @@ Self-host the Hono API + static admin/toolbar/landing on your infrastructure. Pr
 
 ```bash
 cp .env.example .env
-# Edit ADMIN_ENCRYPTION_KEY (required), optional ADMIN_PASSWORD / SIGNUP_DISABLED
+# Edit ADMIN_ENCRYPTION_KEY (required), optional ADMIN_PASSWORD
 ```
 
 2. Pull and start:

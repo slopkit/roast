@@ -6,7 +6,6 @@ Register GitLab projects and configure CI for client sites.
 
 1. Open `https://roast.slopkit.dev/admin/` (or your deploy URL).
 2. **Sign up** with email + password, or use **legacy login** with `ADMIN_PASSWORD` only (leave email blank).
-3. Set `SIGNUP_DISABLED=true` in production if you do not want public registration.
 
 ## Register a project
 

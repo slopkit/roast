@@ -13,6 +13,7 @@ COPY packages/api packages/api
 COPY packages/admin packages/admin
 COPY packages/toolbar packages/toolbar
 COPY packages/landing packages/landing
+COPY packages/sample packages/sample
 COPY scripts scripts
 
 RUN npm run build

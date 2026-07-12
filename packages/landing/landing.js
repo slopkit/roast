@@ -1,4 +1,4 @@
-await import("@viber-kit/vk-all.js");
+await import("@slopkit/vk-all.js");
 
 function applyCodeTheme() {
   const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -9,6 +9,33 @@ function applyCodeTheme() {
 
 applyCodeTheme();
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyCodeTheme);
+
+async function checkHealth() {
+  const pill = document.getElementById("health-pill");
+  const copy = document.getElementById("health-copy");
+  const footerLink = document.getElementById("footer-health");
+  if (!pill || !copy) return;
+
+  try {
+    const response = await fetch("/health", { headers: { Accept: "application/json" } });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data.ok) {
+      pill.textContent = "Online";
+      pill.classList.add("is-ok");
+      copy.textContent = `Service ${data.service || "slopkit-roast"} responded OK. The API, admin, sample, and toolbar are all served from this host.`;
+      if (footerLink) footerLink.textContent = "API ✓";
+    } else {
+      throw new Error(`HTTP ${response.status}`);
+    }
+  } catch (err) {
+    pill.textContent = "Unreachable";
+    pill.classList.add("is-bad");
+    copy.textContent = `Could not reach /health (${err.message}). If you are self-hosting, start the API first.`;
+    if (footerLink) footerLink.textContent = "API ✗";
+  }
+}
+
+checkHealth();
 
 const revealEls = document.querySelectorAll(".reveal");
 const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

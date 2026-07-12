@@ -17,18 +17,19 @@ import {
   storageKeys,
 } from "./state.js";
 
-const KIT_BASE = "https://kit.wito.dev/";
+const KIT_BASE = "https://ui.slopkit.dev/";
+const KIT_CSS = "slopkit-ui.css";
 
 async function loadKit() {
   await import(`${KIT_BASE}vk-all.js`);
 }
 
 function ensureKitCss() {
-  if (document.querySelector('link[data-viber-kit]')) return;
+  if (document.querySelector("link[data-slopkit-ui]")) return;
   const link = document.createElement("link");
   link.rel = "stylesheet";
-  link.href = `${KIT_BASE}viber-kit.css`;
-  link.dataset.viberKit = "";
+  link.href = `${KIT_BASE}${KIT_CSS}`;
+  link.dataset.slopkitUi = "";
   document.head.appendChild(link);
 }
 
@@ -102,7 +103,7 @@ export async function bootstrapReviewShell(script) {
 
   const style = document.createElement("link");
   style.rel = "stylesheet";
-  style.href = `${KIT_BASE}viber-kit.css`;
+  style.href = `${KIT_BASE}${KIT_CSS}`;
   shadow.appendChild(style);
 
   const shellStyle = document.createElement("style");
