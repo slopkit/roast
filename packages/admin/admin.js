@@ -717,7 +717,7 @@ async function main() {
   }
 
   const [, meResult] = await Promise.all([
-    import("@viber-kit/vk-all.js"),
+    import("@slopkit/vk-all.js"),
     api("/me").catch(() => ({ user: null })),
   ]);
 

@@ -15,4 +15,4 @@ Self-hosted visual review service — embeddable toolbar, Hono API, GitLab integ
 
 ## External
 
-- [Viber Kit](https://kit.wito.dev/) — `vk-*` web components used by admin and toolbar
+- [SlopKit UI](https://ui.slopkit.dev/) — `vk-*` web components used by admin and toolbar

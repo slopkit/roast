@@ -23,7 +23,7 @@
 - Client integration is a generic HTML script tag; `@slopkit/roast-astro` is deferred.
 - `/sample/` demo is always available in production; sample project auto-seeds on API startup.
 - `packages/providers` defines `ReviewProvider`; GitLab is v1, GitHub/Bitbucket are stubs.
-- Review shell and admin UI consume Viber Kit via importmap from kit.wito.dev (`slopkit/ui`).
+- Review shell and admin UI consume SlopKit UI via importmap from ui.slopkit.dev (`slopkit/ui`).
 - Reference implementation to port logic from: dev-agency/website `workers/visual-review/*` and `public/visual-review/toolbar.js`.
 - Marketing landing page lives in `packages/landing` at `/`.
 - Admin supports email signup; `ADMIN_PASSWORD` is optional legacy login. GitLab OAuth when `GITLAB_OAUTH_CLIENT_ID`/`GITLAB_OAUTH_CLIENT_SECRET` are set; manual PAT remains fallback.

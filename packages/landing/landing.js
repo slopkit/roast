@@ -1,4 +1,4 @@
-await import("@viber-kit/vk-all.js");
+await import("@slopkit/vk-all.js");
 
 function applyCodeTheme() {
   const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
