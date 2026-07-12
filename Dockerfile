@@ -6,7 +6,7 @@ COPY package.json package-lock.json* ./
 COPY packages/providers/package.json packages/providers/
 COPY packages/api/package.json packages/api/
 
-RUN npm install --workspace=@slopkit-roast/api --workspace=@slopkit-roast/providers
+RUN npm install --workspace=@slopkit/roast-api --workspace=@slopkit/roast-providers
 
 COPY packages/providers packages/providers
 COPY packages/api packages/api
@@ -24,4 +24,4 @@ EXPOSE 8787
 
 VOLUME ["/data"]
 
-CMD ["npm", "run", "start", "-w", "@slopkit-roast/api"]
+CMD ["npm", "run", "start", "-w", "@slopkit/roast-api"]

@@ -6,7 +6,7 @@ import {
   verifyToken,
   type ReviewMeta,
   type TokenPayload,
-} from "@slopkit-roast/providers";
+} from "@slopkit/roast-providers";
 import type { ProjectStore } from "./projects.js";
 
 export interface ReviewContext {

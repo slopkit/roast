@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import type { ProjectRecord, ProviderKind } from "@slopkit-roast/providers";
+import type { ProjectRecord, ProviderKind } from "@slopkit/roast-providers";
 import { decryptSecret, encryptSecret, generateProjectId, generateReviewSecret } from "./crypto.js";
 
 export interface ProjectInput {

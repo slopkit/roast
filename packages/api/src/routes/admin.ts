@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
-import { createProvider, issueChangeRequestToken, listAccessibleGitLabProjects, normalizeGitLabUrl } from "@slopkit-roast/providers";
+import { createProvider, issueChangeRequestToken, listAccessibleGitLabProjects, normalizeGitLabUrl } from "@slopkit/roast-providers";
 import {
   adminSessionMiddleware,
   clearAdminSessionCookie,

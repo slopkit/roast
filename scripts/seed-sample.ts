@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { issueChangeRequestToken } from "@slopkit-roast/providers";
+import { issueChangeRequestToken } from "@slopkit/roast-providers";
 import { ProjectStore } from "../packages/api/src/projects.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));

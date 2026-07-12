@@ -48,7 +48,7 @@ The editor does **not** duplicate components. It loads Viber Kit via importmap:
 {
   "imports": {
     "@viber-kit/": "https://kit.wito.dev/",
-    "@slopkit-roast/": "./packages/review/"
+    "@slopkit/roast/": "./packages/review/"
   }
 }
 </script>

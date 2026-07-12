@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import {
   issueChangeRequestToken,
   isProductionBootstrapToken,
-} from "@slopkit-roast/providers";
+} from "@slopkit/roast-providers";
 import type { ProjectStore } from "../projects.js";
 import type { DraftStore } from "../drafts.js";
 import {

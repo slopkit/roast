@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { normalizeGitLabUrl } from "@slopkit-roast/providers";
+import { normalizeGitLabUrl } from "@slopkit/roast-providers";
 
 interface OAuthState {
   userId: string;
