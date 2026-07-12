@@ -1,6 +1,6 @@
 # Deploying Viber Review
 
-Self-host the Hono API + static admin/toolbar/landing on your infrastructure. Production target: `https://review.wito.dev` (or your domain).
+Self-host the Hono API + static admin/toolbar/landing on your infrastructure. Production target: `https://review.slopkit.dev` (or your domain).
 
 ## Requirements
 
@@ -27,14 +27,14 @@ docker compose up -d
 3. Verify:
 
 ```bash
-curl -sS https://review.wito.dev/health
+curl -sS https://review.slopkit.dev/health
 ```
 
 4. Open `/admin/`, sign up (or legacy login), register your GitLab project.
 
 ## GitLab CI/CD
 
-The repo includes [`.gitlab-ci.yml`](../.gitlab-ci.yml) and deploys to **https://review.wito.dev** via [dev-agency/deployer](https://gitlab.techtailors.net/dev-agency/deployer).
+The repo includes [`.gitlab-ci.yml`](../.gitlab-ci.yml) and deploys to **https://review.slopkit.dev** via [dev-agency/deployer](https://gitlab.techtailors.net/dev-agency/deployer).
 
 | Job | When | Action |
 |---|---|---|

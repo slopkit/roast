@@ -15,7 +15,7 @@ In website project → Settings → CI/CD → Variables:
 | Variable | Value |
 |---|---|
 | `VISUAL_REVIEW_SECRET` | From admin (masked) |
-| `VISUAL_REVIEW_API_URL` | e.g. `https://review.wito.dev` |
+| `VISUAL_REVIEW_API_URL` | e.g. `https://review.slopkit.dev` |
 
 ## 2. Generate token in preview jobs
 

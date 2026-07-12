@@ -11,12 +11,13 @@
 - Don't oversell Viber Kit in product copy (landing, docs).
 - Abstract VCS behind a provider interface; avoid GitLab-specific coupling in API routes and toolbar.
 - Keep admin project onboarding minimal: GitLab URL (default gitlab.com), OAuth connect or token, and project picker.
+- Load local `.env` in dev via `tsx --env-file=.env`.
 
 ## Learned Workspace Facts
 
 - viber-review generalizes the dev-agency/website visual-review system into a public multi-project service.
 - Backend stack is Hono on Node 26 with SQLite project storage and admin at `/admin`.
-- Service is self-hosted at a user-controlled URL (e.g. `review.wito.dev`), not embedded in client sites.
+- Service is self-hosted at `review.slopkit.dev`, not embedded in client sites; production deploys via GitLab CI + dev-agency/deployer (`deploy.nix`, `flake.nix`).
 - Client integration is a generic HTML script tag; `@viber-review/astro` is deferred.
 - `packages/providers` defines `ReviewProvider`; GitLab is v1, GitHub/Bitbucket are stubs.
 - Review shell and admin UI consume Viber Kit via importmap from kit.wito.dev.

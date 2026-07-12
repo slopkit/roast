@@ -10,7 +10,7 @@ stages:
 variables:
   DEPLOY_NIX: deploy.nix
   DOCKER_REGISTRY: $CI_REGISTRY_IMAGE
-  DEPLOYER_ROOT_DOMAIN: wito.dev
+  DEPLOYER_ROOT_DOMAIN: slopkit.dev
 
 default:
   image: node:26-alpine
@@ -42,4 +42,4 @@ deploy:
       when: manual
   environment:
     name: production
-    url: https://review.wito.dev
+    url: https://review.slopkit.dev

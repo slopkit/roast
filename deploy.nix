@@ -2,7 +2,7 @@
   app = {
     name = "viber-review";
     type = "dockerfile";
-    domain = "review.wito.dev";
+    domain = "review.slopkit.dev";
 
     postgres.enable = false;
 
@@ -13,7 +13,7 @@
       PORT = "80";
       NODE_ENV = "production";
       DATABASE_PATH = "/data/viber-review.db";
-      VIBER_REVIEW_PUBLIC_URL = "https://review.wito.dev";
+      VIBER_REVIEW_PUBLIC_URL = "https://review.slopkit.dev";
       SIGNUP_DISABLED = "true";
     };
 
