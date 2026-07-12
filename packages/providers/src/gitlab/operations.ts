@@ -1,6 +1,7 @@
 import type { MergeRequestStatus, PreviewInfo, ReviewMeta } from "../types.js";
 import type { GitLabContext } from "./client.js";
 import {
+  gitlabAuthHeaders,
   gitlabFetch,
   mrApiUrl,
   parseMrLabels,
@@ -120,10 +121,7 @@ async function ensureProjectLabel(ctx: GitLabContext, meta: ReviewMeta, labelNam
   const projectUrl = projectApiUrl(ctx, meta.projectId);
   const encoded = encodeURIComponent(labelName);
   const existing = await fetch(`${projectUrl}/labels/${encoded}`, {
-    headers: {
-      "PRIVATE-TOKEN": ctx.token,
-      Accept: "application/json",
-    },
+    headers: gitlabAuthHeaders(ctx.token),
   });
   if (existing.ok) {
     return existing.json();
@@ -272,7 +270,7 @@ export async function fetchFile(
   const encodedPath = encodeURIComponent(path);
   const url = `${projectUrl}/repository/files/${encodedPath}/raw?ref=${encodeURIComponent(ref)}`;
   const response = await fetch(url, {
-    headers: { "PRIVATE-TOKEN": ctx.token },
+    headers: gitlabAuthHeaders(ctx.token, { Accept: "text/plain" }),
   });
   if (response.status === 404) {
     return null;

@@ -42,6 +42,15 @@ export function projectApiUrl(ctx: GitLabContext, projectId?: string): string {
   return `${ctx.remoteUrl}/api/v4/projects/${encodeURIComponent(projectId || ctx.projectId)}`;
 }
 
+/** GitLab accepts PATs via PRIVATE-TOKEN; OAuth tokens require Bearer. */
+export function gitlabAuthHeaders(token: string, extra: Record<string, string> = {}): Record<string, string> {
+  return {
+    Authorization: `Bearer ${token}`,
+    Accept: "application/json",
+    ...extra,
+  };
+}
+
 export async function gitlabFetch<T = unknown>(
   token: string,
   url: string,
@@ -50,8 +59,7 @@ export async function gitlabFetch<T = unknown>(
   const response = await fetch(url, {
     ...init,
     headers: {
-      "PRIVATE-TOKEN": token,
-      Accept: "application/json",
+      ...gitlabAuthHeaders(token),
       ...(init.headers || {}),
     },
   });
@@ -78,10 +86,7 @@ export async function gitlabFetchAllPages<T>(
 
   while (nextUrl) {
     const response: Response = await fetch(nextUrl, {
-      headers: {
-        "PRIVATE-TOKEN": token,
-        Accept: "application/json",
-      },
+      headers: gitlabAuthHeaders(token),
     });
     if (!response.ok) {
       const text = await response.text();

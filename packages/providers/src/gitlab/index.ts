@@ -10,6 +10,7 @@ import type {
 } from "../types.js";
 import { issueChangeRequestToken } from "../token.js";
 import {
+  gitlabAuthHeaders,
   gitlabContext,
   metaWithDefaults,
 } from "./client.js";
@@ -47,7 +48,7 @@ export class GitLabProvider implements ReviewProvider {
       const ctx = this.ctx();
       const url = `${ctx.remoteUrl}/api/v4/projects/${encodeURIComponent(ctx.projectId)}`;
       const response = await fetch(url, {
-        headers: { "PRIVATE-TOKEN": ctx.token, Accept: "application/json" },
+        headers: gitlabAuthHeaders(ctx.token),
       });
       if (!response.ok) {
         const text = await response.text();
