@@ -26,7 +26,10 @@ export function createSlopkitUiProxy() {
       return c.text("Method not allowed", 405);
     }
 
-    const subpath = c.req.path.replace(/^\/+/, "");
+    const rawPath = c.req.path;
+    const subpath = rawPath
+      .replace(/^\/slopkit-ui\/?/, "")
+      .replace(/^\/+/, "");
     const upstreamUrl = `${UI_ORIGIN}/${subpath || "index.html"}`;
     const upstream = await fetch(upstreamUrl, {
       method: c.req.method,
