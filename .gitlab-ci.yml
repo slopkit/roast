@@ -1,5 +1,5 @@
 include:
-  - component: $CI_SERVER_FQDN/slopkit/push/deploy@1.0.8
+  - component: $CI_SERVER_FQDN/slopkit/push/deploy@1.0.13
     inputs:
       deploy_nix: deploy.nix
       push_root_domain: slopkit.dev
@@ -12,6 +12,8 @@ variables:
 
 deploy:
   extends: .push:deploy
+  variables:
+    PUSH_REF: "1.0.13"
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   environment:
