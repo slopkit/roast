@@ -9,10 +9,11 @@ stages:
 variables:
   DEPLOY_NIX: deploy.nix
   DOCKER_REGISTRY: $CI_REGISTRY_IMAGE
-  DEPLOYER_ROOT_DOMAIN: slopkit.dev
+  PUSH_ROOT_DOMAIN: slopkit.dev
+  PUSH_PROJECT_PATH: dev-agency/deployer
 
 deploy:
-  extends: .deployer:deploy
+  extends: .push:deploy
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: manual
