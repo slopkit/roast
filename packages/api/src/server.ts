@@ -88,6 +88,7 @@ app.use(
 );
 app.get("/landing.css", serveStatic({ root: landingDir, path: "landing.css" }));
 app.get("/landing.js", serveStatic({ root: landingDir, path: "landing.js" }));
+app.get("/og-image.png", serveStatic({ root: landingDir, path: "og-image.png" }));
 
 app.use(
   "/admin/*",
