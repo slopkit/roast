@@ -25,6 +25,7 @@
       <a href="#workflow">Workflow</a>
       <a href="#features">Features</a>
       <a href="#embed">Embed</a>
+      <a href="/sample/">Sample</a>
     </nav>
     <div class="header-actions">
       <vk-button variant="ghost" size="sm" onclick="location.href='/admin/'">Admin</vk-button>
@@ -51,7 +52,10 @@
           <vk-button variant="primary" size="lg" onclick="location.href='/admin/'">
             Open admin
           </vk-button>
-          <vk-button variant="secondary" size="lg" onclick="document.getElementById('embed').scrollIntoView({behavior:'smooth'})">
+          <vk-button variant="secondary" size="lg" onclick="location.href='/sample/'">
+            Try the sample
+          </vk-button>
+          <vk-button variant="ghost" size="lg" onclick="document.getElementById('embed').scrollIntoView({behavior:'smooth'})">
             View embed guide
           </vk-button>
         </div>
@@ -153,7 +157,7 @@
             <div>
               <vk-source-code lang="html" linenumbers>&lt;link rel="stylesheet" href="https://review.example.com/toolbar.css"&gt;
 &lt;script
-  src="https://review.example.com/toolbar.js"
+  src="https://review.example.com/toolbar/toolbar.js"
   type="module"
   defer
   data-review-api-url="https://review.example.com"
@@ -195,6 +199,7 @@
   <footer class="site-footer reveal">
     <span>Viber Review</span>
     <span class="footer-links">
+      <a href="/sample/">Sample</a>
       <a href="/admin/">Admin</a>
     </span>
   </footer>

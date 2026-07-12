@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sample preview — Viber Review</title>
+  <link rel="stylesheet" href="/sample/sample.css">
+</head>
+<body>
+  <header class="site-header">
+    <span class="logo">Acme Corp</span>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#about">About</a>
+    </nav>
+    <button type="button" class="cta">Get started</button>
+  </header>
+
+  <main>
+    <section class="hero" id="about">
+      <p class="eyebrow">Preview deployment · MR !42</p>
+      <h1>Build better products, faster</h1>
+      <p class="lede">
+        This page simulates a client preview site. Open the <strong>Review</strong> tab on the
+        right edge, enter comment mode, and pin feedback on any element.
+      </p>
+      <div class="hero-actions">
+        <button type="button" class="cta">Start free trial</button>
+        <button type="button" class="ghost">Watch demo</button>
+      </div>
+    </section>
+
+    <section class="features" id="features">
+      <h2>Why teams choose Acme</h2>
+      <div class="feature-grid">
+        <article class="feature-card" data-vr-source="src/components/FeatureCard.astro">
+          <h3>Ship weekly</h3>
+          <p>Short feedback loops keep design and engineering aligned on every merge request.</p>
+        </article>
+        <article class="feature-card">
+          <h3>Review in context</h3>
+          <p>Pinned comments land on the exact element — not a screenshot thread in Slack.</p>
+        </article>
+        <article class="feature-card">
+          <h3>Automate fixes</h3>
+          <p>Submit triggers your agent webhook with structured page context.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="pricing" id="pricing">
+      <h2>Simple pricing</h2>
+      <div class="pricing-card">
+        <p class="price"><span>$29</span> / seat / mo</p>
+        <ul>
+          <li>Unlimited preview reviews</li>
+          <li>GitLab integration</li>
+          <li>Visual review toolbar</li>
+        </ul>
+        <button type="button" class="cta">Choose plan</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Local sample for <a href="/">Viber Review</a> · <a href="/admin/">Admin</a></p>
+  </footer>
+
+  <div id="sample-boot" class="sample-boot" hidden>
+    <p>Loading review toolbar…</p>
+  </div>
+  <div id="sample-error" class="sample-error" hidden></div>
+
+  <script type="module" src="/sample/sample.js"></script>
+</body>
+</html>

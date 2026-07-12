@@ -1,6 +1,7 @@
 import { Hono } from "hono";
+import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
-import { createProvider, listAccessibleGitLabProjects, normalizeGitLabUrl } from "@viber-review/providers";
+import { createProvider, issueChangeRequestToken, listAccessibleGitLabProjects, normalizeGitLabUrl } from "@viber-review/providers";
 import {
   adminSessionMiddleware,
   clearAdminSessionCookie,
@@ -14,8 +15,27 @@ import {
 import type { ProjectStore } from "../projects.js";
 import { jsonResponse } from "../review-auth.js";
 import type { UserStore } from "../users.js";
+import { buildReviewOpenPath } from "../review-link.js";
+import {
+  buildGitLabAuthorizeUrl,
+  consumeOAuthState,
+  consumePendingOAuthToken,
+  createOAuthState,
+  exchangeGitLabOAuthCode,
+  isGitLabOAuthConfigured,
+  storePendingOAuthToken,
+} from "../gitlab-oauth.js";
 
 export const LEGACY_USER_ID = "__legacy_admin__";
+
+function adminRedirect(c: Context, path: string) {
+  const origin = new URL(c.req.url).origin;
+  return c.redirect(`${origin}${path}`);
+}
+
+function gitlabOAuthCallbackPath() {
+  return "/admin/api/gitlab/oauth/callback";
+}
 
 export function createAdminRoutes(
   store: ProjectStore,
@@ -116,6 +136,47 @@ export function createAdminRoutes(
     return c.json({ ok: true }, 200, { "Cache-Control": "no-store" });
   });
 
+  app.get("/gitlab/oauth/callback", async (c) => {
+    if (!isGitLabOAuthConfigured()) {
+      return adminRedirect(c, "/admin/?gitlab_oauth=error&message=GitLab+OAuth+is+not+configured");
+    }
+
+    const code = String(c.req.query("code") || "");
+    const state = String(c.req.query("state") || "");
+    const oauthError = String(c.req.query("error") || "");
+
+    if (oauthError) {
+      const description = encodeURIComponent(String(c.req.query("error_description") || oauthError));
+      return adminRedirect(c, `/admin/?gitlab_oauth=error&message=${description}`);
+    }
+
+    if (!code || !state) {
+      return adminRedirect(c, "/admin/?gitlab_oauth=error&message=Missing+OAuth+code+or+state");
+    }
+
+    const oauthState = consumeOAuthState(state);
+    if (!oauthState) {
+      return adminRedirect(c, "/admin/?gitlab_oauth=error&message=Invalid+or+expired+OAuth+state");
+    }
+
+    const redirectUri = `${new URL(c.req.url).origin}${gitlabOAuthCallbackPath()}`;
+
+    try {
+      const { access_token } = await exchangeGitLabOAuthCode(
+        oauthState.remoteUrl,
+        code,
+        redirectUri,
+      );
+      storePendingOAuthToken(oauthState.userId, access_token, oauthState.remoteUrl);
+      return adminRedirect(c, "/admin/?gitlab_oauth=connected");
+    } catch (error) {
+      const message = encodeURIComponent(
+        error instanceof Error ? error.message : "GitLab OAuth failed",
+      );
+      return adminRedirect(c, `/admin/?gitlab_oauth=error&message=${message}`);
+    }
+  });
+
   app.use("/*", adminSessionMiddleware());
 
   function ownerScope(userId: string) {
@@ -146,6 +207,45 @@ export function createAdminRoutes(
       hasAccessToken: true,
     }));
     return jsonResponse({ ok: true, projects });
+  });
+
+  app.get("/gitlab/oauth/config", (c) => {
+    return jsonResponse({
+      ok: true,
+      configured: isGitLabOAuthConfigured(),
+    });
+  });
+
+  app.get("/gitlab/oauth/start", (c) => {
+    if (!isGitLabOAuthConfigured()) {
+      return jsonResponse({ error: "GitLab OAuth is not configured on this server" }, 503);
+    }
+
+    const userId = sessionUserIdFromContext(c);
+    if (!userId) {
+      return jsonResponse({ error: "Unauthorized" }, 401);
+    }
+
+    const remoteUrl = normalizeGitLabUrl(String(c.req.query("remoteUrl") || "https://gitlab.com"));
+    const state = createOAuthState(userId, remoteUrl);
+    const redirectUri = `${new URL(c.req.url).origin}${gitlabOAuthCallbackPath()}`;
+    const authorizeUrl = buildGitLabAuthorizeUrl(remoteUrl, redirectUri, state);
+    return c.redirect(authorizeUrl);
+  });
+
+  app.get("/gitlab/oauth/token", (c) => {
+    const userId = sessionUserIdFromContext(c)!;
+    const pending = consumePendingOAuthToken(userId);
+    if (!pending) {
+      return jsonResponse({ ok: true, connected: false });
+    }
+
+    return jsonResponse({
+      ok: true,
+      connected: true,
+      remoteUrl: pending.remoteUrl,
+      accessToken: pending.accessToken,
+    });
   });
 
   app.post("/gitlab/projects", async (c) => {
@@ -282,6 +382,66 @@ export function createAdminRoutes(
       return jsonResponse({ error: "Project not found" }, 404);
     }
     return jsonResponse({ ok: true, reviewSecret: project.reviewSecret });
+  });
+
+  app.get("/projects/:id/review-link", async (c) => {
+    const userId = sessionUserIdFromContext(c)!;
+    const project = store.get(c.req.param("id"), ownerScope(userId));
+    if (!project) {
+      return jsonResponse({ error: "Project not found" }, 404);
+    }
+
+    const changeRequestId = String(
+      c.req.query("mr") || c.req.query("mrIid") || c.req.query("changeRequestId") || "",
+    );
+    if (!changeRequestId) {
+      return jsonResponse({ error: "mr query parameter is required" }, 400);
+    }
+
+    const token = issueChangeRequestToken(
+      project.reviewSecret,
+      project.remoteProjectId,
+      changeRequestId,
+    );
+    const origin = new URL(c.req.url).origin;
+    const path = buildReviewOpenPath(project.id, changeRequestId, token);
+    const url = `${origin}${path}`;
+
+    const provider = createProvider(project);
+    const meta = {
+      projectId: project.remoteProjectId,
+      mrIid: changeRequestId,
+      gitlabUrl: project.remoteUrl,
+      remoteUrl: project.remoteUrl,
+      projectPath: project.projectPath,
+    };
+
+    try {
+      const preview = await provider.fetchPreviewInfo(meta);
+      return jsonResponse({
+        ok: true,
+        url,
+        token,
+        changeRequestId,
+        mrIid: changeRequestId,
+        previewUrl: preview.previewUrl,
+        previewStatus: preview.status,
+        deployed: preview.deployed,
+        title: preview.title,
+        branch: preview.branch,
+        mrUrl: preview.mrUrl,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Preview lookup failed";
+      return jsonResponse({
+        ok: true,
+        url,
+        token,
+        changeRequestId,
+        mrIid: changeRequestId,
+        previewError: message,
+      });
+    }
   });
 
   return app;

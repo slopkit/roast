@@ -1,6 +1,8 @@
 node_modules/
 data/
 dist/
+.env
+data/sample-config.json
 .DS_Store
 *.log
 .idea/

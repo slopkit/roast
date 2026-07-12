@@ -1,0 +1,31 @@
+services:
+  viber-review:
+    image: ${VIBER_REVIEW_IMAGE:-registry.gitlab.techtailors.net/dev-agency/viber-review:latest}
+    restart: unless-stopped
+    ports:
+      - "${VIBER_REVIEW_PORT:-8787}:8787"
+    environment:
+      PORT: "8787"
+      DATABASE_PATH: /data/viber-review.db
+      ADMIN_ENCRYPTION_KEY: ${ADMIN_ENCRYPTION_KEY:?Set ADMIN_ENCRYPTION_KEY}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SIGNUP_DISABLED: ${SIGNUP_DISABLED:-false}
+      GITLAB_OAUTH_CLIENT_ID: ${GITLAB_OAUTH_CLIENT_ID:-}
+      GITLAB_OAUTH_CLIENT_SECRET: ${GITLAB_OAUTH_CLIENT_SECRET:-}
+    volumes:
+      - viber-review-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8787/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  viber-review-data:

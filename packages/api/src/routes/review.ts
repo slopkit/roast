@@ -4,6 +4,7 @@ import {
   isProductionBootstrapToken,
 } from "@viber-review/providers";
 import type { ProjectStore } from "../projects.js";
+import type { DraftStore } from "../drafts.js";
 import {
   authorizeChangeRequest,
   authorizeProduction,
@@ -14,7 +15,20 @@ import {
 } from "../review-auth.js";
 import { deriveTrackingPhase } from "../services/phase.js";
 
-export function createReviewRoutes(store: ProjectStore) {
+function readSessionId(
+  query: Record<string, string | undefined>,
+  body?: Record<string, unknown>,
+): string {
+  return String(
+    query.sessionId ||
+      query.session ||
+      body?.sessionId ||
+      body?.session ||
+      "",
+  ).trim();
+}
+
+export function createReviewRoutes(store: ProjectStore, draftStore: DraftStore) {
   const app = new Hono();
 
   app.post("/submit", async (c) => {
@@ -279,6 +293,54 @@ export function createReviewRoutes(store: ProjectStore) {
     }
   });
 
+  app.post("/review-link", async (c) => {
+    const body = await c.req.json<{
+      projectId?: string;
+      mrIid?: string;
+      changeRequestId?: string;
+      pagePath?: string;
+      gitlabUrl?: string;
+      remoteUrl?: string;
+    }>();
+    const projectId = String(body.projectId || "");
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    if ("error" in ctx) {
+      return jsonResponse({ error: ctx.error }, ctx.status);
+    }
+
+    const mrIid = String(body.mrIid || body.changeRequestId || ctx.auth.mr || "");
+    if (!mrIid) {
+      return jsonResponse({ error: "changeRequestId is required" }, 400);
+    }
+
+    if (!isProductionBootstrapToken(ctx.auth) && String(ctx.auth.mr) !== String(mrIid)) {
+      return jsonResponse(
+        { error: "Production bootstrap token required to open other merge requests" },
+        403,
+      );
+    }
+
+    const token = issueChangeRequestToken(
+      ctx.project.reviewSecret,
+      ctx.project.remoteProjectId,
+      mrIid,
+    );
+    const origin = new URL(c.req.url).origin;
+    const linkParams = new URLSearchParams({ t: token });
+    if (body.pagePath) {
+      linkParams.set("page", body.pagePath);
+    }
+    const reviewUrl = `${origin}/open/${encodeURIComponent(ctx.project.id)}/${encodeURIComponent(mrIid)}?${linkParams}`;
+
+    return jsonResponse({
+      ok: true,
+      url: reviewUrl,
+      token,
+      changeRequestId: mrIid,
+      mrIid,
+    });
+  });
+
   app.get("/preview-url", async (c) => {
     const projectId = c.req.query("projectId") || "";
     const changeRequestId = c.req.query("mrIid") || c.req.query("changeRequestId") || "";
@@ -340,6 +402,111 @@ export function createReviewRoutes(store: ProjectStore) {
       const message = error instanceof Error ? error.message : "List MRs failed";
       return jsonResponse({ error: message }, 502);
     }
+  });
+
+  app.get("/drafts", async (c) => {
+    const projectId = c.req.query("projectId") || "";
+    const mrIid = c.req.query("mrIid") || c.req.query("changeRequestId") || "";
+    const sessionId = readSessionId({
+      sessionId: c.req.query("sessionId"),
+      session: c.req.query("session"),
+    });
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    if ("error" in ctx) {
+      return jsonResponse({ error: ctx.error }, ctx.status);
+    }
+
+    const authz = authorizeChangeRequest(
+      ctx.auth,
+      ctx.project,
+      mrIid || String(ctx.auth.mr || ""),
+    );
+    if (!authz.ok) {
+      return jsonResponse({ error: authz.error }, authz.status);
+    }
+
+    if (!sessionId) {
+      return jsonResponse({ ok: true, comments: [], updatedAt: null });
+    }
+
+    const draft = draftStore.get(
+      ctx.project.remoteProjectId,
+      mrIid || String(ctx.auth.mr || ""),
+      sessionId,
+    );
+    return jsonResponse({
+      ok: true,
+      comments: draft?.comments ?? [],
+      updatedAt: draft?.updatedAt ?? null,
+      sessionId,
+    });
+  });
+
+  app.put("/drafts", async (c) => {
+    const body = await c.req.json<{
+      meta?: Record<string, unknown>;
+      comments?: unknown[];
+      sessionId?: string;
+      session?: string;
+    }>();
+    const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
+    const projectId = String(metaRaw.projectId || "");
+    const sessionId = readSessionId({}, body);
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    if ("error" in ctx) {
+      return jsonResponse({ error: ctx.error }, ctx.status);
+    }
+
+    const meta = metaFromBody(ctx.project, metaRaw);
+    const authz = authorizeChangeRequest(ctx.auth, ctx.project, meta.mrIid);
+    if (!authz.ok) {
+      return jsonResponse({ error: authz.error }, authz.status);
+    }
+
+    if (!sessionId) {
+      return jsonResponse({ error: "sessionId is required" }, 400);
+    }
+
+    const comments = Array.isArray(body.comments) ? body.comments : [];
+    draftStore.set(ctx.project.remoteProjectId, meta.mrIid, sessionId, comments);
+    const draft = draftStore.get(ctx.project.remoteProjectId, meta.mrIid, sessionId);
+    return jsonResponse({
+      ok: true,
+      comments: draft?.comments ?? comments,
+      updatedAt: draft?.updatedAt ?? null,
+      sessionId,
+    });
+  });
+
+  app.delete("/drafts", async (c) => {
+    const projectId = c.req.query("projectId") || "";
+    const mrIid = c.req.query("mrIid") || c.req.query("changeRequestId") || "";
+    const sessionId = readSessionId({
+      sessionId: c.req.query("sessionId"),
+      session: c.req.query("session"),
+    });
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    if ("error" in ctx) {
+      return jsonResponse({ error: ctx.error }, ctx.status);
+    }
+
+    const authz = authorizeChangeRequest(
+      ctx.auth,
+      ctx.project,
+      mrIid || String(ctx.auth.mr || ""),
+    );
+    if (!authz.ok) {
+      return jsonResponse({ error: authz.error }, authz.status);
+    }
+
+    if (sessionId) {
+      draftStore.delete(
+        ctx.project.remoteProjectId,
+        mrIid || String(ctx.auth.mr || ""),
+        sessionId,
+      );
+    }
+    return jsonResponse({ ok: true });
   });
 
   app.post("/remove-comment", async (c) => {

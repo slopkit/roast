@@ -1,0 +1,83 @@
+/** Parse / apply review deep-link config from URL hash or query params. */
+
+function decodeBase64Url(value) {
+  const padded = value + "=".repeat((4 - (value.length % 4)) % 4);
+  const binary = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
+  return new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0)));
+}
+
+export function parseReviewDeepLink(location = window.location) {
+  const hash = location.hash || "";
+  if (!hash.startsWith("#viber-review=")) {
+    return null;
+  }
+  try {
+    const payload = hash.slice("#viber-review=".length);
+    return JSON.parse(decodeBase64Url(payload));
+  } catch {
+    return null;
+  }
+}
+
+export function applyDeepLinkToScript(script, location = window.location) {
+  const link = parseReviewDeepLink(location);
+  const params = new URLSearchParams(location.search);
+  const openFromQuery = params.get("viber-review-open") === "1";
+
+  if (link) {
+    if (link.apiUrl) script.dataset.reviewApiUrl = link.apiUrl;
+    if (link.projectId) script.dataset.projectId = String(link.projectId);
+    if (link.changeRequestId) script.dataset.changeRequestId = String(link.changeRequestId);
+    if (link.token) script.dataset.reviewToken = link.token;
+    if (link.remoteUrl) script.dataset.remoteUrl = link.remoteUrl;
+    if (link.projectPath) script.dataset.projectPath = link.projectPath;
+    if (link.branch) script.dataset.branch = link.branch;
+    if (link.mode) script.dataset.mode = link.mode;
+    if (link.open) script.dataset.openOnLoad = "true";
+    if (link.sessionId) script.dataset.reviewSessionId = link.sessionId;
+  }
+
+  if (openFromQuery) {
+    script.dataset.openOnLoad = "true";
+  }
+}
+
+export function findToolbarScript() {
+  return (
+    document.currentScript ||
+    document.querySelector('script[src*="toolbar.js"][data-review-api-url]') ||
+    document.querySelector('script[src*="toolbar.js"]')
+  );
+}
+
+export function buildReviewOpenUrl(config, options = {}) {
+  const apiUrl = (config.apiUrl || config.reviewApiUrl || "").replace(/\/$/, "");
+  const projectId = config.projectId || "";
+  const changeRequestId = config.changeRequestId || config.mrIid || "";
+  const token = config.token || config.reviewToken || "";
+  if (!apiUrl || !projectId || !changeRequestId || !token) {
+    return "";
+  }
+
+  const params = new URLSearchParams({ t: token });
+  const pagePath = options.pagePath || config.pagePath;
+  if (pagePath) {
+    params.set("page", pagePath);
+  }
+  const sessionId = options.sessionId || config.sessionId || config.reviewSessionId;
+  if (sessionId) {
+    params.set("session", sessionId);
+  }
+
+  return `${apiUrl}/open/${encodeURIComponent(projectId)}/${encodeURIComponent(changeRequestId)}?${params}`;
+}
+
+export function clearReviewDeepLinkHash() {
+  if (window.location.hash.startsWith("#viber-review=")) {
+    history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+  }
+}
+
+export function navigateToReviewUrl(url) {
+  window.location.assign(url);
+}

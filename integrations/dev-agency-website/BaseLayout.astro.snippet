@@ -1,0 +1,23 @@
+---
+/**
+ * Add inside <head> or before </body> on preview builds only.
+ * Set env vars at build time from CI (see README.md).
+ */
+---
+{import.meta.env.PUBLIC_PREVIEW === 'true' && import.meta.env.VISUAL_REVIEW_TOKEN && (
+  <>
+    <link rel="stylesheet" href={`${import.meta.env.VISUAL_REVIEW_API_URL}/toolbar.css`} />
+    <script
+      src={`${import.meta.env.VISUAL_REVIEW_API_URL}/toolbar/toolbar.js`}
+      type="module"
+      defer
+      data-review-api-url={import.meta.env.VISUAL_REVIEW_API_URL}
+      data-project-id={import.meta.env.WEBSITE_GITLAB_PROJECT_ID ?? '291'}
+      data-change-request-id={import.meta.env.CI_MERGE_REQUEST_IID}
+      data-remote-url="https://gitlab.techtailors.net"
+      data-project-path="dev-agency/website"
+      data-review-token={import.meta.env.VISUAL_REVIEW_TOKEN}
+      data-mode="preview"
+    />
+  </>
+)}

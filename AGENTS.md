@@ -10,7 +10,7 @@
 - Build admin, landing, and review UIs with Viber Kit web components (no React/Vue build step); match kit visual design.
 - Don't oversell Viber Kit in product copy (landing, docs).
 - Abstract VCS behind a provider interface; avoid GitLab-specific coupling in API routes and toolbar.
-- Keep admin project onboarding minimal: GitLab URL (default gitlab.com), token, and project picker.
+- Keep admin project onboarding minimal: GitLab URL (default gitlab.com), OAuth connect or token, and project picker.
 
 ## Learned Workspace Facts
 
@@ -24,3 +24,4 @@
 - Reference implementation to port logic from: dev-agency/website `workers/visual-review/*` and `public/visual-review/toolbar.js`.
 - Marketing landing page lives in `packages/landing` at `/`.
 - Admin supports email signup; `ADMIN_PASSWORD` is optional legacy login (disable signup with `SIGNUP_DISABLED`).
+- Admin supports GitLab OAuth ("Connect with GitLab") when `GITLAB_OAUTH_CLIENT_ID` and `GITLAB_OAUTH_CLIENT_SECRET` are set; manual PAT remains fallback.

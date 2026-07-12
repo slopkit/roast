@@ -235,6 +235,39 @@ a:hover {
   word-break: break-all;
 }
 
+.ci-setup {
+  display: grid;
+  gap: var(--vk-spacing-md);
+}
+
+.ci-block {
+  display: grid;
+  gap: var(--vk-spacing-sm);
+}
+
+.ci-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-spacing-sm);
+  font-size: var(--vk-font-size-sm);
+  font-weight: var(--vk-font-weight-medium);
+}
+
+.ci-pre {
+  margin: 0;
+  padding: var(--vk-spacing-md);
+  border-radius: var(--vk-radius-md);
+  border: 1px solid var(--vk-color-border);
+  background: var(--vk-color-surface-sunken);
+  font-family: var(--vk-font-mono);
+  font-size: var(--vk-font-size-xs);
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .hidden {
   display: none !important;
 }

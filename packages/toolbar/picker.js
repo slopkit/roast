@@ -1,5 +1,30 @@
 /** Light-DOM pin overlay and element picker */
 
+export function enrichCommentPositions(comments) {
+  return comments.map((comment) => {
+    if (comment.left != null && comment.top != null) {
+      return comment;
+    }
+    if (!comment.selector) {
+      return comment;
+    }
+    try {
+      const el = document.querySelector(comment.selector);
+      if (!el) {
+        return comment;
+      }
+      const rect = el.getBoundingClientRect();
+      return {
+        ...comment,
+        left: rect.left + window.scrollX + rect.width / 2,
+        top: rect.top + window.scrollY + rect.height / 2,
+      };
+    } catch {
+      return comment;
+    }
+  });
+}
+
 export function mountPinLayer() {
   let layer = document.getElementById("viber-review-pins");
   if (!layer) {
@@ -12,7 +37,7 @@ export function mountPinLayer() {
 
 export function renderPins(layer, comments, { onSelect } = {}) {
   layer.innerHTML = "";
-  comments.forEach((comment, index) => {
+  enrichCommentPositions(comments).forEach((comment, index) => {
     const pin = document.createElement("button");
     pin.type = "button";
     pin.className = "vr-pin";
@@ -46,7 +71,7 @@ export function createPicker({ onPick, filter }) {
   function onMove(event) {
     if (!active) return;
     const target = document.elementFromPoint(event.clientX, event.clientY);
-    if (!target || target.closest("#viber-review-root, #viber-review-pins, vk-dock")) {
+    if (!target || target.closest("#viber-review-root, #viber-review-pins, vk-dock, vk-popover, .vr-mode-bar")) {
       return;
     }
     if (filter && !filter(target)) {

@@ -132,6 +132,16 @@ function renderAuth(root, onSuccess, initialTab = "signin") {
 }
 
 const DEFAULT_GITLAB_URL = "https://gitlab.com";
+let gitlabOAuthConfigured = false;
+
+async function refreshGitlabOAuthConfig() {
+  try {
+    const data = await api("/gitlab/oauth/config");
+    gitlabOAuthConfigured = Boolean(data.configured);
+  } catch {
+    gitlabOAuthConfigured = false;
+  }
+}
 
 function escapeHtml(value) {
   return String(value)
@@ -168,11 +178,16 @@ function projectFormFields(project = null) {
     <label>GitLab URL
       <input name="remoteUrl" required value="${escapeHtml(remoteUrl)}" placeholder="gitlab.com">
     </label>
-    <label>Access token ${isEdit ? "(leave blank to keep existing)" : ""}
-      <input name="accessToken" type="password" ${isEdit ? "" : "required"} autocomplete="off" placeholder="glpat-…">
+    ${gitlabOAuthConfigured ? `<vk-callout variant="info">Use <strong>Connect with GitLab</strong> to authorize without pasting a token, or enter a personal access token manually.</vk-callout>` : ""}
+    <label>Access token ${isEdit ? "(leave blank to keep existing)" : gitlabOAuthConfigured ? "(optional if connecting with GitLab)" : ""}
+      <input name="accessToken" type="password" autocomplete="off" placeholder="glpat-…">
     </label>
     <div class="form-actions-inline">
+      ${gitlabOAuthConfigured ? `<vk-button type="button" id="connect-gitlab-oauth" variant="secondary">Connect with GitLab</vk-button>` : ""}
       <vk-button type="button" id="load-gitlab-projects" variant="secondary">Load projects</vk-button>
+    </div>
+    <div id="oauth-connected" class="hidden">
+      <vk-callout variant="success">Connected with GitLab. Access token filled automatically.</vk-callout>
     </div>
     <label>Project
       <select name="gitlabProject" id="gitlab-project-select" required ${isEdit ? "" : "disabled"}>
@@ -193,7 +208,9 @@ async function loadGitlabProjectOptions(form, button) {
   errorEl.classList.add("hidden");
 
   if (!accessToken) {
-    errorEl.textContent = "Enter an access token before loading projects.";
+    errorEl.textContent = gitlabOAuthConfigured
+      ? "Connect with GitLab or enter an access token before loading projects."
+      : "Enter an access token before loading projects.";
     errorEl.classList.remove("hidden");
     return;
   }
@@ -243,6 +260,35 @@ async function loadGitlabProjectOptions(form, button) {
 function wireGitlabProjectForm(form) {
   const button = form.querySelector("#load-gitlab-projects");
   button?.addEventListener("click", () => loadGitlabProjectOptions(form, button));
+
+  const connectButton = form.querySelector("#connect-gitlab-oauth");
+  connectButton?.addEventListener("click", () => {
+    const remoteUrlInput = form.querySelector('[name="remoteUrl"]');
+    const remoteUrl = normalizeGitLabUrl(remoteUrlInput?.value || DEFAULT_GITLAB_URL);
+    window.location.href = `${API}/gitlab/oauth/start?remoteUrl=${encodeURIComponent(remoteUrl)}`;
+  });
+}
+
+async function applyOAuthTokenToForm(form) {
+  const errorEl = form.querySelector("#form-error");
+  const loadBtn = form.querySelector("#load-gitlab-projects");
+
+  try {
+    const data = await api("/gitlab/oauth/token");
+    if (!data.connected) {
+      errorEl.textContent = "No GitLab connection found. Try connecting again.";
+      errorEl.classList.remove("hidden");
+      return;
+    }
+
+    form.querySelector('[name="remoteUrl"]').value = data.remoteUrl;
+    form.querySelector('[name="accessToken"]').value = data.accessToken;
+    form.querySelector("#oauth-connected")?.classList.remove("hidden");
+    await loadGitlabProjectOptions(form, loadBtn);
+  } catch (error) {
+    errorEl.textContent = error.message;
+    errorEl.classList.remove("hidden");
+  }
 }
 
 function projectPayloadFromForm(form, { isEdit }) {
@@ -260,7 +306,11 @@ function projectPayloadFromForm(form, { isEdit }) {
   if (accessToken) {
     payload.accessToken = String(accessToken);
   } else if (!isEdit) {
-    throw new Error("Access token is required.");
+    throw new Error(
+      gitlabOAuthConfigured
+        ? "Connect with GitLab or enter an access token."
+        : "Access token is required.",
+    );
   }
 
   if (!payload.remoteProjectId || !payload.projectPath) {
@@ -273,12 +323,18 @@ function projectPayloadFromForm(form, { isEdit }) {
 function renderProjects(root, user) {
   setAuthLayout(false);
   const displayName = user?.name || user?.email || "Admin";
+  const oauthError = root._gitlabOAuthError
+    ? `<vk-callout variant="danger" style="margin-bottom:1rem;">${escapeHtml(root._gitlabOAuthError)}</vk-callout>`
+    : "";
+  root._gitlabOAuthError = null;
+
   root.innerHTML = `
     <vk-page-header>
       <span slot="title">Viber Review Admin</span>
       <span slot="description">${displayName}</span>
       <vk-button slot="actions" variant="ghost" id="logout">Logout</vk-button>
     </vk-page-header>
+    ${oauthError}
     <div style="display:flex; justify-content:space-between; align-items:center; margin: 2rem 0 1rem;">
       <h2 style="margin:0; font-size:1.25rem;">Projects</h2>
       <vk-button variant="primary" id="add-project">Add project</vk-button>
@@ -292,6 +348,28 @@ function renderProjects(root, user) {
         <vk-button variant="primary" type="button" id="submit-project">Create project</vk-button>
       </div>
     </vk-modal>
+    <vk-modal id="ci-modal" max-width="720px">
+      <span slot="title">CI setup</span>
+      <div id="ci-modal-body" class="ci-setup"></div>
+      <div slot="footer" class="modal-footer">
+        <vk-button variant="primary" type="button" id="close-ci-modal">Done</vk-button>
+      </div>
+    </vk-modal>
+    <vk-modal id="review-link-modal" max-width="640px">
+      <span slot="title">Review link</span>
+      <form id="review-link-form" class="form-grid">
+        <label>Merge request IID
+          <input name="mrIid" type="number" min="1" required placeholder="42">
+        </label>
+        <vk-callout variant="info">Share this link with reviewers. It redirects to the preview site and opens the review panel.</vk-callout>
+        <div id="review-link-result" class="hidden"></div>
+        <vk-callout id="review-link-error" variant="danger" class="hidden"></vk-callout>
+      </form>
+      <div slot="footer" class="modal-footer">
+        <vk-button variant="ghost" type="button" id="close-review-link-modal">Close</vk-button>
+        <vk-button variant="primary" type="button" id="generate-review-link">Generate link</vk-button>
+      </div>
+    </vk-modal>
   `;
 
   root.querySelector("#logout").addEventListener("click", async () => {
@@ -302,7 +380,132 @@ function renderProjects(root, user) {
   root.querySelector("#add-project").addEventListener("click", () => openProjectModal(root));
   root.querySelector("#cancel-project").addEventListener("click", () => closeProjectModal(root));
   root.querySelector("#project-modal").addEventListener("vk-close", () => resetProjectModal(root));
+  root.querySelector("#close-ci-modal").addEventListener("click", () => {
+    root.querySelector("#ci-modal").open = false;
+  });
+  root.querySelector("#close-review-link-modal").addEventListener("click", () => {
+    root.querySelector("#review-link-modal").open = false;
+  });
+  root.querySelector("#generate-review-link").addEventListener("click", () => {
+    root.querySelector("#review-link-form").requestSubmit();
+  });
+  root.querySelector("#review-link-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const project = root._reviewLinkProject;
+    if (!project) return;
+
+    const form = new FormData(event.target);
+    const mrIid = String(form.get("mrIid") || "").trim();
+    const errorEl = root.querySelector("#review-link-error");
+    const resultEl = root.querySelector("#review-link-result");
+    const generateBtn = root.querySelector("#generate-review-link");
+
+    errorEl.classList.add("hidden");
+    resultEl.classList.add("hidden");
+    generateBtn.loading = true;
+
+    try {
+      const result = await api(`/projects/${project.id}/review-link?mr=${encodeURIComponent(mrIid)}`);
+      const previewNote = result.deployed
+        ? "Preview is deployed."
+        : result.previewUrl
+          ? `Preview: ${result.previewUrl} (${result.previewStatus || "status unknown"})`
+          : result.previewError || "No preview URL found on the merge request.";
+
+      resultEl.classList.remove("hidden");
+      resultEl.innerHTML = `
+        <div class="ci-block">
+          <div class="ci-block-head">
+            <span>Open review link</span>
+            <vk-copy id="copy-review-link" label="Copy"></vk-copy>
+          </div>
+          <pre class="ci-pre">${escapeHtml(result.url)}</pre>
+        </div>
+        <vk-callout variant="${result.deployed ? "success" : "info"}">${escapeHtml(previewNote)}</vk-callout>
+        ${result.mrUrl ? `<p style="margin:0.75rem 0 0; font-size:0.875rem;"><a href="${escapeHtml(result.mrUrl)}" target="_blank" rel="noopener">View MR on GitLab</a></p>` : ""}
+      `;
+      resultEl.querySelector("#copy-review-link")?.setAttribute("text", result.url);
+    } catch (error) {
+      errorEl.textContent = error.message;
+      errorEl.classList.remove("hidden");
+    } finally {
+      generateBtn.loading = false;
+    }
+  });
   loadProjects(root);
+
+  if (root._gitlabOAuthReturn) {
+    root._gitlabOAuthReturn = false;
+    openProjectModal(root);
+    requestAnimationFrame(() => {
+      const form = root.querySelector("#project-form");
+      if (form) {
+        applyOAuthTokenToForm(form);
+      }
+    });
+  }
+}
+
+function serviceOrigin() {
+  return window.location.origin;
+}
+
+function buildCiSnippets(project, reviewSecret) {
+  const apiUrl = serviceOrigin();
+  return {
+    variables: `VISUAL_REVIEW_SECRET=${reviewSecret}\nVISUAL_REVIEW_API_URL=${apiUrl}`,
+    tokenCmd: `npm run generate-token -- \\\n  --secret="$VISUAL_REVIEW_SECRET" \\\n  --project-id=${project.remoteProjectId} \\\n  --mr=$CI_MERGE_REQUEST_IID`,
+    embed: `<link rel="stylesheet" href="${apiUrl}/toolbar.css">\n<script\n  src="${apiUrl}/toolbar/toolbar.js"\n  type="module"\n  defer\n  data-review-api-url="${apiUrl}"\n  data-project-id="${project.remoteProjectId}"\n  data-change-request-id="$CI_MERGE_REQUEST_IID"\n  data-remote-url="${project.remoteUrl}"\n  data-project-path="${project.projectPath}"\n  data-review-token="$VISUAL_REVIEW_TOKEN"\n  data-mode="preview"\n></script>`,
+  };
+}
+
+function ciBlock(label, text, copyId) {
+  return `
+    <div class="ci-block">
+      <div class="ci-block-head">
+        <span>${escapeHtml(label)}</span>
+        <vk-copy id="${copyId}" label="Copy"></vk-copy>
+      </div>
+      <pre class="ci-pre">${escapeHtml(text)}</pre>
+    </div>
+  `;
+}
+
+function openReviewLinkModal(root, project) {
+  const modal = root.querySelector("#review-link-modal");
+  const form = root.querySelector("#review-link-form");
+  const resultEl = root.querySelector("#review-link-result");
+  const errorEl = root.querySelector("#review-link-error");
+
+  root._reviewLinkProject = project;
+  form.reset();
+  resultEl.classList.add("hidden");
+  errorEl.classList.add("hidden");
+  modal.open = true;
+  requestAnimationFrame(() => form.querySelector("input")?.focus());
+}
+
+async function openCiSetupModal(root, project) {
+  const modal = root.querySelector("#ci-modal");
+  const body = root.querySelector("#ci-modal-body");
+  body.innerHTML = "<vk-skeleton style=\"height:160px;\"></vk-skeleton>";
+  modal.open = true;
+
+  try {
+    const { reviewSecret } = await api(`/projects/${project.id}/secret`);
+    const snippets = buildCiSnippets(project, reviewSecret);
+    body.innerHTML = `
+      <vk-callout variant="info">Add variables in GitLab → Settings → CI/CD. Generate tokens per MR in preview jobs.</vk-callout>
+      ${ciBlock("GitLab CI variables", snippets.variables, "copy-ci-vars")}
+      ${ciBlock("Generate token (preview job)", snippets.tokenCmd, "copy-ci-token")}
+      ${ciBlock("Embed snippet (preview layout)", snippets.embed, "copy-ci-embed")}
+    `;
+    body.querySelector("#copy-ci-vars")?.setAttribute("text", snippets.variables);
+    body.querySelector("#copy-ci-token")?.setAttribute("text", snippets.tokenCmd);
+    body.querySelector("#copy-ci-embed")?.setAttribute("text", snippets.embed);
+  } catch (error) {
+    body.innerHTML = `<vk-callout variant="danger">${escapeHtml(error.message)}</vk-callout>`;
+  }
 }
 
 async function loadProjects(root) {
@@ -328,7 +531,9 @@ async function loadProjects(root) {
                 <td>${escapeHtml(p.projectPath)}</td>
                 <td>${escapeHtml(gitlabHost(p.remoteUrl))}</td>
                 <td>
-                  <vk-button size="sm" data-edit="${p.id}">Edit</vk-button>
+                  <vk-button size="sm" data-ci="${p.id}">CI setup</vk-button>
+                  <vk-button size="sm" variant="secondary" data-review-link="${p.id}">Review link</vk-button>
+                  <vk-button size="sm" variant="ghost" data-edit="${p.id}">Edit</vk-button>
                   <vk-button size="sm" variant="ghost" data-secret="${p.id}">Secret</vk-button>
                 </td>
               </tr>`,
@@ -343,6 +548,24 @@ async function loadProjects(root) {
         const { projects: all } = await api("/projects");
         const project = all.find((p) => p.id === btn.dataset.edit);
         openProjectModal(root, project);
+      });
+    });
+    listEl.querySelectorAll("[data-ci]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const { projects: all } = await api("/projects");
+        const project = all.find((p) => p.id === btn.dataset.ci);
+        if (project) {
+          openCiSetupModal(root, project);
+        }
+      });
+    });
+    listEl.querySelectorAll("[data-review-link]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const { projects: all } = await api("/projects");
+        const project = all.find((p) => p.id === btn.dataset.reviewLink);
+        if (project) {
+          openReviewLinkModal(root, project);
+        }
       });
     });
     listEl.querySelectorAll("[data-secret]").forEach((btn) => {
@@ -466,6 +689,7 @@ async function boot(root, preloadedMe = null) {
   try {
     const { user } = preloadedMe ?? (await api("/me"));
     if (user) {
+      await refreshGitlabOAuthConfig();
       renderProjects(root, user);
     } else {
       renderAuth(root, () => boot(root));
@@ -480,6 +704,17 @@ async function main() {
   const root = document.getElementById("app");
   setAuthLayout(true);
   root.classList.add("auth-view");
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const oauthStatus = urlParams.get("gitlab_oauth");
+  if (oauthStatus) {
+    window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+    if (oauthStatus === "connected") {
+      root._gitlabOAuthReturn = true;
+    } else if (oauthStatus === "error") {
+      root._gitlabOAuthError = urlParams.get("message") || "GitLab connection failed.";
+    }
+  }
 
   const [, meResult] = await Promise.all([
     import("@viber-kit/vk-all.js"),

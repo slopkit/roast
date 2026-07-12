@@ -1,12 +1,30 @@
 const PREFIX = "viber-review";
 
-export function storageKeys(projectId, changeRequestId) {
-  const base = `${PREFIX}:${projectId}:${changeRequestId || "production"}`;
+export function storageKeys(projectId, changeRequestId, sessionId = "") {
+  const sessionSuffix = sessionId ? `:${sessionId}` : "";
+  const base = `${PREFIX}:${projectId}:${changeRequestId || "production"}${sessionSuffix}`;
   return {
     comments: `${base}:comments`,
     tracking: `${base}:tracking`,
+    session: `${PREFIX}:${projectId}:${changeRequestId || "production"}:session`,
     active: `${PREFIX}:active:${projectId}`,
   };
+}
+
+export function createReviewSessionId() {
+  return `rs-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+export function loadReviewSessionId(keys) {
+  try {
+    return sessionStorage.getItem(keys.session) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function saveReviewSessionId(keys, sessionId) {
+  sessionStorage.setItem(keys.session, sessionId);
 }
 
 export function loadComments(keys) {
@@ -37,6 +55,11 @@ export function saveTracking(keys, tracking) {
   } else {
     sessionStorage.removeItem(keys.tracking);
   }
+}
+
+export function clearReviewSession(keys) {
+  sessionStorage.removeItem(keys.comments);
+  sessionStorage.removeItem(keys.tracking);
 }
 
 export function normalizePagePath() {

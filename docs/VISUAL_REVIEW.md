@@ -1,0 +1,63 @@
+# Visual review workflow
+
+How Viber Review fits into the preview → fix → approve → merge loop (ported from dev-agency/website `VISUAL_REVIEW.md`, generalized for the public API).
+
+## Roles
+
+| Role | Action |
+|---|---|
+| Reviewer | Opens preview URL, pins comments on the live page, submits review |
+| Agent / developer | Receives webhook, pushes fixes, moves labels to `status::ready` |
+| Reviewer | Approves and merges from toolbar or GitLab |
+
+## Status labels
+
+GitLab MR labels drive phase tracking:
+
+| Label | Meaning |
+|---|---|
+| `status::changing` | Review submitted; work in progress |
+| `status::ready` | Fixes pushed; ready for re-review |
+| `status::approved` | Reviewer approved |
+
+## End-to-end flow
+
+1. **Preview deploy** — CI builds branch preview with embed script + HMAC token (`data-change-request-id` = MR IID).
+2. **Browse** — Reviewer opens preview; toolbar loads in preview mode only.
+3. **Comment** — Enter comment mode, click elements, draft pins (popover + dock panel).
+4. **Submit** — Toolbar POSTs `/v1/submit`; API creates GitLab discussions and sets `status::changing`.
+5. **Automation** — Optional webhook notifies Cursor/agent with structured context.
+6. **Poll** — Toolbar polls `/v1/status` for labels, pipeline, restored comments.
+7. **Approve / merge** — Reviewer uses Status tab or GitLab UI.
+
+## Tokens
+
+- **Review secret** — per-project HMAC key (shown once on create; rotate in admin).
+- **Review token** — short-lived bearer scoped to project + MR; generated in CI via `scripts/generate-token.mjs`.
+
+```bash
+npm run generate-token -- \
+  --secret="$VISUAL_REVIEW_SECRET" \
+  --project-id=291 \
+  --mr=35
+```
+
+## API surface (provider-neutral)
+
+| Route | Purpose |
+|---|---|
+| `POST /v1/submit` | Submit pinned comments |
+| `GET /v1/status` | Phase, labels, CI, restored state |
+| `GET /v1/preview-url` | Preview deployment URL |
+| `POST /v1/approve` | Approve MR |
+| `POST /v1/merge` | Merge MR |
+
+Legacy aliases `/v1/mrs/*` remain for existing website pipelines.
+
+## Embed
+
+See [embed.md](embed.md) for script attributes and push-mode caveats.
+
+## Admin
+
+See [admin-setup.md](admin-setup.md) for project registration and CI variables.

@@ -1,48 +1,43 @@
 import { createApiClient } from "./api.js";
-import { createPicker, mountPinLayer, renderPins } from "./picker.js";
+import { buildReviewOpenUrl, clearReviewDeepLinkHash, navigateToReviewUrl, parseReviewDeepLink } from "./deep-link.js";
+import { createPicker, enrichCommentPositions, mountPinLayer, renderPins } from "./picker.js";
 import {
   buildSelector,
+  clearReviewSession,
   createCommentId,
+  createReviewSessionId,
   elementLabel,
   loadComments,
+  loadReviewSessionId,
   loadTracking,
   normalizePagePath,
   saveComments,
+  saveReviewSessionId,
   saveTracking,
   storageKeys,
 } from "./state.js";
 
 const KIT_BASE = "https://kit.wito.dev/";
 
-async function loadKitComponent(name) {
-  await import(`${KIT_BASE}${name}.js`);
+async function loadKit() {
+  await import(`${KIT_BASE}vk-all.js`);
 }
 
-async function loadKit() {
-  await Promise.all([
-    loadKitComponent("overlay/vk-dock"),
-    loadKitComponent("overlay/vk-popover"),
-    loadKitComponent("overlay/vk-confirm"),
-    loadKitComponent("forms/vk-button"),
-    loadKitComponent("forms/vk-textarea"),
-    loadKitComponent("forms/vk-input"),
-    loadKitComponent("feedback/vk-badge"),
-    loadKitComponent("feedback/vk-tag"),
-    loadKitComponent("feedback/vk-empty"),
-    loadKitComponent("feedback/vk-callout"),
-    loadKitComponent("feedback/vk-toast"),
-    loadKitComponent("feedback/vk-skeleton"),
-    loadKitComponent("feedback/vk-progress"),
-    loadKitComponent("feedback/vk-steps"),
-    loadKitComponent("layout/vk-page-header"),
-    loadKitComponent("layout/vk-card"),
-    loadKitComponent("layout/vk-list"),
-    loadKitComponent("layout/vk-toolbar"),
-    loadKitComponent("navigation/vk-tabs"),
-    loadKitComponent("navigation/vk-segmented"),
-    loadKitComponent("navigation/vk-link"),
-    loadKitComponent("navigation/vk-command-palette"),
-  ]);
+function ensureKitCss() {
+  if (document.querySelector('link[data-viber-kit]')) return;
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = `${KIT_BASE}viber-kit.css`;
+  link.dataset.viberKit = "";
+  document.head.appendChild(link);
+}
+
+function focusTextarea(el) {
+  el?.shadowRoot?.querySelector("textarea")?.focus();
+}
+
+function readTextareaValue(el) {
+  return el?.shadowRoot?.querySelector("textarea")?.value?.trim() || el?.value?.trim() || "";
 }
 
 function readConfig(script) {
@@ -59,7 +54,20 @@ function readConfig(script) {
     token: ds.reviewToken || ds.token || "",
     bootstrapToken: ds.bootstrapToken || ds.reviewToken || ds.token || "",
     mode,
+    openOnLoad: ds.openOnLoad === "true" || ds.openOnLoad === "",
+    reviewSessionId: ds.reviewSessionId || "",
   };
+}
+
+function resolveReviewSessionId(keys, config) {
+  const params = new URLSearchParams(window.location.search);
+  const fromQuery = params.get("session") || params.get("sessionId") || "";
+  const fromHash = parseReviewDeepLink()?.sessionId || "";
+  const fromConfig = config.reviewSessionId || "";
+  const candidate = fromQuery || fromHash || fromConfig || loadReviewSessionId(keys);
+  const sessionId = candidate || createReviewSessionId();
+  saveReviewSessionId(keys, sessionId);
+  return sessionId;
 }
 
 export async function bootstrapReviewShell(script) {
@@ -74,9 +82,17 @@ export async function bootstrapReviewShell(script) {
   }
 
   await loadKit();
+  ensureKitCss();
 
-  const keys = storageKeys(config.projectId, config.changeRequestId);
-  const api = createApiClient(config);
+  const isProduction = config.mode === "production";
+  const canOpenOtherSessions =
+    isProduction || (config.bootstrapToken && config.bootstrapToken !== config.token);
+
+  const sessionKeys = storageKeys(config.projectId, config.changeRequestId);
+  const reviewSessionId = resolveReviewSessionId(sessionKeys, config);
+  config.sessionId = reviewSessionId;
+  let keys = storageKeys(config.projectId, config.changeRequestId, reviewSessionId);
+  const api = createApiClient(config, { sessionId: reviewSessionId });
   const pinLayer = mountPinLayer();
 
   const host = document.createElement("div");
@@ -97,6 +113,35 @@ export async function bootstrapReviewShell(script) {
     .draft-location { font-weight: 600; margin-bottom: 0.25rem; }
     .draft-comment { color: var(--vk-muted-fg, #64748b); }
     .footer-actions { display: grid; gap: 0.5rem; }
+    .share-row {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-top: 0.5rem;
+    }
+    .session-list { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
+    .session-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.625rem 0.75rem;
+      border: 1px solid var(--vk-color-border, #e2e8f0);
+      border-radius: var(--vk-radius-md, 8px);
+      font-size: 0.875rem;
+    }
+    .session-item-title { font-weight: 600; }
+    .session-item-meta { color: var(--vk-muted-fg, #64748b); font-size: 0.75rem; }
+    .open-review-form { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+    .open-review-form input {
+      flex: 1;
+      min-width: 0;
+      padding: 0.5rem 0.625rem;
+      border: 1px solid var(--vk-color-border, #e2e8f0);
+      border-radius: var(--vk-radius-md, 8px);
+      font: inherit;
+    }
     .hint { font-size: 0.75rem; color: var(--vk-muted-fg, #64748b); text-align: center; }
   `;
   shadow.appendChild(shellStyle);
@@ -105,6 +150,7 @@ export async function bootstrapReviewShell(script) {
   let tracking = loadTracking(keys);
   let commentMode = false;
   let pollTimer = null;
+  let draftSyncTimer = null;
 
   const dock = document.createElement("vk-dock");
   dock.setAttribute("placement", "right");
@@ -131,49 +177,87 @@ export async function bootstrapReviewShell(script) {
       <span slot="title">Visual review</span>
       <span slot="description" id="cr-title"></span>
     </vk-page-header>
-    <vk-segmented id="mode-segmented" style="margin-top:0.5rem;">
-      <button data-value="browse" aria-pressed="true">Browse</button>
-      <button data-value="comment">Comment</button>
-    </vk-segmented>
+    <vk-segmented id="mode-segmented" options="Browse,Comment" value="Browse" style="margin-top:0.5rem;"></vk-segmented>
   `;
+  if (config.mode === "preview" && config.changeRequestId && config.token) {
+    const shareRow = document.createElement("div");
+    shareRow.className = "share-row";
+    shareRow.innerHTML = `<vk-copy id="share-review-link" label="Copy review link"></vk-copy>`;
+    header.appendChild(shareRow);
+  } else if (canOpenOtherSessions && !isProduction) {
+    const shareRow = document.createElement("div");
+    shareRow.className = "share-row";
+    shareRow.innerHTML = `<vk-button id="open-session-btn" size="sm" variant="ghost">Open review…</vk-button>`;
+    header.appendChild(shareRow);
+  }
   dock.appendChild(header);
 
   const body = document.createElement("div");
   body.className = "shell-body";
-  body.innerHTML = `
-    <vk-tabs id="main-tabs" variant="pill">
-      <button slot="tab" data-tab="comments">Comments</button>
-      <button slot="tab" data-tab="status">Status</button>
-      <div data-panel="comments">
-        <div id="draft-list"></div>
-        <vk-empty id="empty-drafts" description="Enter comment mode and click the page."></vk-empty>
+  if (isProduction) {
+    body.innerHTML = `
+      <div id="session-panel">
+        <vk-empty description="Start a new visual review for this page, or continue an open merge request."></vk-empty>
+        <vk-button id="start-new-review" variant="primary" full-width style="margin-top:0.75rem;">Start new review</vk-button>
+        <div id="open-review-form-wrap" class="open-review-form">
+          <input id="open-mr-input" type="number" min="1" placeholder="MR IID">
+          <vk-button id="open-mr-btn" variant="secondary">Open</vk-button>
+        </div>
+        <div id="session-list" class="session-list"></div>
       </div>
-      <div data-panel="status">
-        <div id="status-content"><vk-skeleton style="height:80px;"></vk-skeleton></div>
-      </div>
-    </vk-tabs>
-  `;
+    `;
+  } else {
+    body.innerHTML = `
+      <vk-tabs id="main-tabs" labels="Comments,Status">
+        <div id="comments-panel">
+          <div id="draft-list"></div>
+          <vk-empty id="empty-drafts" description="Enter comment mode and click the page."></vk-empty>
+        </div>
+        <div id="status-panel">
+          <div id="status-content"><vk-skeleton style="height:80px;"></vk-skeleton></div>
+        </div>
+      </vk-tabs>
+    `;
+  }
   dock.appendChild(body);
 
   const footer = document.createElement("div");
   footer.slot = "footer";
   footer.className = "footer-actions";
-  footer.innerHTML = `
+  footer.innerHTML = isProduction
+    ? `<div class="hint">Production review · creates a merge request per session</div>`
+    : `
+    <vk-button id="new-session-btn" variant="ghost" full-width>New session</vk-button>
     <vk-button id="submit-btn" variant="primary" full-width disabled>Submit review</vk-button>
     <div class="hint">⌘K command palette · C comment mode</div>
   `;
   dock.appendChild(footer);
 
   const popover = document.createElement("vk-popover");
+  popover.setAttribute("dismissible", "false");
+  popover.style.zIndex = "2147483002";
   popover.innerHTML = `
-    <vk-textarea id="comment-input" placeholder="Describe the change…" rows="4"></vk-textarea>
-    <div style="display:flex; gap:0.5rem; margin-top:0.75rem; justify-content:flex-end;">
-      <vk-button id="cancel-comment" variant="ghost">Cancel</vk-button>
-      <vk-button id="save-comment" variant="primary">Save</vk-button>
+    <div slot="content">
+      <vk-textarea id="comment-input" placeholder="Describe the change…" rows="4" resize="none"></vk-textarea>
+      <div style="display:flex; gap:0.5rem; margin-top:0.75rem; justify-content:flex-end;">
+        <vk-button id="cancel-comment" variant="ghost">Cancel</vk-button>
+        <vk-button id="save-comment" variant="primary">Save</vk-button>
+      </div>
     </div>
   `;
   shadow.appendChild(dock);
-  shadow.appendChild(popover);
+  document.body.appendChild(popover);
+
+  const shareCopy = header.querySelector("#share-review-link");
+  if (shareCopy) {
+    const shareUrl = buildReviewOpenUrl(config, {
+      pagePath: normalizePagePath(),
+      sessionId: reviewSessionId,
+    });
+    if (shareUrl) {
+      shareCopy.setAttribute("text", shareUrl);
+    }
+  }
 
   const modeBar = document.createElement("vk-toolbar");
   modeBar.className = "vr-mode-bar hidden";
@@ -182,19 +266,186 @@ export async function bootstrapReviewShell(script) {
 
   let pendingPick = null;
 
+  function reviewItemToComment(item) {
+    return {
+      id: item.id,
+      type: "comment",
+      pagePath: item.pagePath || normalizePagePath(),
+      selector: item.selector || "",
+      elementLabel: item.location || item.selector || "element",
+      comment: item.comment || "",
+      discussionId: item.discussionId,
+      submitted: true,
+    };
+  }
+
+  function scheduleDraftSync() {
+    if (isProduction || !config.changeRequestId) return;
+    clearTimeout(draftSyncTimer);
+    draftSyncTimer = setTimeout(() => {
+      api.saveDrafts(comments).catch((error) => {
+        console.warn("[viber-review] Draft sync failed:", error);
+      });
+    }, 400);
+  }
+
+  function stopPolling() {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+
+  function resetStatusPanel() {
+    const container = shadow.getElementById("status-content");
+    if (container) {
+      container.innerHTML = `<vk-skeleton style="height:80px;"></vk-skeleton>`;
+    }
+  }
+
+  function startNewSession({ confirmDiscard = true } = {}) {
+    if (confirmDiscard && comments.length > 0) {
+      const ok = window.confirm("Discard draft comments and start a new session?");
+      if (!ok) return;
+    }
+    const previousSessionId = api.getSessionId();
+    const previousKeys = storageKeys(config.projectId, config.changeRequestId, previousSessionId);
+    clearReviewSession(previousKeys);
+    comments = [];
+    tracking = null;
+    stopPolling();
+    pinLayer.innerHTML = "";
+    pendingPick = null;
+    popover.open = false;
+    setCommentMode(false);
+    clearReviewDeepLinkHash();
+    resetStatusPanel();
+    if (previousSessionId) {
+      api.clearDrafts().catch((error) => {
+        console.warn("[viber-review] Could not clear server drafts:", error);
+      });
+    }
+    const nextSessionId = createReviewSessionId();
+    saveReviewSessionId(sessionKeys, nextSessionId);
+    api.setSessionId(nextSessionId);
+    config.sessionId = nextSessionId;
+    keys = storageKeys(config.projectId, config.changeRequestId, nextSessionId);
+    updateBadge();
+  }
+
+  async function loadInitialComments() {
+    if (isProduction) return;
+
+    try {
+      const { comments: serverComments } = await api.fetchDrafts();
+      if (Array.isArray(serverComments) && serverComments.length > 0) {
+        comments = serverComments;
+        saveComments(keys, comments);
+      }
+    } catch (error) {
+      console.warn("[viber-review] Could not load draft comments:", error);
+    }
+
+    try {
+      const status = await api.fetchStatus({});
+      const review = status.review;
+      if (review?.active || review?.items?.length) {
+        tracking = {
+          submittedAt: review.submittedAt || tracking?.submittedAt || null,
+          baselinePipelineId: review.baselinePipelineId || tracking?.baselinePipelineId || null,
+          phase: status.phase,
+          items: review.items || [],
+        };
+        saveTracking(keys, tracking);
+        startPolling();
+      }
+    } catch (error) {
+      console.warn("[viber-review] Could not load review status:", error);
+      if (tracking?.submittedAt) {
+        startPolling();
+      }
+    }
+  }
+
+  async function openReviewSession(mrIid) {
+    const trimmed = String(mrIid || "").trim();
+    if (!trimmed) return;
+    const result = await api.reviewLink(trimmed, normalizePagePath());
+    navigateToReviewUrl(result.url);
+  }
+
+  async function startNewReview() {
+    const created = await api.createChangeRequest(normalizePagePath());
+    const url =
+      buildReviewOpenUrl(
+        {
+          apiUrl: config.apiUrl,
+          projectId: config.projectId,
+          changeRequestId: created.mrIid,
+          token: created.token,
+          remoteUrl: config.remoteUrl,
+          projectPath: config.projectPath,
+        },
+        { pagePath: normalizePagePath() },
+      ) ||
+      (await api.reviewLink(created.mrIid, normalizePagePath())).url;
+    navigateToReviewUrl(url);
+  }
+
+  async function loadOpenReviews() {
+    const listEl = shadow.getElementById("session-list");
+    if (!listEl) return;
+    listEl.innerHTML = `<vk-skeleton style="height:80px;"></vk-skeleton>`;
+    try {
+      const { items } = await api.listChangeRequests();
+      const openItems = (items || []).filter((item) => item.previewUrl || item.mrIid);
+      if (openItems.length === 0) {
+        listEl.innerHTML = `<vk-callout variant="info">No open merge requests yet.</vk-callout>`;
+        return;
+      }
+      listEl.innerHTML = openItems
+        .slice(0, 8)
+        .map(
+          (item) => `
+        <div class="session-item">
+          <div>
+            <div class="session-item-title">!${item.mrIid} · ${item.title || "Untitled"}</div>
+            <div class="session-item-meta">${item.deployed ? "Preview deployed" : item.previewStatus || "No preview yet"}</div>
+          </div>
+          <vk-button size="sm" variant="secondary" data-open-mr="${item.mrIid}">Open</vk-button>
+        </div>`,
+        )
+        .join("");
+      listEl.querySelectorAll("[data-open-mr]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          btn.loading = true;
+          try {
+            await openReviewSession(btn.dataset.openMr);
+          } catch (error) {
+            alert(error.message);
+            btn.loading = false;
+          }
+        });
+      });
+    } catch (error) {
+      listEl.innerHTML = `<vk-callout variant="danger">${error.message}</vk-callout>`;
+    }
+  }
+
   function updateBadge() {
     const count = comments.length;
     badge.textContent = String(count);
     badge.toggleAttribute("hidden", count === 0);
-    shadow.getElementById("submit-btn").disabled = count === 0;
-    shadow.getElementById("empty-drafts").toggleAttribute("hidden", count > 0);
+    const submitBtn = shadow.getElementById("submit-btn");
+    if (submitBtn) submitBtn.disabled = count === 0;
+    shadow.getElementById("empty-drafts")?.toggleAttribute("hidden", count > 0);
     renderDraftList();
-    renderPins(pinLayer, comments, { onSelect: focusDraft });
+    renderPins(pinLayer, enrichCommentPositions(comments), { onSelect: focusDraft });
     saveComments(keys, comments);
+    scheduleDraftSync();
   }
 
   function renderDraftList() {
     const list = shadow.getElementById("draft-list");
+    if (!list) return;
     list.innerHTML = comments
       .map(
         (comment, index) => `
@@ -228,6 +479,9 @@ export async function bootstrapReviewShell(script) {
 
   function setCommentMode(on) {
     commentMode = on;
+    document.documentElement.classList.toggle("vr-comment-mode", on);
+    const segmented = shadow.querySelector("#mode-segmented");
+    if (segmented) segmented.value = on ? "Comment" : "Browse";
     modeBar.classList.toggle("hidden", !on);
     if (on) {
       picker.start();
@@ -247,19 +501,23 @@ export async function bootstrapReviewShell(script) {
         left: event.clientX + window.scrollX,
         top: event.clientY + window.scrollY,
       };
-      popover.anchorX = event.clientX;
-      popover.anchorY = event.clientY;
-      popover.placement = "bottom-start";
-      popover.open = true;
-      shadow.getElementById("comment-input").value = "";
-      shadow.getElementById("comment-input").focus();
+      popover.setAttribute("anchor-x", String(event.clientX));
+      popover.setAttribute("anchor-y", String(event.clientY));
+      popover.setAttribute("placement", "bottom-start");
+      const input = popover.querySelector("#comment-input");
+      input.value = "";
+      requestAnimationFrame(() => {
+        popover.open = true;
+        focusTextarea(input);
+      });
+      setCommentMode(false);
     },
-    filter: (el) => !el.closest("#viber-review-root, #viber-review-pins, vk-dock, .vr-mode-bar"),
+    filter: (el) => !el.closest("#viber-review-root, #viber-review-pins, vk-dock, vk-popover, .vr-mode-bar"),
   });
 
-  shadow.getElementById("save-comment").addEventListener("click", () => {
+  popover.querySelector("#save-comment").addEventListener("click", () => {
     if (!pendingPick) return;
-    const text = shadow.getElementById("comment-input").value.trim();
+    const text = readTextareaValue(popover.querySelector("#comment-input"));
     if (!text) return;
     comments.push({
       id: createCommentId(),
@@ -277,26 +535,66 @@ export async function bootstrapReviewShell(script) {
     updateBadge();
   });
 
-  shadow.getElementById("cancel-comment").addEventListener("click", () => {
+  popover.querySelector("#cancel-comment").addEventListener("click", () => {
     pendingPick = null;
     popover.open = false;
   });
 
-  shadow.getElementById("mode-segmented").addEventListener("click", (event) => {
-    const btn = event.target.closest("[data-value]");
-    if (!btn) return;
-    setCommentMode(btn.dataset.value === "comment");
+  shadow.querySelector("#mode-segmented")?.addEventListener("vk-change", (event) => {
+    setCommentMode(event.detail?.value === "Comment");
   });
 
   modeBar.querySelector("#exit-mode").addEventListener("click", () => setCommentMode(false));
 
-  shadow.getElementById("submit-btn").addEventListener("click", async () => {
+  shadow.getElementById("new-session-btn")?.addEventListener("click", () => startNewSession());
+
+  header.querySelector("#open-session-btn")?.addEventListener("click", async () => {
+    const mrIid = window.prompt("Merge request IID to open:");
+    if (!mrIid) return;
+    try {
+      await openReviewSession(mrIid);
+    } catch (error) {
+      alert(error.message);
+    }
+  });
+
+  shadow.getElementById("start-new-review")?.addEventListener("click", async () => {
+    const btn = shadow.getElementById("start-new-review");
+    btn.loading = true;
+    try {
+      await startNewReview();
+    } catch (error) {
+      alert(error.message);
+      btn.loading = false;
+    }
+  });
+
+  shadow.getElementById("open-mr-btn")?.addEventListener("click", async () => {
+    const input = shadow.getElementById("open-mr-input");
+    const btn = shadow.getElementById("open-mr-btn");
+    btn.loading = true;
+    try {
+      await openReviewSession(input?.value);
+    } catch (error) {
+      alert(error.message);
+      btn.loading = false;
+    }
+  });
+
+  shadow.getElementById("open-mr-input")?.addEventListener("keydown", async (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    shadow.getElementById("open-mr-btn")?.click();
+  });
+
+  shadow.getElementById("submit-btn")?.addEventListener("click", async () => {
     const btn = shadow.getElementById("submit-btn");
     btn.loading = true;
     try {
       const result = await api.submit(comments);
       comments = [];
       saveComments(keys, comments);
+      await api.clearDrafts().catch(() => {});
       tracking = {
         submittedAt: new Date().toISOString(),
         baselinePipelineId: result.baselinePipelineId,
@@ -329,26 +627,22 @@ export async function bootstrapReviewShell(script) {
       };
       saveTracking(keys, tracking);
 
-      if (status.review?.items?.length) {
-        renderPins(
-          pinLayer,
-          status.review.items.map((item, index) => ({
-            ...item,
-            left: 24,
-            top: 80 + index * 28,
-            comment: item.comment,
-          })),
-        );
+      if (status.review?.items?.length && !comments.some((comment) => !comment.submitted)) {
+        const submittedPins = status.review.items.map(reviewItemToComment);
+        renderPins(pinLayer, enrichCommentPositions(submittedPins), {
+          onSelect: focusDraft,
+        });
+      } else if (!comments.length) {
+        pinLayer.innerHTML = "";
       }
+
+      const stepCurrent =
+        status.phase === "approved" ? 2 : status.review?.statusLabel === "status::ready" ? 1 : 0;
 
       container.innerHTML = `
         <vk-tag variant="${status.phase === "approved" ? "success" : "default"}">${status.phase}</vk-tag>
         <vk-progress value="${status.pipeline ? Math.round((status.pipeline.finishedJobs / Math.max(status.pipeline.totalJobs, 1)) * 100) : 0}" style="margin:0.75rem 0;"></vk-progress>
-        <vk-steps direction="vertical">
-          <div data-step="changing" data-state="${status.review?.statusLabel === "status::changing" ? "current" : "upcoming"}">Changes requested</div>
-          <div data-step="ready" data-state="${status.review?.statusLabel === "status::ready" ? "current" : "upcoming"}">Ready for approval</div>
-          <div data-step="approved" data-state="${status.phase === "approved" ? "current" : "upcoming"}">Approved</div>
-        </vk-steps>
+        <vk-steps orientation="vertical" labels="Changes requested,Ready for approval,Approved" current="${stepCurrent}"></vk-steps>
         <div style="margin-top:1rem; display:grid; gap:0.5rem;">
           <vk-button id="approve-btn" variant="secondary" ${status.phase === "awaiting_approval" ? "" : "disabled"}>Approve</vk-button>
           <vk-button id="merge-btn" variant="primary" ${status.phase === "approved" ? "" : "disabled"}>Merge</vk-button>
@@ -392,8 +686,20 @@ export async function bootstrapReviewShell(script) {
   dock.addEventListener("vk-resize", () => renderPins(pinLayer, comments));
   window.addEventListener("resize", () => renderPins(pinLayer, comments));
 
+  const crTitle = shadow.getElementById("cr-title");
+  if (crTitle && config.changeRequestId) {
+    const parts = [`MR !${config.changeRequestId}`];
+    if (config.branch) parts.push(config.branch);
+    crTitle.textContent = parts.join(" · ");
+  }
+
+  await loadInitialComments();
   updateBadge();
-  if (tracking?.submittedAt) {
-    startPolling();
+  if (config.openOnLoad) {
+    dock.open = true;
+  }
+  if (isProduction) {
+    dock.open = true;
+    loadOpenReviews();
   }
 }

@@ -7,7 +7,7 @@ Generic HTML embed for visual review on any preview site.
 ```html
 <link rel="stylesheet" href="https://review.example.com/toolbar.css">
 <script
-  src="https://review.example.com/toolbar.js"
+  src="https://review.example.com/toolbar/toolbar.js"
   type="module"
   defer
   data-review-api-url="https://review.example.com"
@@ -55,6 +55,33 @@ npm run generate-token -- \
   --production
 ```
 
-## Push mode caveat
+## Review links
+
+Generate a shareable link from **Admin → Review link** (per project and MR IID), or use **Copy review link** in the toolbar header while reviewing.
+
+```
+https://review.example.com/open/{projectDbId}/{mrIid}?t={reviewToken}
+```
+
+Optional `page` query (added automatically when copying from the toolbar) opens the same path on the preview site, e.g. `?t=…&page=/about`.
+
+When a reviewer opens the link:
+
+1. The server validates the token and looks up the preview URL from the merge request.
+2. If the preview is deployed, they are redirected to the preview site with a `#viber-review=…` hash that bootstraps the toolbar and opens the review panel.
+3. If the preview is not ready, a status page is shown with links to GitLab and the preview (when available).
+
+Preview sites must include the embed script (see above). The hash supplies the MR-scoped token when the link is shared outside CI.
+
+To auto-open the panel on a page that already has the embed configured, append `?viber-review-open=1` to the preview URL.
+
+### Sessions
+
+- **New session** (preview toolbar footer) — clears local drafts and tracking so you can start a fresh review on the same MR.
+- Draft comments sync to the API per review session. **Copy review link** includes a `session` id so the same drafts reload in another browser.
+- Admin-generated links start a fresh session. Use **Copy review link** from the toolbar to share in-progress drafts.
+- **Start new review** (production toolbar) — creates a merge request and opens a new preview review session.
+- **Open** — jump to an existing MR by IID (production toolbar, or preview when a bootstrap token is configured).
+
 
 The review panel can push page layout on desktop (`push` mode). Sites with full-bleed `100vw` layouts may not reflow perfectly; overlay mode always works.

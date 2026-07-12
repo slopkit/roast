@@ -22,13 +22,26 @@ npm run dev
 
 Open http://localhost:8787/admin/ and sign up, or use legacy login with `ADMIN_PASSWORD` only (no email).
 
+**Try the toolbar on a sample page:**
+
+```bash
+npm run sample
+```
+
+Then open http://localhost:8787/sample/ — click the **Review** tab, switch to **Comment** mode, and pin feedback on the page.
+
 Set env vars for production:
 
 - `ADMIN_PASSWORD` — optional legacy single-password login (omit email on sign-in)
 - `SIGNUP_DISABLED` — set to `true` to disable public registration
 - `ADMIN_ENCRYPTION_KEY` — encrypts stored GitLab tokens
+- `GITLAB_OAUTH_CLIENT_ID` / `GITLAB_OAUTH_CLIENT_SECRET` — optional; enables **Connect with GitLab** in admin
 - `DATABASE_PATH` — SQLite file path
 - `PORT` — default 8787
+
+## Deploy
+
+See [docs/deploy.md](docs/deploy.md) for Docker Compose and GitLab CI. Dogfood on dev-agency/website: [integrations/dev-agency-website/README.md](integrations/dev-agency-website/README.md).
 
 ## Project structure
 

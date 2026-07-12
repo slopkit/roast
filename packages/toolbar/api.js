@@ -1,7 +1,8 @@
 /** API client for viber-review /v1 routes */
 
-export function createApiClient(config) {
+export function createApiClient(config, options = {}) {
   const base = config.apiUrl.replace(/\/$/, "");
+  let sessionId = options.sessionId || "";
 
   async function request(path, options = {}) {
     const response = await fetch(`${base}${path}`, {
@@ -34,7 +35,25 @@ export function createApiClient(config) {
     };
   }
 
+  function draftParams() {
+    const params = new URLSearchParams({
+      projectId: config.projectId,
+      mrIid: config.changeRequestId,
+      gitlabUrl: config.remoteUrl,
+    });
+    if (sessionId) {
+      params.set("sessionId", sessionId);
+    }
+    return params;
+  }
+
   return {
+    setSessionId(nextSessionId) {
+      sessionId = nextSessionId || "";
+    },
+    getSessionId() {
+      return sessionId;
+    },
     fetchStatus(extra = {}) {
       const params = new URLSearchParams({
         projectId: config.projectId,
@@ -43,6 +62,22 @@ export function createApiClient(config) {
         ...extra,
       });
       return request(`/v1/status?${params}`, { token: config.token });
+    },
+    fetchDrafts() {
+      return request(`/v1/drafts?${draftParams()}`, { token: config.token });
+    },
+    saveDrafts(comments) {
+      return request("/v1/drafts", {
+        method: "PUT",
+        token: config.token,
+        body: JSON.stringify({ meta: meta(), comments, sessionId }),
+      });
+    },
+    clearDrafts() {
+      return request(`/v1/drafts?${draftParams()}`, {
+        method: "DELETE",
+        token: config.token,
+      });
     },
     submit(comments) {
       return request("/v1/submit", {
@@ -96,6 +131,19 @@ export function createApiClient(config) {
         method: "POST",
         token: config.token,
         body: JSON.stringify({ meta: meta(), item }),
+      });
+    },
+    reviewLink(mrIid, pagePath = "") {
+      return request("/v1/review-link", {
+        method: "POST",
+        token: config.bootstrapToken || config.token,
+        body: JSON.stringify({
+          projectId: config.projectId,
+          mrIid: String(mrIid),
+          changeRequestId: String(mrIid),
+          pagePath,
+          gitlabUrl: config.remoteUrl,
+        }),
       });
     },
   };

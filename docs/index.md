@@ -1,11 +1,18 @@
 # Viber Review documentation
 
-Agentic page editor for Viber Kit.
+Self-hosted visual review service — embeddable toolbar, Hono API, GitLab integration.
 
-## Overview
+## Guides
 
-- [Overview](overview.md) — goals, architecture, relationship to viber-kit
+- [Visual review workflow](VISUAL_REVIEW.md) — preview → submit → approve flow
+- [Embed script](embed.md) — generic HTML `<script>` tag
+- [Admin setup](admin-setup.md) — register projects and CI variables
+- [Deploy](deploy.md) — Docker, GitLab CI, production URL
+
+## Integrations
+
+- [dev-agency/website dogfood](../integrations/dev-agency-website/README.md) — migrate from Workers toolbar
 
 ## External
 
-- [Viber Kit components](https://gitlab.techtailors.net/dev-agency/viber-kit) — `vk-*` web component library
+- [Viber Kit](https://kit.wito.dev/) — `vk-*` web components used by admin and toolbar

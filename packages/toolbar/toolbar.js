@@ -1,10 +1,9 @@
 import { bootstrapReviewShell } from "./review-shell.js";
+import { applyDeepLinkToScript, findToolbarScript } from "./deep-link.js";
 
-const script =
-  document.currentScript ||
-  document.querySelector('script[src*="toolbar.js"][data-review-api-url]');
-
+const script = findToolbarScript();
 if (script) {
+  applyDeepLinkToScript(script);
   bootstrapReviewShell(script).catch((error) => {
     console.error("[viber-review] Failed to start:", error);
   });

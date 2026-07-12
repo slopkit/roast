@@ -1,0 +1,266 @@
+import { Hono } from "hono";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { ProjectStore } from "../projects.js";
+import { appendReviewDeepLink, encodeReviewDeepLink, type ReviewDeepLinkConfig } from "../review-link.js";
+import {
+  authorizeChangeRequest,
+  getBearerToken,
+  metaFromBody,
+  resolveReviewContext,
+} from "../review-auth.js";
+
+const SAMPLE_REMOTE_PROJECT_ID = "999999";
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function readSampleConfig(repoRoot: string): { remoteProjectId?: string } | null {
+  try {
+    const raw = readFileSync(join(repoRoot, "data", "sample-config.json"), "utf8");
+    return JSON.parse(raw) as { remoteProjectId?: string };
+  } catch {
+    return null;
+  }
+}
+
+function isSampleProject(projectRemoteId: string, repoRoot: string): boolean {
+  if (projectRemoteId === SAMPLE_REMOTE_PROJECT_ID) {
+    return true;
+  }
+  const sample = readSampleConfig(repoRoot);
+  return sample?.remoteProjectId === projectRemoteId;
+}
+
+function launcherHtml(options: {
+  title: string;
+  mrIid: string;
+  mrUrl: string;
+  previewUrl: string | null;
+  previewStatus: string | null;
+  deployed: boolean;
+  branch: string;
+  openHref: string | null;
+  gitlabHref: string;
+}) {
+  const statusLabel = options.deployed
+    ? "Preview is deployed"
+    : options.previewStatus === "deploying"
+      ? "Preview is deploying"
+      : options.previewStatus === "failed"
+        ? "Preview deploy failed"
+        : options.previewUrl
+          ? "Preview URL found"
+          : "No preview URL in merge request";
+
+  const statusVariant = options.deployed
+    ? "success"
+    : options.previewStatus === "failed"
+      ? "danger"
+      : "info";
+
+  const actions = options.openHref
+    ? `<p><a class="btn primary" href="${escapeHtml(options.openHref)}">Open preview with review</a></p>`
+    : `<p class="muted">Add a preview URL block to the merge request description, then refresh this page.</p>`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(options.title)} — Viber Review</title>
+  <link rel="stylesheet" href="https://kit.wito.dev/viber-kit.css">
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 2rem;
+      font-family: var(--vk-font-family, system-ui, sans-serif);
+      background: var(--vk-color-surface-sunken, #f8fafc);
+      color: var(--vk-color-text, #0f172a);
+    }
+    .panel {
+      width: min(480px, 100%);
+      background: var(--vk-color-surface, #fff);
+      border: 1px solid var(--vk-color-border, #e2e8f0);
+      border-radius: var(--vk-radius-lg, 12px);
+      padding: 1.5rem;
+      box-shadow: var(--vk-shadow-md, 0 8px 24px rgb(15 23 42 / 8%));
+    }
+    h1 { margin: 0 0 0.5rem; font-size: 1.25rem; }
+    .meta { color: var(--vk-color-text-secondary, #64748b); font-size: 0.875rem; margin-bottom: 1rem; }
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+    }
+    .badge.success { background: #dcfce7; color: #166534; }
+    .badge.danger { background: #fee2e2; color: #991b1b; }
+    .badge.info { background: #e0e7ff; color: #3730a3; }
+    .btn {
+      display: inline-block;
+      padding: 0.625rem 1rem;
+      border-radius: 8px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.875rem;
+    }
+    .btn.primary { background: #6366f1; color: #fff; }
+    .btn.ghost { color: #6366f1; margin-left: 0.75rem; }
+    .muted { color: var(--vk-color-text-muted, #94a3b8); font-size: 0.875rem; }
+    .links { margin-top: 1.25rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <h1>${escapeHtml(options.title)}</h1>
+    <p class="meta">MR !${escapeHtml(options.mrIid)}${options.branch ? ` · ${escapeHtml(options.branch)}` : ""}</p>
+    <span class="badge ${statusVariant}">${escapeHtml(statusLabel)}</span>
+    ${actions}
+    <div class="links">
+      <a class="btn ghost" href="${escapeHtml(options.gitlabHref)}">View on GitLab</a>
+      ${options.previewUrl && !options.openHref ? `<a class="btn ghost" href="${escapeHtml(options.previewUrl)}" target="_blank" rel="noopener">Preview site</a>` : ""}
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+function resolvePreviewTarget(previewUrl: string, pagePath: string): string {
+  if (!pagePath || pagePath === "/") {
+    return previewUrl;
+  }
+  try {
+    const base = previewUrl.endsWith("/") ? previewUrl : `${previewUrl}/`;
+    const relative = pagePath.startsWith("/") ? pagePath.slice(1) : pagePath;
+    return new URL(relative, base).href;
+  } catch {
+    return previewUrl;
+  }
+}
+
+export function createOpenRoutes(store: ProjectStore, repoRoot: string) {
+  const app = new Hono();
+
+  app.get("/:projectId/:mrIid", async (c) => {
+    const token = c.req.query("t") || c.req.query("token") || getBearerToken(c);
+    const projectId = c.req.param("projectId");
+    const mrIid = c.req.param("mrIid");
+    const pagePath = c.req.query("page") || "";
+    const sessionId = c.req.query("sessionId") || c.req.query("session") || "";
+    const origin = new URL(c.req.url).origin;
+
+    if (!token) {
+      return c.html(
+        launcherHtml({
+          title: "Review link invalid",
+          mrIid,
+          mrUrl: "",
+          previewUrl: null,
+          previewStatus: null,
+          deployed: false,
+          branch: "",
+          openHref: null,
+          gitlabHref: "/",
+        }),
+        401,
+      );
+    }
+
+    const ctx = resolveReviewContext(store, projectId, token);
+    if ("error" in ctx) {
+      return c.text(ctx.error, ctx.status as 401 | 404);
+    }
+
+    const authz = authorizeChangeRequest(ctx.auth, ctx.project, mrIid);
+    if (!authz.ok) {
+      return c.text(authz.error, authz.status as 403);
+    }
+
+    const meta = metaFromBody(ctx.project, {
+      projectId: ctx.project.remoteProjectId,
+      mrIid,
+      gitlabUrl: ctx.project.remoteUrl,
+    });
+
+    const deepLink: ReviewDeepLinkConfig = {
+      apiUrl: origin,
+      projectId: ctx.project.remoteProjectId,
+      changeRequestId: mrIid,
+      token,
+      remoteUrl: ctx.project.remoteUrl,
+      projectPath: ctx.project.projectPath,
+      mode: "preview",
+      open: true,
+    };
+    if (sessionId) {
+      deepLink.sessionId = sessionId;
+    }
+
+    if (isSampleProject(ctx.project.remoteProjectId, repoRoot)) {
+      return c.redirect(`${origin}/sample${encodeReviewDeepLink(deepLink)}`, 302);
+    }
+
+    let preview;
+    try {
+      preview = await ctx.provider.fetchPreviewInfo(meta);
+      if (preview.branch) {
+        deepLink.branch = preview.branch;
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Preview lookup failed";
+      return c.text(message, 502);
+    }
+
+    if (preview.previewUrl && preview.deployed) {
+      const target = resolvePreviewTarget(preview.previewUrl, pagePath);
+      return c.redirect(appendReviewDeepLink(target, deepLink), 302);
+    }
+
+    if (preview.previewUrl) {
+      const target = resolvePreviewTarget(preview.previewUrl, pagePath);
+      const openHref = appendReviewDeepLink(target, deepLink);
+      return c.html(
+        launcherHtml({
+          title: preview.title || `Merge request !${mrIid}`,
+          mrIid,
+          mrUrl: preview.mrUrl,
+          previewUrl: preview.previewUrl,
+          previewStatus: preview.status,
+          deployed: preview.deployed,
+          branch: preview.branch,
+          openHref,
+          gitlabHref: preview.mrUrl,
+        }),
+        200,
+      );
+    }
+
+    return c.html(
+      launcherHtml({
+        title: preview.title || `Merge request !${mrIid}`,
+        mrIid,
+        mrUrl: preview.mrUrl,
+        previewUrl: null,
+        previewStatus: preview.status,
+        deployed: false,
+        branch: preview.branch,
+        openHref: null,
+        gitlabHref: preview.mrUrl,
+      }),
+      200,
+    );
+  });
+
+  return app;
+}
