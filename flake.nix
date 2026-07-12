@@ -1,8 +1,8 @@
 {
-  description = "Slopkit Roast — production deployment via dev-agency/deployer (SlopKit Push)";
+  description = "Slopkit Roast — production deployment via slopkit/push (SlopKit Push)";
 
   inputs = {
-    deployer.url = "git+https://gitlab.techtailors.net/dev-agency/deployer?ref=main";
+    deployer.url = "git+https://gitlab.techtailors.net/slopkit/push?ref=main";
     nixpkgs.follows = "deployer/nixpkgs";
   };
 

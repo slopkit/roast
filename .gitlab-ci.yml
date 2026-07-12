@@ -1,5 +1,5 @@
 include:
-  - project: dev-agency/deployer
+  - project: slopkit/push
     ref: main
     file: /ci/gitlab-deploy.yml
 
@@ -10,7 +10,7 @@ variables:
   DEPLOY_NIX: deploy.nix
   DOCKER_REGISTRY: $CI_REGISTRY_IMAGE
   PUSH_ROOT_DOMAIN: slopkit.dev
-  PUSH_PROJECT_PATH: dev-agency/deployer
+  PUSH_PROJECT_PATH: slopkit/push
 
 deploy:
   extends: .push:deploy

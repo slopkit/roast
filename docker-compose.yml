@@ -1,6 +1,6 @@
 services:
   slopkit-roast:
-    image: ${SLOPKIT_ROAST_IMAGE:-registry.gitlab.techtailors.net/dev-agency/viber-review:latest}
+    image: ${SLOPKIT_ROAST_IMAGE:-registry.techtailors.net/slopkit/roast/slopkit-roast:latest}
     restart: unless-stopped
     ports:
       - "${SLOPKIT_ROAST_PORT:-8787}:8787"
