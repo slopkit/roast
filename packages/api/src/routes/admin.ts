@@ -23,6 +23,7 @@ import {
   createOAuthState,
   defaultGitLabUrl,
   exchangeGitLabOAuthCode,
+  fetchGitLabUser,
   isGitLabOAuthConfigured,
   storePendingOAuthToken,
 } from "../gitlab-oauth.js";
@@ -41,9 +42,31 @@ function gitlabOAuthCallbackPath() {
 export function createAdminRoutes(
   store: ProjectStore,
   userStore: UserStore,
-  options: { adminPassword: string },
+  options: { adminPassword: string; signupDisabled?: boolean },
 ) {
   const app = new Hono();
+  const signupDisabled = options.signupDisabled ?? false;
+
+  app.get("/gitlab/oauth/config", (c) => {
+    return jsonResponse({
+      ok: true,
+      configured: isGitLabOAuthConfigured(),
+      defaultGitlabUrl: defaultGitLabUrl(),
+      signupDisabled,
+    });
+  });
+
+  app.get("/gitlab/oauth/auth/start", (c) => {
+    if (!isGitLabOAuthConfigured()) {
+      return jsonResponse({ error: "GitLab OAuth is not configured on this server" }, 503);
+    }
+
+    const remoteUrl = normalizeGitLabUrl(String(c.req.query("remoteUrl") || defaultGitLabUrl()));
+    const state = createOAuthState("", remoteUrl, "auth");
+    const redirectUri = `${new URL(c.req.url).origin}${gitlabOAuthCallbackPath()}`;
+    const authorizeUrl = buildGitLabAuthorizeUrl(remoteUrl, redirectUri, state);
+    return c.redirect(authorizeUrl);
+  });
 
   app.get("/me", (c) => {
     const userId = getSessionUserId(getCookie(c, SESSION_COOKIE));
@@ -64,6 +87,10 @@ export function createAdminRoutes(
   });
 
   app.post("/signup", async (c) => {
+    if (signupDisabled) {
+      return jsonResponse({ error: "Sign up is disabled on this server" }, 403);
+    }
+
     const body = await c.req.json<{
       email?: string;
       name?: string;
@@ -144,19 +171,20 @@ export function createAdminRoutes(
 
     if (oauthError) {
       const description = encodeURIComponent(String(c.req.query("error_description") || oauthError));
-      return adminRedirect(c, `/admin/?gitlab_oauth=error&message=${description}`);
+      return adminRedirect(c, `/admin/?gitlab_auth=error&message=${description}`);
     }
 
     if (!code || !state) {
-      return adminRedirect(c, "/admin/?gitlab_oauth=error&message=Missing+OAuth+code+or+state");
+      return adminRedirect(c, "/admin/?gitlab_auth=error&message=Missing+OAuth+code+or+state");
     }
 
     const oauthState = consumeOAuthState(state);
     if (!oauthState) {
-      return adminRedirect(c, "/admin/?gitlab_oauth=error&message=Invalid+or+expired+OAuth+state");
+      return adminRedirect(c, "/admin/?gitlab_auth=error&message=Invalid+or+expired+OAuth+state");
     }
 
     const redirectUri = `${new URL(c.req.url).origin}${gitlabOAuthCallbackPath()}`;
+    const authErrorParam = oauthState.purpose === "auth" ? "gitlab_auth" : "gitlab_oauth";
 
     try {
       const { access_token } = await exchangeGitLabOAuthCode(
@@ -164,13 +192,32 @@ export function createAdminRoutes(
         code,
         redirectUri,
       );
+
+      if (oauthState.purpose === "auth") {
+        const profile = await fetchGitLabUser(oauthState.remoteUrl, access_token);
+        let user = userStore.getByEmail(profile.email);
+        if (!user) {
+          if (signupDisabled) {
+            return adminRedirect(
+              c,
+              "/admin/?gitlab_auth=error&message=Sign+up+is+disabled+on+this+server",
+            );
+          }
+          user = await userStore.createFromGitLab(profile);
+        }
+
+        const sessionId = createAdminSession(user.id);
+        setAdminSessionCookie(c, sessionId);
+        return adminRedirect(c, "/admin/");
+      }
+
       storePendingOAuthToken(oauthState.userId, access_token, oauthState.remoteUrl);
       return adminRedirect(c, "/admin/?gitlab_oauth=connected");
     } catch (error) {
       const message = encodeURIComponent(
         error instanceof Error ? error.message : "GitLab OAuth failed",
       );
-      return adminRedirect(c, `/admin/?gitlab_oauth=error&message=${message}`);
+      return adminRedirect(c, `/admin/?${authErrorParam}=error&message=${message}`);
     }
   });
 
@@ -204,14 +251,6 @@ export function createAdminRoutes(
       hasAccessToken: true,
     }));
     return jsonResponse({ ok: true, projects });
-  });
-
-  app.get("/gitlab/oauth/config", (c) => {
-    return jsonResponse({
-      ok: true,
-      configured: isGitLabOAuthConfigured(),
-      defaultGitlabUrl: defaultGitLabUrl(),
-    });
   });
 
   app.get("/gitlab/oauth/start", (c) => {

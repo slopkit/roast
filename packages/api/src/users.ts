@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { generateProjectId } from "./crypto.js";
 
@@ -86,17 +87,45 @@ export class UserStore {
       throw new Error("An account with this email already exists");
     }
 
+    return this.insertUser({
+      email,
+      name: (input.name || "").trim() || email.split("@")[0],
+      password: input.password,
+    });
+  }
+
+  async createFromGitLab(input: { email: string; name?: string }): Promise<UserRecord> {
+    const email = input.email.trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new Error("A valid email address is required");
+    }
+    if (this.getByEmail(email)) {
+      throw new Error("An account with this email already exists");
+    }
+
+    const password = randomBytes(32).toString("base64url");
+    return this.insertUser({
+      email,
+      name: (input.name || "").trim() || email.split("@")[0],
+      password,
+    });
+  }
+
+  private async insertUser(input: {
+    email: string;
+    name: string;
+    password: string;
+  }): Promise<UserRecord> {
     const now = new Date().toISOString();
     const id = generateProjectId();
     const passwordHash = await bcrypt.hash(input.password, 10);
-    const name = (input.name || "").trim() || email.split("@")[0];
 
     this.db
       .prepare(
         `INSERT INTO users (id, email, name, password_hash, created_at)
          VALUES (?, ?, ?, ?, ?)`,
       )
-      .run(id, email, name, passwordHash, now);
+      .run(id, input.email, input.name, passwordHash, now);
 
     return this.getById(id)!;
   }

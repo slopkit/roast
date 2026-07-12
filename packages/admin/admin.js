@@ -40,45 +40,77 @@ function showBootError(root, message) {
 
 function renderAuth(root, onSuccess, initialTab = "signin") {
   setAuthLayout(true);
+  const authError = root._gitlabAuthError
+    ? `<vk-callout variant="danger" class="auth-error">${escapeHtml(root._gitlabAuthError)}</vk-callout>`
+    : "";
+  root._gitlabAuthError = null;
+
+  const gitlabHostLabel = escapeHtml(gitlabHost(defaultGitlabUrl));
+  const gitlabAuthBlock = gitlabOAuthConfigured
+    ? `
+      <div class="auth-divider" role="separator">or</div>
+      <vk-button type="button" variant="secondary" class="auth-gitlab-btn" data-gitlab-auth>
+        Continue with GitLab
+      </vk-button>
+      <p class="auth-gitlab-note">Uses ${gitlabHostLabel}</p>
+    `
+    : "";
+
+  const loginForm = `
+    <form id="login-form" class="form-grid">
+      <label>Email
+        <input type="email" name="email" required autocomplete="email" placeholder="you@company.com">
+      </label>
+      <label>Password
+        <input type="password" name="password" required autocomplete="current-password" minlength="8">
+      </label>
+      <vk-button type="submit" variant="primary">Sign in</vk-button>
+      ${gitlabAuthBlock}
+      <vk-callout id="login-error" variant="danger" class="hidden"></vk-callout>
+    </form>
+  `;
+
+  const signupForm = `
+    <form id="signup-form" class="form-grid">
+      <label>Email
+        <input type="email" name="email" required autocomplete="email" placeholder="you@company.com">
+      </label>
+      <label>Password
+        <input type="password" name="password" required autocomplete="new-password" minlength="8">
+      </label>
+      <label>Confirm password
+        <input type="password" name="confirmPassword" required autocomplete="new-password" minlength="8">
+      </label>
+      <vk-button type="submit" variant="primary">Create account</vk-button>
+      ${gitlabAuthBlock}
+      <vk-callout id="signup-error" variant="danger" class="hidden"></vk-callout>
+    </form>
+  `;
+
+  const authBody = signupDisabled
+    ? loginForm
+    : `
+      <vk-tabs id="auth-tabs" labels="Sign in,Sign up" active="${initialTab === "signup" ? "1" : "0"}">
+        <div>${loginForm}</div>
+        <div>${signupForm}</div>
+      </vk-tabs>
+    `;
+
   root.innerHTML = `
     <div class="auth-panel">
       <vk-card variant="elevated" class="auth-card">
         <span slot="header">Admin</span>
-        <vk-tabs id="auth-tabs" labels="Sign in,Sign up" active="${initialTab === "signup" ? "1" : "0"}">
-          <div>
-            <form id="login-form" class="form-grid">
-              <label>Email
-                <input type="email" name="email" required autocomplete="email" placeholder="you@company.com">
-              </label>
-              <label>Password
-                <input type="password" name="password" required autocomplete="current-password" minlength="8">
-              </label>
-              <vk-button type="submit" variant="primary">Sign in</vk-button>
-              <vk-callout id="login-error" variant="danger" class="hidden"></vk-callout>
-            </form>
-          </div>
-          <div>
-            <form id="signup-form" class="form-grid">
-              <label>Name
-                <input type="text" name="name" autocomplete="name" placeholder="Your name">
-              </label>
-              <label>Email
-                <input type="email" name="email" required autocomplete="email" placeholder="you@company.com">
-              </label>
-              <label>Password
-                <input type="password" name="password" required autocomplete="new-password" minlength="8">
-              </label>
-              <label>Confirm password
-                <input type="password" name="confirmPassword" required autocomplete="new-password" minlength="8">
-              </label>
-              <vk-button type="submit" variant="primary">Create account</vk-button>
-              <vk-callout id="signup-error" variant="danger" class="hidden"></vk-callout>
-            </form>
-          </div>
-        </vk-tabs>
+        ${authError}
+        ${authBody}
       </vk-card>
     </div>
   `;
+
+  root.querySelectorAll("[data-gitlab-auth]").forEach((button) => {
+    button.addEventListener("click", () => {
+      window.location.href = `${API}/gitlab/oauth/auth/start?remoteUrl=${encodeURIComponent(defaultGitlabUrl)}`;
+    });
+  });
 
   root.querySelector("#login-form").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -100,7 +132,7 @@ function renderAuth(root, onSuccess, initialTab = "signin") {
     }
   });
 
-  root.querySelector("#signup-form").addEventListener("submit", async (event) => {
+  root.querySelector("#signup-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = new FormData(event.target);
     const errorEl = root.querySelector("#signup-error");
@@ -118,7 +150,6 @@ function renderAuth(root, onSuccess, initialTab = "signin") {
       await api("/signup", {
         method: "POST",
         body: JSON.stringify({
-          name: form.get("name"),
           email: form.get("email"),
           password,
         }),
@@ -133,16 +164,19 @@ function renderAuth(root, onSuccess, initialTab = "signin") {
 
 let defaultGitlabUrl = "https://gitlab.com";
 let gitlabOAuthConfigured = false;
+let signupDisabled = false;
 
 async function refreshGitlabOAuthConfig() {
   try {
     const data = await api("/gitlab/oauth/config");
     gitlabOAuthConfigured = Boolean(data.configured);
+    signupDisabled = Boolean(data.signupDisabled);
     if (data.defaultGitlabUrl) {
       defaultGitlabUrl = data.defaultGitlabUrl;
     }
   } catch {
     gitlabOAuthConfigured = false;
+    signupDisabled = false;
   }
 }
 
@@ -860,9 +894,11 @@ async function boot(root, preloadedMe = null) {
       await refreshGitlabOAuthConfig();
       renderProjects(root, user);
     } else {
+      await refreshGitlabOAuthConfig();
       renderAuth(root, () => boot(root));
     }
   } catch {
+    await refreshGitlabOAuthConfig();
     renderAuth(root, () => boot(root));
   }
   markAppReady();
@@ -875,18 +911,22 @@ async function main() {
 
   const urlParams = new URLSearchParams(window.location.search);
   const oauthStatus = urlParams.get("gitlab_oauth");
-  if (oauthStatus) {
+  const gitlabAuthStatus = urlParams.get("gitlab_auth");
+  if (oauthStatus || gitlabAuthStatus) {
     window.history.replaceState({}, "", window.location.pathname + window.location.hash);
     if (oauthStatus === "connected") {
       root._gitlabOAuthReturn = true;
     } else if (oauthStatus === "error") {
       root._gitlabOAuthError = urlParams.get("message") || "GitLab connection failed.";
+    } else if (gitlabAuthStatus === "error") {
+      root._gitlabAuthError = urlParams.get("message") || "GitLab sign-in failed.";
     }
   }
 
   const [, meResult] = await Promise.all([
     import("@slopkit/vk-all.js"),
     api("/me").catch(() => ({ user: null })),
+    refreshGitlabOAuthConfig(),
   ]);
 
   await boot(root, meResult);

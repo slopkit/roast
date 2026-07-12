@@ -1,7 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { normalizeGitLabUrl } from "@slopkit/roast-providers";
 
-interface OAuthState {
+export type OAuthPurpose = "connect" | "auth";
+
+export interface OAuthState {
+  purpose: OAuthPurpose;
   userId: string;
   remoteUrl: string;
   expiresAt: number;
@@ -63,9 +66,14 @@ export function formatGitLabOAuthStartupLog(origin: string): string {
   return `GitLab OAuth: disabled — set ${missing} to enable Connect with GitLab`;
 }
 
-export function createOAuthState(userId: string, remoteUrl: string): string {
+export function createOAuthState(
+  userId: string,
+  remoteUrl: string,
+  purpose: OAuthPurpose = "connect",
+): string {
   const state = randomBytes(24).toString("base64url");
   oauthStates.set(state, {
+    purpose,
     userId,
     remoteUrl: normalizeGitLabUrl(remoteUrl),
     expiresAt: Date.now() + 10 * 60 * 1000,
@@ -157,4 +165,45 @@ export async function exchangeGitLabOAuthCode(
   }
 
   return { access_token: payload.access_token };
+}
+
+export interface GitLabUserProfile {
+  email: string;
+  name: string;
+}
+
+export async function fetchGitLabUser(
+  remoteUrl: string,
+  accessToken: string,
+): Promise<GitLabUserProfile> {
+  const base = normalizeGitLabUrl(remoteUrl);
+  const response = await fetch(`${base}/api/v4/user`, {
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`GitLab user lookup failed (${response.status}): ${text}`);
+  }
+
+  const payload = (await response.json()) as {
+    email?: string;
+    name?: string;
+    username?: string;
+  };
+
+  const email = String(payload.email || "").trim().toLowerCase();
+  if (!email) {
+    throw new Error("GitLab did not return an email address for this account");
+  }
+
+  const name =
+    String(payload.name || "").trim() ||
+    String(payload.username || "").trim() ||
+    email.split("@")[0];
+
+  return { email, name };
 }

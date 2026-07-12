@@ -73,7 +73,7 @@ app.get("/health", (c) => c.json({ ok: true, service: "slopkit-roast" }));
 
 app.route("/v1", createReviewRoutes(store, draftStore));
 app.route("/open", createOpenRoutes(store, databasePath));
-app.route("/admin/api", createAdminRoutes(store, userStore, { adminPassword }));
+app.route("/admin/api", createAdminRoutes(store, userStore, { adminPassword, signupDisabled }));
 
 const adminDir = join(repoRoot, "packages/admin");
 const toolbarDir = join(repoRoot, "packages/toolbar");
