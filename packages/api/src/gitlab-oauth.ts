@@ -102,6 +102,14 @@ export function storePendingOAuthToken(
   });
 }
 
+export function peekPendingOAuthToken(userId: string): PendingOAuthToken | null {
+  const entry = pendingTokens.get(userId);
+  if (!entry || entry.expiresAt < Date.now()) {
+    return null;
+  }
+  return entry;
+}
+
 export function consumePendingOAuthToken(userId: string): PendingOAuthToken | null {
   const entry = pendingTokens.get(userId);
   pendingTokens.delete(userId);

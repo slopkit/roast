@@ -204,13 +204,68 @@ function gitlabHost(remoteUrl) {
   }
 }
 
+function projectPickerField({ isEdit, project = null, disabled = true, placeholder = "Choose a project…" }) {
+  const options = project
+    ? [{ value: String(project.remoteProjectId), label: project.projectPath }]
+    : [];
+  const optionsAttr = escapeHtml(JSON.stringify(options));
+  const value = project ? String(project.remoteProjectId) : "";
+  return `
+    <vk-combobox
+      id="gitlab-project-picker"
+      label="Project"
+      placeholder="${escapeHtml(placeholder)}"
+      options="${optionsAttr}"
+      value="${escapeHtml(value)}"
+      ${disabled ? "disabled" : ""}
+      required
+    ></vk-combobox>
+  `;
+}
+
+function getProjectPicker(form) {
+  return form.querySelector("#gitlab-project-picker");
+}
+
+function projectPathFromPicker(picker) {
+  if (!picker?.value) {
+    return "";
+  }
+  try {
+    const options = JSON.parse(picker.getAttribute("options") || "[]");
+    const match = options.find((option) => String(option.value) === String(picker.value));
+    return match?.label || "";
+  } catch {
+    return "";
+  }
+}
+
+function setProjectPickerOptions(form, projects, { previousValue = "" } = {}) {
+  const picker = getProjectPicker(form);
+  if (!picker) {
+    return;
+  }
+
+  const options = projects.map((project) => ({
+    value: String(project.id),
+    label: project.path_with_namespace,
+  }));
+  picker.setAttribute("options", JSON.stringify(options));
+  picker.removeAttribute("disabled");
+
+  if (previousValue && options.some((option) => option.value === previousValue)) {
+    picker.value = previousValue;
+  } else if (options.length === 1) {
+    picker.value = options[0].value;
+  } else {
+    picker.value = "";
+  }
+}
+
 function projectFormFields(project = null) {
   const isEdit = Boolean(project);
   const remoteUrl = project?.remoteUrl || defaultGitlabUrl;
   const host = gitlabHost(remoteUrl);
-  const projectOptions = project
-    ? `<option value="${escapeHtml(project.remoteProjectId)}" data-path="${escapeHtml(project.projectPath)}" selected>${escapeHtml(project.projectPath)}</option>`
-    : `<option value="">Choose a project…</option>`;
 
   if (isEdit) {
     return `
@@ -224,11 +279,7 @@ function projectFormFields(project = null) {
       <div class="form-actions-inline">
         <vk-button type="button" id="load-gitlab-projects" variant="secondary">Reload projects</vk-button>
       </div>
-      <label>Project
-        <select name="gitlabProject" id="gitlab-project-select" required>
-          ${projectOptions}
-        </select>
-      </label>
+      ${projectPickerField({ isEdit: true, project, disabled: false })}
       <vk-callout id="form-error" variant="danger" class="hidden"></vk-callout>
       <div id="created-secret"></div>
     `;
@@ -291,11 +342,7 @@ function projectFormFields(project = null) {
     `
     }
 
-    <label>Project
-      <select name="gitlabProject" id="gitlab-project-select" required disabled>
-        ${projectOptions}
-      </select>
-    </label>
+    ${projectPickerField({ isEdit: false, disabled: true })}
     <vk-callout id="form-error" variant="danger" class="hidden"></vk-callout>
     <div id="created-secret"></div>
   `;
@@ -303,7 +350,7 @@ function projectFormFields(project = null) {
 
 async function loadGitlabProjectOptions(form, button) {
   const errorEl = form.querySelector("#form-error");
-  const select = form.querySelector("#gitlab-project-select");
+  const picker = getProjectPicker(form);
   const remoteUrlInput = form.querySelector('[name="remoteUrl"]');
   const accessToken = getAccessTokenFromForm(form);
 
@@ -321,11 +368,14 @@ async function loadGitlabProjectOptions(form, button) {
     return;
   }
 
-  const previous = select.value;
+  const previous = picker?.value || "";
   if (button) {
     button.loading = true;
   }
-  select.disabled = true;
+  if (picker) {
+    picker.setAttribute("loading", "");
+    picker.setAttribute("disabled", "");
+  }
 
   try {
     const { projects, remoteUrl } = await api("/gitlab/projects", {
@@ -339,24 +389,15 @@ async function loadGitlabProjectOptions(form, button) {
     remoteUrlInput.value = remoteUrl;
 
     if (projects.length === 0) {
-      select.innerHTML = `<option value="">No accessible projects found</option>`;
+      picker?.setAttribute("options", "[]");
+      picker?.removeAttribute("value");
+      picker?.setAttribute("disabled", "");
       errorEl.textContent = "No projects found for this token.";
       errorEl.classList.remove("hidden");
       return;
     }
 
-    select.innerHTML = projects
-      .map(
-        (project) =>
-          `<option value="${escapeHtml(String(project.id))}" data-path="${escapeHtml(project.path_with_namespace)}">${escapeHtml(project.path_with_namespace)}</option>`,
-      )
-      .join("");
-
-    select.disabled = false;
-
-    if (previous && [...select.options].some((option) => option.value === previous)) {
-      select.value = previous;
-    }
+    setProjectPickerOptions(form, projects, { previousValue: previous });
   } catch (error) {
     errorEl.textContent = error.message;
     errorEl.classList.remove("hidden");
@@ -364,6 +405,7 @@ async function loadGitlabProjectOptions(form, button) {
     if (button) {
       button.loading = false;
     }
+    picker?.removeAttribute("loading");
   }
 }
 
@@ -456,14 +498,13 @@ async function applyOAuthTokenToForm(form) {
 
 function projectPayloadFromForm(form, { isEdit }) {
   const formData = new FormData(form);
-  const select = form.querySelector("#gitlab-project-select");
-  const selected = select.selectedOptions[0];
+  const picker = getProjectPicker(form);
   const accessToken = getAccessTokenFromForm(form);
 
   const payload = {
     remoteUrl: normalizeGitLabUrl(formData.get("remoteUrl")),
-    remoteProjectId: select.value,
-    projectPath: selected?.dataset.path || "",
+    remoteProjectId: picker?.value || "",
+    projectPath: projectPathFromPicker(picker),
   };
 
   if (accessToken) {

@@ -25,6 +25,7 @@ import {
   exchangeGitLabOAuthCode,
   fetchGitLabUser,
   isGitLabOAuthConfigured,
+  peekPendingOAuthToken,
   storePendingOAuthToken,
 } from "../gitlab-oauth.js";
 
@@ -32,8 +33,91 @@ function requestOrigin(c: Context): string {
   return publicOriginFromRequest(c.req.url, (name) => c.req.header(name));
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function styledOAuthRedirect(c: Context, targetUrl: string, message: string, detail = "Please wait…") {
+  const safeUrl = escapeHtml(targetUrl);
+  const safeMessage = escapeHtml(message);
+  const safeDetail = escapeHtml(detail);
+  return c.html(`<!DOCTYPE html>
+<html lang="en" data-vk-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connecting to GitLab</title>
+  <style>
+    html, body {
+      margin: 0;
+      min-height: 100vh;
+      background: #0a0c10;
+      color: #e8e8ec;
+      font-family: system-ui, sans-serif;
+    }
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+    .card {
+      max-width: 28rem;
+      text-align: center;
+      padding: 2rem 2.25rem;
+      border-radius: 1rem;
+      border: 1px solid #252a36;
+      background: #12151c;
+      box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
+    }
+    h1 {
+      margin: 0 0 0.75rem;
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    p {
+      margin: 0;
+      color: #8b92a0;
+      line-height: 1.5;
+    }
+    a {
+      color: #ea580c;
+    }
+    .spinner {
+      width: 2rem;
+      height: 2rem;
+      margin: 0 auto 1.25rem;
+      border: 2px solid #252a36;
+      border-top-color: #ea580c;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="spinner" aria-hidden="true"></div>
+    <h1>${safeMessage}</h1>
+    <p>${safeDetail}</p>
+    <p style="margin-top:1rem;"><a href="${safeUrl}">Continue manually</a> if nothing happens.</p>
+  </div>
+  <script>location.replace(${JSON.stringify(targetUrl)});</script>
+</body>
+</html>`);
+}
+
 function adminRedirect(c: Context, path: string) {
   return c.redirect(`${requestOrigin(c)}${path}`);
+}
+
+function styledAdminReturn(c: Context, path: string, message: string) {
+  const targetUrl = `${requestOrigin(c)}${path}`;
+  return styledOAuthRedirect(c, targetUrl, message, "Returning to Roast admin…");
 }
 
 function gitlabOAuthCallbackPath() {
@@ -70,7 +154,12 @@ export function createAdminRoutes(
     const state = createOAuthState("", remoteUrl, "auth");
     const redirectUri = gitlabOAuthRedirectUri(c);
     const authorizeUrl = buildGitLabAuthorizeUrl(remoteUrl, redirectUri, state);
-    return c.redirect(authorizeUrl);
+    return styledOAuthRedirect(
+      c,
+      authorizeUrl,
+      "Connecting to GitLab",
+      "Taking you to GitLab to authorize access.",
+    );
   });
 
   app.get("/me", (c) => {
@@ -194,11 +283,11 @@ export function createAdminRoutes(
 
         const sessionId = createAdminSession(user.id);
         setAdminSessionCookie(c, sessionId);
-        return adminRedirect(c, "/admin/");
+        return styledAdminReturn(c, "/admin/", "Signed in with GitLab");
       }
 
       storePendingOAuthToken(oauthState.userId, access_token, oauthState.remoteUrl);
-      return adminRedirect(c, "/admin/?gitlab_oauth=connected");
+      return styledAdminReturn(c, "/admin/?gitlab_oauth=connected", "GitLab connected");
     } catch (error) {
       const message = encodeURIComponent(
         error instanceof Error ? error.message : "GitLab OAuth failed",
@@ -242,12 +331,17 @@ export function createAdminRoutes(
     const state = createOAuthState(userId, remoteUrl);
     const redirectUri = gitlabOAuthRedirectUri(c);
     const authorizeUrl = buildGitLabAuthorizeUrl(remoteUrl, redirectUri, state);
-    return c.redirect(authorizeUrl);
+    return styledOAuthRedirect(
+      c,
+      authorizeUrl,
+      "Connecting to GitLab",
+      "Taking you to GitLab to authorize access.",
+    );
   });
 
   app.get("/gitlab/oauth/token", (c) => {
     const userId = sessionUserIdFromContext(c)!;
-    const pending = consumePendingOAuthToken(userId);
+    const pending = peekPendingOAuthToken(userId);
     if (!pending) {
       return jsonResponse({ ok: true, connected: false });
     }
@@ -303,6 +397,8 @@ export function createAdminRoutes(
         store.delete(project.id);
         return jsonResponse({ error: validation.error || "Invalid credentials" }, 400);
       }
+
+      consumePendingOAuthToken(userId);
 
       return jsonResponse({
         ok: true,
