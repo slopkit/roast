@@ -16,6 +16,12 @@ interface PendingOAuthToken {
 const oauthStates = new Map<string, OAuthState>();
 const pendingTokens = new Map<string, PendingOAuthToken>();
 
+export function defaultGitLabUrl(): string {
+  return normalizeGitLabUrl(
+    process.env.DEFAULT_GITLAB_URL?.trim() || "https://gitlab.com",
+  );
+}
+
 export function isGitLabOAuthConfigured(): boolean {
   return Boolean(process.env.GITLAB_OAUTH_CLIENT_ID && process.env.GITLAB_OAUTH_CLIENT_SECRET);
 }

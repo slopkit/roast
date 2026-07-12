@@ -8,7 +8,7 @@ export const SAMPLE_REMOTE_PROJECT_ID = "999999";
 const SAMPLE = {
   remoteProjectId: process.env.SAMPLE_PROJECT_ID || SAMPLE_REMOTE_PROJECT_ID,
   projectPath: process.env.SAMPLE_PROJECT_PATH || "local/sample-site",
-  remoteUrl: process.env.SAMPLE_GITLAB_URL || "https://gitlab.com",
+  remoteUrl: process.env.SAMPLE_GITLAB_URL || process.env.DEFAULT_GITLAB_URL || "https://gitlab.com",
   changeRequestId: process.env.SAMPLE_MR || "42",
   accessToken: process.env.SAMPLE_GITLAB_TOKEN || "glpat-local-dev-placeholder",
 };

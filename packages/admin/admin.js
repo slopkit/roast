@@ -131,13 +131,16 @@ function renderAuth(root, onSuccess, initialTab = "signin") {
   });
 }
 
-const DEFAULT_GITLAB_URL = "https://gitlab.com";
+let defaultGitlabUrl = "https://gitlab.com";
 let gitlabOAuthConfigured = false;
 
 async function refreshGitlabOAuthConfig() {
   try {
     const data = await api("/gitlab/oauth/config");
     gitlabOAuthConfigured = Boolean(data.configured);
+    if (data.defaultGitlabUrl) {
+      defaultGitlabUrl = data.defaultGitlabUrl;
+    }
   } catch {
     gitlabOAuthConfigured = false;
   }
@@ -169,7 +172,7 @@ function gitlabHost(remoteUrl) {
 
 function projectFormFields(project = null) {
   const isEdit = Boolean(project);
-  const remoteUrl = project?.remoteUrl || DEFAULT_GITLAB_URL;
+  const remoteUrl = project?.remoteUrl || defaultGitlabUrl;
   const projectOptions = project
     ? `<option value="${escapeHtml(project.remoteProjectId)}" data-path="${escapeHtml(project.projectPath)}" selected>${escapeHtml(project.projectPath)}</option>`
     : `<option value="">Load projects to choose one…</option>`;
@@ -264,7 +267,7 @@ function wireGitlabProjectForm(form) {
   const connectButton = form.querySelector("#connect-gitlab-oauth");
   connectButton?.addEventListener("click", () => {
     const remoteUrlInput = form.querySelector('[name="remoteUrl"]');
-    const remoteUrl = normalizeGitLabUrl(remoteUrlInput?.value || DEFAULT_GITLAB_URL);
+    const remoteUrl = normalizeGitLabUrl(remoteUrlInput?.value || defaultGitlabUrl);
     window.location.href = `${API}/gitlab/oauth/start?remoteUrl=${encodeURIComponent(remoteUrl)}`;
   });
 }

@@ -21,6 +21,7 @@ import {
   consumeOAuthState,
   consumePendingOAuthToken,
   createOAuthState,
+  defaultGitLabUrl,
   exchangeGitLabOAuthCode,
   isGitLabOAuthConfigured,
   storePendingOAuthToken,
@@ -209,6 +210,7 @@ export function createAdminRoutes(
     return jsonResponse({
       ok: true,
       configured: isGitLabOAuthConfigured(),
+      defaultGitlabUrl: defaultGitLabUrl(),
     });
   });
 
@@ -222,7 +224,7 @@ export function createAdminRoutes(
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
 
-    const remoteUrl = normalizeGitLabUrl(String(c.req.query("remoteUrl") || "https://gitlab.com"));
+    const remoteUrl = normalizeGitLabUrl(String(c.req.query("remoteUrl") || defaultGitLabUrl()));
     const state = createOAuthState(userId, remoteUrl);
     const redirectUri = `${new URL(c.req.url).origin}${gitlabOAuthCallbackPath()}`;
     const authorizeUrl = buildGitLabAuthorizeUrl(remoteUrl, redirectUri, state);
@@ -251,7 +253,7 @@ export function createAdminRoutes(
       return jsonResponse({ error: "Access token is required" }, 400);
     }
 
-    const remoteUrl = normalizeGitLabUrl(String(body.remoteUrl || "https://gitlab.com"));
+    const remoteUrl = normalizeGitLabUrl(String(body.remoteUrl || defaultGitLabUrl()));
 
     try {
       const projects = await listAccessibleGitLabProjects(remoteUrl, accessToken);
@@ -269,7 +271,7 @@ export function createAdminRoutes(
       const project = store.create(
         {
           provider: "gitlab",
-          remoteUrl: normalizeGitLabUrl(String(body.remoteUrl || "https://gitlab.com")),
+          remoteUrl: normalizeGitLabUrl(String(body.remoteUrl || defaultGitLabUrl())),
           remoteProjectId: String(body.remoteProjectId || ""),
           projectPath: String(body.projectPath || ""),
           accessToken: String(body.accessToken || ""),
