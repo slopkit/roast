@@ -34,26 +34,27 @@ curl -sS https://roast.slopkit.dev/health
 
 ## GitLab CI/CD
 
-The repo includes [`.gitlab-ci.yml`](../.gitlab-ci.yml) and deploys to **https://roast.slopkit.dev** via [dev-agency/deployer](https://gitlab.techtailors.net/dev-agency/deployer).
+The repo includes [`.gitlab-ci.yml`](../.gitlab-ci.yml) and deploys to **https://roast.slopkit.dev** via [slopkit/push](https://gitlab.techtailors.net/slopkit/push).
 
 | Job | When | Action |
 |---|---|---|
-| `deploy` | `main`, manual | Build image, push to registry, apply k8s manifests (deployer) |
+| `deploy` | `main` | Build image, push to registry, apply k8s manifests |
 
 ### CI/CD variables (GitLab → Settings → CI/CD → Variables)
 
-Set these on the **slopkit-roast** GitLab project (or group). Deployer uses in-cluster `kubectl` on the omega runner when `KUBECONFIG` is available; otherwise configure SSH/kube per [deployer docs](https://gitlab.techtailors.net/dev-agency/deployer/-/blob/main/ci/gitlab-deploy.yml).
+Set these on the **slopkit/roast** GitLab project (or group). Push uses in-cluster `kubectl` on the omega runner when `KUBECONFIG` is available; otherwise configure SSH/kube per [Push docs](https://gitlab.techtailors.net/slopkit/push/-/blob/main/ci/gitlab-deploy.yml).
 
 | Variable | Purpose |
 |---|---|
 | `ADMIN_ENCRYPTION_KEY` | Encrypts stored GitLab tokens (required in production) |
-| `GITLAB_OAUTH_CLIENT_ID` | Optional GitLab OAuth app ID for admin |
-| `GITLAB_OAUTH_CLIENT_SECRET` | Optional GitLab OAuth app secret |
-| `ADMIN_PASSWORD` | Optional legacy single-password admin login |
+| `GITLAB_OAUTH_CLIENT_ID` | GitLab OAuth app ID for admin |
+| `GITLAB_OAUTH_CLIENT_SECRET` | GitLab OAuth app secret |
 
-Non-secret defaults live in [`deploy.nix`](../deploy.nix). Add sensitive values to the cluster `slopkit-roast-env` ConfigMap or wire them through your secrets workflow before the first production deploy.
+`ADMIN_PASSWORD` is for Docker Compose / local dev only unless referenced as `variables.ADMIN_PASSWORD` in [`deploy.nix`](../deploy.nix).
 
-After merging to `main`, run the manual **deploy** job.
+Non-secret and secret env live in `app.env` (Kubernetes Secret). Use `{ variables, ... }:` and reference CI values as `variables.NAME`; Push discovers required GitLab CI/CD variables from those references (SlopKit Push `@1.0.5`+). Plain attrsets work for apps without CI variables.
+
+After merging to `main`, the **deploy** job runs automatically.
 
 ## Manual Docker
 

@@ -1,16 +1,14 @@
 include:
-  - project: slopkit/push
-    ref: main
-    file: /ci/gitlab-deploy.yml
+  - component: $CI_SERVER_FQDN/slopkit/push/deploy@1.0.5
+    inputs:
+      deploy_nix: deploy.nix
+      push_root_domain: slopkit.dev
 
 stages:
   - deploy
 
 variables:
-  DEPLOY_NIX: deploy.nix
   DOCKER_REGISTRY: $CI_REGISTRY_IMAGE
-  PUSH_ROOT_DOMAIN: slopkit.dev
-  PUSH_PROJECT_PATH: slopkit/push
 
 deploy:
   extends: .push:deploy

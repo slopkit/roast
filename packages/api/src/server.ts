@@ -16,12 +16,32 @@ import { UserStore } from "./users.js";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, "../../..");
 
+const isProduction = process.env.NODE_ENV === "production";
+
+function requireEnv(name: string, value: string | undefined, devFallback: string): string {
+  const trimmed = value?.trim();
+  if (trimmed) {
+    return trimmed;
+  }
+  if (isProduction) {
+    console.error(`FATAL: ${name} must be set when NODE_ENV=production`);
+    process.exit(1);
+  }
+  return devFallback;
+}
+
 const port = Number(process.env.PORT || 8787);
 const publicOrigin =
   process.env.SLOPKIT_ROAST_PUBLIC_URL?.replace(/\/$/, "") || `http://localhost:${port}`;
 const databasePath = process.env.DATABASE_PATH || join(repoRoot, "data", "slopkit-roast.db");
-const adminPassword = process.env.ADMIN_PASSWORD || "changeme";
-const encryptionKey = process.env.ADMIN_ENCRYPTION_KEY || "dev-encryption-key-change-me";
+const adminPassword = isProduction
+  ? (process.env.ADMIN_PASSWORD?.trim() ?? "")
+  : (process.env.ADMIN_PASSWORD || "changeme");
+const encryptionKey = requireEnv(
+  "ADMIN_ENCRYPTION_KEY",
+  process.env.ADMIN_ENCRYPTION_KEY,
+  "dev-encryption-key-change-me",
+);
 const signupDisabled = process.env.SIGNUP_DISABLED === "true";
 
 mkdirSync(dirname(databasePath), { recursive: true });

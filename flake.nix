@@ -1,12 +1,12 @@
 {
-  description = "Slopkit Roast — production deployment via slopkit/push (SlopKit Push)";
+  description = "Slopkit Roast — production deployment via slopkit/push";
 
   inputs = {
-    deployer.url = "git+https://gitlab.techtailors.net/slopkit/push?ref=main";
-    nixpkgs.follows = "deployer/nixpkgs";
+    push.url = "git+https://gitlab.techtailors.net/slopkit/push?ref=main";
+    nixpkgs.follows = "push/nixpkgs";
   };
 
-  outputs = { deployer, ... }: {
-    lib.x86_64-linux = deployer.lib.x86_64-linux;
+  outputs = { push, ... }: {
+    lib.x86_64-linux = push.lib.x86_64-linux;
   };
 }
