@@ -1,8 +1,8 @@
 {
   app = {
-    name = "viber-review";
+    name = "slopkit-roast";
     type = "dockerfile";
-    domain = "review.slopkit.dev";
+    domain = "roast.slopkit.dev";
 
     postgres.enable = false;
 
@@ -12,8 +12,8 @@
     env = {
       PORT = "80";
       NODE_ENV = "production";
-      DATABASE_PATH = "/data/viber-review.db";
-      VIBER_REVIEW_PUBLIC_URL = "https://review.slopkit.dev";
+      DATABASE_PATH = "/data/slopkit-roast.db";
+      SLOPKIT_ROAST_PUBLIC_URL = "https://roast.slopkit.dev";
       SIGNUP_DISABLED = "true";
     };
 

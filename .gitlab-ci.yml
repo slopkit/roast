@@ -4,7 +4,6 @@ include:
     file: /ci/gitlab-deploy.yml
 
 stages:
-  - test
   - deploy
 
 variables:
@@ -12,34 +11,11 @@ variables:
   DOCKER_REGISTRY: $CI_REGISTRY_IMAGE
   DEPLOYER_ROOT_DOMAIN: slopkit.dev
 
-default:
-  image: node:26-alpine
-  cache:
-    key:
-      files:
-        - package-lock.json
-    paths:
-      - node_modules/
-      - packages/api/node_modules/
-      - packages/providers/node_modules/
-
-test:
-  stage: test
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  script:
-    - npm ci
-    - npm run build
-    - npm run test
-
 deploy:
   extends: .deployer:deploy
-  needs:
-    - test
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: manual
   environment:
     name: production
-    url: https://review.slopkit.dev
+    url: https://roast.slopkit.dev

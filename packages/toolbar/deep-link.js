@@ -8,11 +8,11 @@ function decodeBase64Url(value) {
 
 export function parseReviewDeepLink(location = window.location) {
   const hash = location.hash || "";
-  if (!hash.startsWith("#viber-review=")) {
+  if (!hash.startsWith("#slopkit-roast=")) {
     return null;
   }
   try {
-    const payload = hash.slice("#viber-review=".length);
+    const payload = hash.slice("#slopkit-roast=".length);
     return JSON.parse(decodeBase64Url(payload));
   } catch {
     return null;
@@ -22,7 +22,7 @@ export function parseReviewDeepLink(location = window.location) {
 export function applyDeepLinkToScript(script, location = window.location) {
   const link = parseReviewDeepLink(location);
   const params = new URLSearchParams(location.search);
-  const openFromQuery = params.get("viber-review-open") === "1";
+  const openFromQuery = params.get("slopkit-roast-open") === "1";
 
   if (link) {
     if (link.apiUrl) script.dataset.reviewApiUrl = link.apiUrl;
@@ -73,7 +73,7 @@ export function buildReviewOpenUrl(config, options = {}) {
 }
 
 export function clearReviewDeepLinkHash() {
-  if (window.location.hash.startsWith("#viber-review=")) {
+  if (window.location.hash.startsWith("#slopkit-roast=")) {
     history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
   }
 }

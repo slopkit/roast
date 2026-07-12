@@ -1,4 +1,4 @@
-# Viber Review — Development Plan
+# Slopkit Roast — Development Plan
 
 > Agentic page editor for Viber Kit static HTML pages.
 > Visual canvas, AI agent panel, component tree, GitLab integration, Cursor bridge.
@@ -9,7 +9,7 @@
 ## Project Structure
 
 ```
-viber-review/
+slopkit-roast/
 ├── plan.md                       # This file
 ├── README.md
 │
@@ -27,7 +27,7 @@ viber-review/
 ├── cursor-bridge/                # Remote agent session bridge (Cursor)
 │   └── ...                       # WebSocket protocol, file context
 │
-├── .cursor/skills/viber-review/  # Skillsets for AI agents operating the editor
+├── .cursor/skills/slopkit-roast/  # Skillsets for AI agents operating the editor
 │   └── SKILL.md
 │
 └── docs/
@@ -48,7 +48,7 @@ The editor does **not** duplicate components. It loads Viber Kit via importmap:
 {
   "imports": {
     "@viber-kit/": "https://kit.wito.dev/",
-    "@viber-review/": "./packages/review/"
+    "@slopkit-roast/": "./packages/review/"
   }
 }
 </script>
@@ -98,7 +98,7 @@ Moved from viber-kit Phase 4:
 
 - [ ] **Editor skill set** — instructions for AI agents to operate the page editor
   - Editor commands, component insertion, property modification, export
-  - `.cursor/skills/viber-review/SKILL.md`
+  - `.cursor/skills/slopkit-roast/SKILL.md`
 - [ ] Document agent skills
 
 ### Phase 3 — Git Integration (est. 1 session)

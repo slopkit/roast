@@ -15,10 +15,10 @@
 
 ## Learned Workspace Facts
 
-- viber-review generalizes the dev-agency/website visual-review system into a public multi-project service.
+- slopkit-roast generalizes the dev-agency/website visual-review system into a public multi-project service hosted at roast.slopkit.dev.
 - Backend stack is Hono on Node 26 with SQLite project storage and admin at `/admin`.
-- Service is self-hosted at `review.slopkit.dev`, not embedded in client sites; production deploys via GitLab CI + dev-agency/deployer (`deploy.nix`, `flake.nix`).
-- Client integration is a generic HTML script tag; `@viber-review/astro` is deferred.
+- Service is self-hosted at `roast.slopkit.dev`, not embedded in client sites; production deploys via GitLab CI + dev-agency/deployer (`deploy.nix`, `flake.nix`).
+- Client integration is a generic HTML script tag; `@slopkit-roast/astro` is deferred.
 - `packages/providers` defines `ReviewProvider`; GitLab is v1, GitHub/Bitbucket are stubs.
 - Review shell and admin UI consume Viber Kit via importmap from kit.wito.dev.
 - `vk-dock` and anchored `vk-popover` shipped in viber-kit; original request in `docs/viber-kit-feature-request.md`.

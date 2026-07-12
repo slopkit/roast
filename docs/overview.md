@@ -1,6 +1,6 @@
 # Overview
 
-Viber Review is a browser-based page editor for static HTML built with [Viber Kit](https://gitlab.techtailors.net/dev-agency/viber-kit) components.
+Slopkit Roast is a browser-based page editor for static HTML built with [Viber Kit](https://gitlab.techtailors.net/dev-agency/viber-kit) components.
 
 ## Goals
 
@@ -12,7 +12,7 @@ Viber Review is a browser-based page editor for static HTML built with [Viber Ki
 
 ## What stays in viber-kit
 
-The component library (`vk-*`), interactive docs, theme editor, and `vk-editable` (inline text editing primitive) remain in **viber-kit**. Viber Review consumes those components; it does not fork them.
+The component library (`vk-*`), interactive docs, theme editor, and `vk-editable` (inline text editing primitive) remain in **viber-kit**. Slopkit Roast consumes those components; it does not fork them.
 
 ## Roadmap
 

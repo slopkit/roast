@@ -26,10 +26,10 @@ export function enrichCommentPositions(comments) {
 }
 
 export function mountPinLayer() {
-  let layer = document.getElementById("viber-review-pins");
+  let layer = document.getElementById("slopkit-roast-pins");
   if (!layer) {
     layer = document.createElement("div");
-    layer.id = "viber-review-pins";
+    layer.id = "slopkit-roast-pins";
     document.body.appendChild(layer);
   }
   return layer;
@@ -40,10 +40,10 @@ export function renderPins(layer, comments, { onSelect } = {}) {
   enrichCommentPositions(comments).forEach((comment, index) => {
     const pin = document.createElement("button");
     pin.type = "button";
-    pin.className = "vr-pin";
+    pin.className = "sr-pin";
     pin.style.left = `${comment.left || 0}px`;
     pin.style.top = `${comment.top || 0}px`;
-    pin.innerHTML = `<span class="vr-pin-num">${index + 1}</span>`;
+    pin.innerHTML = `<span class="sr-pin-num">${index + 1}</span>`;
     pin.title = comment.comment || "Comment";
     pin.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -65,13 +65,13 @@ export function createPicker({ onPick, filter }) {
       highlight.remove();
       highlight = null;
     }
-    document.documentElement.classList.remove("vr-comment-mode");
+    document.documentElement.classList.remove("sr-comment-mode");
   }
 
   function onMove(event) {
     if (!active) return;
     const target = document.elementFromPoint(event.clientX, event.clientY);
-    if (!target || target.closest("#viber-review-root, #viber-review-pins, vk-dock, vk-popover, .vr-mode-bar")) {
+    if (!target || target.closest("#slopkit-roast-root, #slopkit-roast-pins, vk-dock, vk-popover, .sr-mode-bar")) {
       return;
     }
     if (filter && !filter(target)) {
@@ -80,7 +80,7 @@ export function createPicker({ onPick, filter }) {
     const rect = target.getBoundingClientRect();
     if (!highlight) {
       highlight = document.createElement("div");
-      highlight.className = "vr-pick-highlight";
+      highlight.className = "sr-pick-highlight";
       document.body.appendChild(highlight);
     }
     highlight.style.left = `${rect.left + window.scrollX}px`;
@@ -105,7 +105,7 @@ export function createPicker({ onPick, filter }) {
     start() {
       if (active) return;
       active = true;
-      document.documentElement.classList.add("vr-comment-mode");
+      document.documentElement.classList.add("sr-comment-mode");
       document.addEventListener("mousemove", onMove, true);
       document.addEventListener("click", onClick, true);
     },

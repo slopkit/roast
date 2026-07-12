@@ -13,7 +13,7 @@ export interface ReviewDeepLinkConfig {
 
 export function encodeReviewDeepLink(config: ReviewDeepLinkConfig): string {
   const payload = Buffer.from(JSON.stringify(config)).toString("base64url");
-  return `#viber-review=${payload}`;
+  return `#slopkit-roast=${payload}`;
 }
 
 export function appendReviewDeepLink(url: string, config: ReviewDeepLinkConfig): string {

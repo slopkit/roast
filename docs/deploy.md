@@ -1,6 +1,6 @@
-# Deploying Viber Review
+# Deploying Slopkit Roast
 
-Self-host the Hono API + static admin/toolbar/landing on your infrastructure. Production target: `https://review.slopkit.dev` (or your domain).
+Self-host the Hono API + static admin/toolbar/landing on your infrastructure. Production target: `https://roast.slopkit.dev` (or your domain).
 
 ## Requirements
 
@@ -27,23 +27,22 @@ docker compose up -d
 3. Verify:
 
 ```bash
-curl -sS https://review.slopkit.dev/health
+curl -sS https://roast.slopkit.dev/health
 ```
 
 4. Open `/admin/`, sign up (or legacy login), register your GitLab project.
 
 ## GitLab CI/CD
 
-The repo includes [`.gitlab-ci.yml`](../.gitlab-ci.yml) and deploys to **https://review.slopkit.dev** via [dev-agency/deployer](https://gitlab.techtailors.net/dev-agency/deployer).
+The repo includes [`.gitlab-ci.yml`](../.gitlab-ci.yml) and deploys to **https://roast.slopkit.dev** via [dev-agency/deployer](https://gitlab.techtailors.net/dev-agency/deployer).
 
 | Job | When | Action |
 |---|---|---|
-| `test` | MR + `main` | `npm ci`, `npm run build`, `npm run test` |
 | `deploy` | `main`, manual | Build image, push to registry, apply k8s manifests (deployer) |
 
 ### CI/CD variables (GitLab → Settings → CI/CD → Variables)
 
-Set these on the **viber-review** project (or group). Deployer uses in-cluster `kubectl` on the omega runner when `KUBECONFIG` is available; otherwise configure SSH/kube per [deployer docs](https://gitlab.techtailors.net/dev-agency/deployer/-/blob/main/ci/gitlab-deploy.yml).
+Set these on the **slopkit-roast** GitLab project (or group). Deployer uses in-cluster `kubectl` on the omega runner when `KUBECONFIG` is available; otherwise configure SSH/kube per [deployer docs](https://gitlab.techtailors.net/dev-agency/deployer/-/blob/main/ci/gitlab-deploy.yml).
 
 | Variable | Purpose |
 |---|---|
@@ -52,20 +51,20 @@ Set these on the **viber-review** project (or group). Deployer uses in-cluster `
 | `GITLAB_OAUTH_CLIENT_SECRET` | Optional GitLab OAuth app secret |
 | `ADMIN_PASSWORD` | Optional legacy single-password admin login |
 
-Non-secret defaults live in [`deploy.nix`](../deploy.nix). Add sensitive values to the cluster `viber-review-env` ConfigMap or wire them through your secrets workflow before the first production deploy.
+Non-secret defaults live in [`deploy.nix`](../deploy.nix). Add sensitive values to the cluster `slopkit-roast-env` ConfigMap or wire them through your secrets workflow before the first production deploy.
 
 After merging to `main`, run the manual **deploy** job.
 
 ## Manual Docker
 
 ```bash
-docker build -t viber-review .
+docker build -t slopkit-roast .
 docker run -d \
   -p 8787:8787 \
   -e ADMIN_ENCRYPTION_KEY="…" \
-  -v viber-review-data:/data \
-  --name viber-review \
-  viber-review
+  -v slopkit-roast-data:/data \
+  --name slopkit-roast \
+  slopkit-roast
 ```
 
 ## Reverse proxy

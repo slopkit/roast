@@ -65,7 +65,7 @@ async function loadToolbar() {
 
   script.addEventListener("load", () => {
     const waitForRoot = () => {
-      if (document.getElementById("viber-review-root")) {
+      if (document.getElementById("slopkit-roast-root")) {
         if (bootEl) bootEl.hidden = true;
         return;
       }

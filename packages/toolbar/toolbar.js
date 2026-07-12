@@ -5,6 +5,6 @@ const script = findToolbarScript();
 if (script) {
   applyDeepLinkToScript(script);
   bootstrapReviewShell(script).catch((error) => {
-    console.error("[viber-review] Failed to start:", error);
+    console.error("[slopkit-roast] Failed to start:", error);
   });
 }

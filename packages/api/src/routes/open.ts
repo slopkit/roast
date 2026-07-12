@@ -73,7 +73,7 @@ function launcherHtml(options: {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(options.title)} — Viber Review</title>
+  <title>${escapeHtml(options.title)} — Slopkit Roast</title>
   <link rel="stylesheet" href="https://kit.wito.dev/viber-kit.css">
   <style>
     body {

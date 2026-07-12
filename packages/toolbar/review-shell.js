@@ -73,7 +73,7 @@ function resolveReviewSessionId(keys, config) {
 export async function bootstrapReviewShell(script) {
   const config = readConfig(script);
   if (!config.apiUrl || !config.projectId) {
-    console.warn("[viber-review] Missing data-review-api-url or data-project-id");
+    console.warn("[slopkit-roast] Missing data-review-api-url or data-project-id");
     return;
   }
 
@@ -96,7 +96,7 @@ export async function bootstrapReviewShell(script) {
   const pinLayer = mountPinLayer();
 
   const host = document.createElement("div");
-  host.id = "viber-review-root";
+  host.id = "slopkit-roast-root";
   document.body.appendChild(host);
   const shadow = host.attachShadow({ mode: "open" });
 
@@ -160,7 +160,7 @@ export async function bootstrapReviewShell(script) {
   dock.setAttribute("resizable", "");
   dock.setAttribute("push-target", "document");
   dock.setAttribute("breakpoint", "1024");
-  dock.setAttribute("storage-key", "viber-review-dock");
+  dock.setAttribute("storage-key", "slopkit-roast-dock");
   dock.setAttribute("dismissible", "");
 
   const tabBtn = document.createElement("vk-button");
@@ -260,7 +260,7 @@ export async function bootstrapReviewShell(script) {
   }
 
   const modeBar = document.createElement("vk-toolbar");
-  modeBar.className = "vr-mode-bar hidden";
+  modeBar.className = "sr-mode-bar hidden";
   modeBar.innerHTML = `<span>Click an element to comment · Esc to exit</span><vk-button id="exit-mode" size="sm" variant="ghost">✕</vk-button>`;
   document.body.appendChild(modeBar);
 
@@ -284,7 +284,7 @@ export async function bootstrapReviewShell(script) {
     clearTimeout(draftSyncTimer);
     draftSyncTimer = setTimeout(() => {
       api.saveDrafts(comments).catch((error) => {
-        console.warn("[viber-review] Draft sync failed:", error);
+        console.warn("[slopkit-roast] Draft sync failed:", error);
       });
     }, 400);
   }
@@ -320,7 +320,7 @@ export async function bootstrapReviewShell(script) {
     resetStatusPanel();
     if (previousSessionId) {
       api.clearDrafts().catch((error) => {
-        console.warn("[viber-review] Could not clear server drafts:", error);
+        console.warn("[slopkit-roast] Could not clear server drafts:", error);
       });
     }
     const nextSessionId = createReviewSessionId();
@@ -341,7 +341,7 @@ export async function bootstrapReviewShell(script) {
         saveComments(keys, comments);
       }
     } catch (error) {
-      console.warn("[viber-review] Could not load draft comments:", error);
+      console.warn("[slopkit-roast] Could not load draft comments:", error);
     }
 
     try {
@@ -358,7 +358,7 @@ export async function bootstrapReviewShell(script) {
         startPolling();
       }
     } catch (error) {
-      console.warn("[viber-review] Could not load review status:", error);
+      console.warn("[slopkit-roast] Could not load review status:", error);
       if (tracking?.submittedAt) {
         startPolling();
       }
@@ -479,7 +479,7 @@ export async function bootstrapReviewShell(script) {
 
   function setCommentMode(on) {
     commentMode = on;
-    document.documentElement.classList.toggle("vr-comment-mode", on);
+    document.documentElement.classList.toggle("sr-comment-mode", on);
     const segmented = shadow.querySelector("#mode-segmented");
     if (segmented) segmented.value = on ? "Comment" : "Browse";
     modeBar.classList.toggle("hidden", !on);
@@ -512,7 +512,7 @@ export async function bootstrapReviewShell(script) {
       });
       setCommentMode(false);
     },
-    filter: (el) => !el.closest("#viber-review-root, #viber-review-pins, vk-dock, vk-popover, .vr-mode-bar"),
+    filter: (el) => !el.closest("#slopkit-roast-root, #slopkit-roast-pins, vk-dock, vk-popover, .sr-mode-bar"),
   });
 
   popover.querySelector("#save-comment").addEventListener("click", () => {

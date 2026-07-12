@@ -1,14 +1,14 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { issueChangeRequestToken } from "@viber-review/providers";
+import { issueChangeRequestToken } from "@slopkit-roast/providers";
 import { ProjectStore } from "../packages/api/src/projects.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, "..");
 
 const port = Number(process.env.PORT || 8787);
-const databasePath = process.env.DATABASE_PATH || join(repoRoot, "data", "viber-review.db");
+const databasePath = process.env.DATABASE_PATH || join(repoRoot, "data", "slopkit-roast.db");
 const encryptionKey = process.env.ADMIN_ENCRYPTION_KEY || "dev-encryption-key-change-me";
 
 const SAMPLE = {

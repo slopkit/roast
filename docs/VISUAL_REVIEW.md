@@ -1,6 +1,6 @@
 # Visual review workflow
 
-How Viber Review fits into the preview → fix → approve → merge loop (ported from dev-agency/website `VISUAL_REVIEW.md`, generalized for the public API).
+How Slopkit Roast fits into the preview → fix → approve → merge loop (ported from dev-agency/website `VISUAL_REVIEW.md`, generalized for the public API).
 
 ## Roles
 

@@ -330,7 +330,7 @@ function renderProjects(root, user) {
 
   root.innerHTML = `
     <vk-page-header>
-      <span slot="title">Viber Review Admin</span>
+      <span slot="title">Slopkit Roast Admin</span>
       <span slot="description">${displayName}</span>
       <vk-button slot="actions" variant="ghost" id="logout">Logout</vk-button>
     </vk-page-header>

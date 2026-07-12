@@ -1,10 +1,10 @@
 # Dogfood: dev-agency/website
 
-Migrate [dev-agency/website](https://gitlab.techtailors.net/dev-agency/website) from embedded Workers visual-review to the hosted **viber-review** service.
+Migrate [dev-agency/website](https://gitlab.techtailors.net/dev-agency/website) from embedded Workers visual-review to the hosted **Slopkit Roast** service.
 
 ## Prerequisites
 
-1. Deploy viber-review to a public URL (see [docs/deploy.md](../../docs/deploy.md)).
+1. Deploy Slopkit Roast to a public URL (see [docs/deploy.md](../../docs/deploy.md)).
 2. In admin, register GitLab project **291** (or your website project ID).
 3. Copy **review secret** and **CI setup** from admin.
 
@@ -15,7 +15,7 @@ In website project → Settings → CI/CD → Variables:
 | Variable | Value |
 |---|---|
 | `VISUAL_REVIEW_SECRET` | From admin (masked) |
-| `VISUAL_REVIEW_API_URL` | e.g. `https://review.slopkit.dev` |
+| `VISUAL_REVIEW_API_URL` | e.g. `https://roast.slopkit.dev` |
 
 ## 2. Generate token in preview jobs
 

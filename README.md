@@ -1,4 +1,4 @@
-# Viber Review
+# Slopkit Roast
 
 Public visual review service — embeddable toolbar, Hono API, GitLab integration (v1).
 
@@ -46,7 +46,7 @@ See [docs/deploy.md](docs/deploy.md) for Docker Compose and GitLab CI. Dogfood o
 ## Project structure
 
 ```
-viber-review/
+slopkit-roast/
 ├── packages/
 │   ├── api/          Hono server, /v1/* + /admin/api/*
 │   ├── providers/    ReviewProvider + GitLab adapter

@@ -1,4 +1,4 @@
-const PREFIX = "viber-review";
+const PREFIX = "slopkit-roast";
 
 export function storageKeys(projectId, changeRequestId, sessionId = "") {
   const sessionSuffix = sessionId ? `:${sessionId}` : "";
@@ -89,7 +89,7 @@ export function buildSelector(element) {
     }
     if (current.classList.length) {
       const classes = [...current.classList]
-        .filter((c) => !c.startsWith("vr-"))
+        .filter((c) => !c.startsWith("sr-"))
         .slice(0, 2)
         .map((c) => `.${CSS.escape(c)}`)
         .join("");

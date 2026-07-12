@@ -3,7 +3,7 @@ import type { Context, Next } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { randomBytes } from "node:crypto";
 
-const SESSION_COOKIE = "vr_admin_session";
+const SESSION_COOKIE = "sr_admin_session";
 
 interface Session {
   expiresAt: number;

@@ -1,5 +1,5 @@
 {
-  "name": "viber-review",
+  "name": "slopkit-roast",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,9 +10,9 @@
   ],
   "scripts": {
     "dev": "tsx watch --env-file=.env packages/api/src/server.ts",
-    "build": "npm run build -w @viber-review/providers && npm run build -w @viber-review/api",
+    "build": "npm run build -w @slopkit-roast/providers && npm run build -w @slopkit-roast/api",
     "test": "exit 0",
-    "start": "npm run start -w @viber-review/api",
+    "start": "npm run start -w @slopkit-roast/api",
     "generate-token": "node scripts/generate-token.mjs",
     "sample:seed": "tsx scripts/seed-sample.ts",
     "sample": "npm run sample:seed && npm run dev"

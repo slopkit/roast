@@ -1,19 +1,19 @@
 services:
-  viber-review:
-    image: ${VIBER_REVIEW_IMAGE:-registry.gitlab.techtailors.net/dev-agency/viber-review:latest}
+  slopkit-roast:
+    image: ${SLOPKIT_ROAST_IMAGE:-registry.gitlab.techtailors.net/dev-agency/viber-review:latest}
     restart: unless-stopped
     ports:
-      - "${VIBER_REVIEW_PORT:-8787}:8787"
+      - "${SLOPKIT_ROAST_PORT:-8787}:8787"
     environment:
       PORT: "8787"
-      DATABASE_PATH: /data/viber-review.db
+      DATABASE_PATH: /data/slopkit-roast.db
       ADMIN_ENCRYPTION_KEY: ${ADMIN_ENCRYPTION_KEY:?Set ADMIN_ENCRYPTION_KEY}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       SIGNUP_DISABLED: ${SIGNUP_DISABLED:-false}
       GITLAB_OAUTH_CLIENT_ID: ${GITLAB_OAUTH_CLIENT_ID:-}
       GITLAB_OAUTH_CLIENT_SECRET: ${GITLAB_OAUTH_CLIENT_SECRET:-}
     volumes:
-      - viber-review-data:/data
+      - slopkit-roast-data:/data
     healthcheck:
       test:
         [
@@ -28,4 +28,4 @@ services:
       start_period: 15s
 
 volumes:
-  viber-review-data:
+  slopkit-roast-data:

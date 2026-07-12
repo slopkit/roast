@@ -1,4 +1,4 @@
-/** API client for viber-review /v1 routes */
+/** API client for Slopkit Roast /v1 routes */
 
 export function createApiClient(config, options = {}) {
   const base = config.apiUrl.replace(/\/$/, "");

@@ -1,4 +1,4 @@
-# Viber Review — embed script
+# Slopkit Roast — embed script
 
 Generic HTML embed for visual review on any preview site.
 
@@ -24,7 +24,7 @@ Generic HTML embed for visual review on any preview site.
 
 | Attribute | Required | Description |
 |---|---|---|
-| `data-review-api-url` | yes | Viber Review API base URL |
+| `data-review-api-url` | yes | Slopkit Roast API base URL |
 | `data-project-id` | yes | Remote project ID (GitLab numeric ID) |
 | `data-change-request-id` | preview | MR IID / change request ID |
 | `data-remote-url` | yes | GitLab base URL |
@@ -68,12 +68,12 @@ Optional `page` query (added automatically when copying from the toolbar) opens 
 When a reviewer opens the link:
 
 1. The server validates the token and looks up the preview URL from the merge request.
-2. If the preview is deployed, they are redirected to the preview site with a `#viber-review=…` hash that bootstraps the toolbar and opens the review panel.
+2. If the preview is deployed, they are redirected to the preview site with a `#slopkit-roast=…` hash that bootstraps the toolbar and opens the review panel.
 3. If the preview is not ready, a status page is shown with links to GitLab and the preview (when available).
 
 Preview sites must include the embed script (see above). The hash supplies the MR-scoped token when the link is shared outside CI.
 
-To auto-open the panel on a page that already has the embed configured, append `?viber-review-open=1` to the preview URL.
+To auto-open the panel on a page that already has the embed configured, append `?slopkit-roast-open=1` to the preview URL.
 
 ### Sessions
 

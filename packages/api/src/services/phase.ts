@@ -4,7 +4,7 @@ import {
   STATUS_READY,
   pickStatusLabel,
   type ReviewState,
-} from "@viber-review/providers";
+} from "@slopkit-roast/providers";
 
 export type TrackingPhase =
   | "idle"

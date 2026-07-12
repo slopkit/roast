@@ -18,8 +18,8 @@ const repoRoot = join(__dirname, "../../..");
 
 const port = Number(process.env.PORT || 8787);
 const publicOrigin =
-  process.env.VIBER_REVIEW_PUBLIC_URL?.replace(/\/$/, "") || `http://localhost:${port}`;
-const databasePath = process.env.DATABASE_PATH || join(repoRoot, "data", "viber-review.db");
+  process.env.SLOPKIT_ROAST_PUBLIC_URL?.replace(/\/$/, "") || `http://localhost:${port}`;
+const databasePath = process.env.DATABASE_PATH || join(repoRoot, "data", "slopkit-roast.db");
 const adminPassword = process.env.ADMIN_PASSWORD || "changeme";
 const encryptionKey = process.env.ADMIN_ENCRYPTION_KEY || "dev-encryption-key-change-me";
 const signupDisabled = process.env.SIGNUP_DISABLED === "true";
@@ -45,7 +45,7 @@ app.use(
   }),
 );
 
-app.get("/health", (c) => c.json({ ok: true, service: "viber-review" }));
+app.get("/health", (c) => c.json({ ok: true, service: "slopkit-roast" }));
 
 app.route("/v1", createReviewRoutes(store, draftStore));
 app.route("/open", createOpenRoutes(store, repoRoot));
@@ -106,7 +106,7 @@ app.get("/sample/config.json", (c) => {
   }
 });
 
-console.log(`Viber Review API listening on http://localhost:${port}`);
+console.log(`Slopkit Roast API listening on http://localhost:${port}`);
 console.log(`Landing:  http://localhost:${port}/`);
 console.log(`Admin UI: http://localhost:${port}/admin/`);
 console.log(formatGitLabOAuthStartupLog(publicOrigin));

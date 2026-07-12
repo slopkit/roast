@@ -1,5 +1,5 @@
 {
-  "name": "@viber-review/api",
+  "name": "@slopkit-roast/api",
   "version": "0.1.0",
   "type": "module",
   "main": "./dist/server.js",
@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^1.14.4",
-    "@viber-review/providers": "*",
+    "@slopkit-roast/providers": "*",
     "bcryptjs": "^3.0.2",
     "hono": "^4.8.3"
   },

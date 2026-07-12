@@ -1,13 +1,13 @@
 /* Light DOM — pins, picker overlay, mode bar (host page scope) */
 
-#viber-review-pins {
+#slopkit-roast-pins {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 2147483000;
 }
 
-.vr-pin {
+.sr-pin {
   position: absolute;
   pointer-events: auto;
   transform: translate(-50%, -50%);
@@ -23,14 +23,14 @@
   padding: 0;
 }
 
-.vr-pin-num {
+.sr-pin-num {
   display: grid;
   place-items: center;
   width: 100%;
   height: 100%;
 }
 
-.vr-pick-highlight {
+.sr-pick-highlight {
   position: absolute;
   pointer-events: none;
   z-index: 2147482999;
@@ -40,11 +40,11 @@
   border-radius: 4px;
 }
 
-html.vr-comment-mode {
+html.sr-comment-mode {
   cursor: crosshair;
 }
 
-.vr-mode-bar {
+.sr-mode-bar {
   position: fixed;
   left: 50%;
   bottom: 1rem;
@@ -61,6 +61,6 @@ html.vr-comment-mode {
   box-shadow: 0 8px 24px rgb(15 23 42 / 25%);
 }
 
-.vr-mode-bar.hidden {
+.sr-mode-bar.hidden {
   display: none;
 }

@@ -1,4 +1,4 @@
-# Viber Review documentation
+# Slopkit Roast documentation
 
 Self-hosted visual review service — embeddable toolbar, Hono API, GitLab integration.
 
