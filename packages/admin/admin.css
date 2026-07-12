@@ -1,6 +1,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 :root {
+  --vk-font-display: 'Bricolage Grotesque', var(--vk-font-family);
   --brand-primary: #6366f1;
   --roast-primary: #ea580c;
   --roast-secondary: #c2410c;
