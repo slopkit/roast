@@ -1,5 +1,44 @@
 *, *::before, *::after { box-sizing: border-box; }
 
+:root {
+  --brand-primary: #6366f1;
+  --roast-primary: #ea580c;
+  --roast-secondary: #c2410c;
+  --page-bg: #f4f4f5;
+  --text: #18181b;
+  --text-muted: #52525b;
+  --surface: #f0f0f2;
+  --surface-border: #d9d9de;
+  --surface-sunken: #e8e8ec;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page-bg: #0a0c10;
+    --text: #e8e8ec;
+    --text-muted: #8b92a0;
+    --surface: #12151c;
+    --surface-border: #252a36;
+    --surface-sunken: #0e1016;
+  }
+}
+
+:root {
+  --vk-color-primary: var(--roast-primary);
+  --vk-color-primary-hover: #f97316;
+  --vk-color-primary-light: color-mix(in srgb, var(--roast-primary) 14%, transparent);
+  --vk-color-primary-subtle: color-mix(in srgb, var(--roast-primary) 10%, var(--surface));
+  --vk-color-text: var(--text);
+  --vk-color-text-secondary: var(--text-muted);
+  --vk-color-text-muted: color-mix(in srgb, var(--text-muted) 90%, transparent);
+  --vk-color-surface: var(--surface);
+  --vk-color-surface-alt: var(--page-bg);
+  --vk-color-surface-sunken: var(--surface-sunken);
+  --vk-color-surface-hover: color-mix(in srgb, var(--surface) 92%, var(--roast-primary) 8%);
+  --vk-color-border: var(--surface-border);
+  --vk-color-border-strong: color-mix(in srgb, var(--surface-border) 70%, var(--text));
+}
+
 body {
   display: flex;
   flex-direction: column;
@@ -8,19 +47,18 @@ body {
   font-family: var(--vk-font-family);
   font-size: var(--vk-font-size-base);
   line-height: var(--vk-line-height);
-  color: var(--vk-color-text);
-  background-color: var(--vk-color-surface-alt);
-  background-image:
-    radial-gradient(
-      ellipse 70% 45% at 50% -10%,
-      color-mix(in srgb, var(--vk-color-primary) 10%, transparent),
-      transparent
-    ),
-    radial-gradient(
-      ellipse 50% 35% at 100% 100%,
-      color-mix(in srgb, var(--vk-color-primary) 6%, transparent),
-      transparent
-    );
+  color: var(--text);
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, color-mix(in srgb, var(--roast-primary) 14%, transparent), transparent),
+    var(--page-bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    background:
+      radial-gradient(ellipse 80% 45% at 50% -5%, color-mix(in srgb, var(--roast-primary) 18%, transparent), transparent),
+      var(--page-bg);
+  }
 }
 
 a {
@@ -66,10 +104,22 @@ a:hover {
 }
 
 .logo-mark {
-  width: 1.35rem;
-  height: 1.35rem;
-  border-radius: var(--vk-radius-sm);
-  background: var(--vk-color-primary);
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  background: none;
+}
+
+.logo-mark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--roast-primary) 22%, transparent));
+}
+
+.logo-text {
+  color: var(--roast-primary);
+  font-weight: 700;
 }
 
 .site-nav {
