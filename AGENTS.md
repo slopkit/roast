@@ -15,14 +15,15 @@
 
 ## Learned Workspace Facts
 
-- slopkit-roast generalizes the dev-agency/website visual-review system into a public multi-project service hosted at roast.slopkit.dev.
+- Slopkit Roast (`slopkit/roast`) generalizes dev-agency/website visual-review into a public multi-project service at roast.slopkit.dev.
 - Backend stack is Hono on Node 26 with SQLite project storage and admin at `/admin`.
-- Service is self-hosted at `roast.slopkit.dev`, not embedded in client sites; production deploys via GitLab CI + dev-agency/deployer (`deploy.nix`, `flake.nix`).
+- GitLab group `slopkit`: `push` (deploy), `ui` (Viber Kit), `roast` (this service).
+- Production deploys via GitLab CI `slopkit/push` component (`deploy@1.0.1`); k8s registry pulls need `REGISTRY_PULL_USER`/`REGISTRY_PULL_PASSWORD` on the slopkit group.
+- npm packages: `@slopkit/roast`, `@slopkit/roast-api`, `@slopkit/roast-providers`.
 - Client integration is a generic HTML script tag; `@slopkit/roast-astro` is deferred.
+- `/sample/` demo is always available in production; sample project auto-seeds on API startup.
 - `packages/providers` defines `ReviewProvider`; GitLab is v1, GitHub/Bitbucket are stubs.
-- Review shell and admin UI consume Viber Kit via importmap from kit.wito.dev.
-- `vk-dock` and anchored `vk-popover` shipped in viber-kit; original request in `docs/viber-kit-feature-request.md`.
+- Review shell and admin UI consume Viber Kit via importmap from kit.wito.dev (`slopkit/ui`).
 - Reference implementation to port logic from: dev-agency/website `workers/visual-review/*` and `public/visual-review/toolbar.js`.
 - Marketing landing page lives in `packages/landing` at `/`.
-- Admin supports email signup; `ADMIN_PASSWORD` is optional legacy login (disable signup with `SIGNUP_DISABLED`).
-- Admin supports GitLab OAuth ("Connect with GitLab") when `GITLAB_OAUTH_CLIENT_ID` and `GITLAB_OAUTH_CLIENT_SECRET` are set; manual PAT remains fallback.
+- Admin supports email signup; `ADMIN_PASSWORD` is optional legacy login (`SIGNUP_DISABLED` to disable). GitLab OAuth when `GITLAB_OAUTH_CLIENT_ID`/`GITLAB_OAUTH_CLIENT_SECRET` are set; manual PAT remains fallback.

@@ -9,6 +9,7 @@ import { createAdminRoutes } from "./routes/admin.js";
 import { createOpenRoutes } from "./routes/open.js";
 import { createReviewRoutes } from "./routes/review.js";
 import { DraftStore } from "./drafts.js";
+import { ensureSampleProject, sampleConfigPath } from "./ensure-sample.js";
 import { formatGitLabOAuthStartupLog } from "./gitlab-oauth.js";
 import { ProjectStore } from "./projects.js";
 import { UserStore } from "./users.js";
@@ -29,6 +30,9 @@ mkdirSync(dirname(databasePath), { recursive: true });
 const store = new ProjectStore(databasePath, encryptionKey);
 const draftStore = new DraftStore(databasePath);
 const userStore = new UserStore(databasePath);
+
+ensureSampleProject(store, { databasePath, publicOrigin });
+
 const app = new Hono();
 
 app.use(
@@ -48,18 +52,14 @@ app.use(
 app.get("/health", (c) => c.json({ ok: true, service: "slopkit-roast" }));
 
 app.route("/v1", createReviewRoutes(store, draftStore));
-app.route("/open", createOpenRoutes(store, repoRoot));
+app.route("/open", createOpenRoutes(store, databasePath));
 app.route("/admin/api", createAdminRoutes(store, userStore, { adminPassword, signupDisabled }));
 
 const adminDir = join(repoRoot, "packages/admin");
 const toolbarDir = join(repoRoot, "packages/toolbar");
 const landingDir = join(repoRoot, "packages/landing");
 const sampleDir = join(repoRoot, "packages/sample");
-const sampleConfigPath = join(repoRoot, "data", "sample-config.json");
-
-function sampleEnabled() {
-  return process.env.NODE_ENV !== "production" || process.env.ENABLE_SAMPLE === "true";
-}
+const sampleConfigFile = sampleConfigPath(databasePath);
 
 app.get("/", serveStatic({ root: landingDir, path: "index.html" }));
 app.use(
@@ -95,23 +95,18 @@ app.get("/sample/", serveStatic({ root: sampleDir, path: "index.html" }));
 app.get("/sample/sample.css", serveStatic({ root: sampleDir, path: "sample.css" }));
 app.get("/sample/sample.js", serveStatic({ root: sampleDir, path: "sample.js" }));
 app.get("/sample/config.json", (c) => {
-  if (!sampleEnabled()) {
-    return c.json({ error: "Sample page disabled in production" }, 404);
-  }
   try {
-    const config = readFileSync(sampleConfigPath, "utf8");
+    const config = readFileSync(sampleConfigFile, "utf8");
     return c.json(JSON.parse(config));
   } catch {
-    return c.json({ error: "Run npm run sample:seed first" }, 503);
+    return c.json({ error: "Sample config unavailable" }, 503);
   }
 });
 
 console.log(`Slopkit Roast API listening on http://localhost:${port}`);
 console.log(`Landing:  http://localhost:${port}/`);
 console.log(`Admin UI: http://localhost:${port}/admin/`);
+console.log(`Sample:   http://localhost:${port}/sample/`);
 console.log(formatGitLabOAuthStartupLog(publicOrigin));
-if (sampleEnabled()) {
-  console.log(`Sample:   http://localhost:${port}/sample/`);
-}
 
 serve({ fetch: app.fetch, port });

@@ -5,7 +5,7 @@ function showError(message) {
   if (bootEl) bootEl.hidden = true;
   if (errorEl) {
     errorEl.hidden = false;
-    errorEl.innerHTML = `${message} Run <code>npm run sample:seed</code> then refresh.`;
+    errorEl.innerHTML = `${message} Refresh the page or contact support if this persists.`;
   }
 }
 

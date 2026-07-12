@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { ProjectStore } from "../projects.js";
+import { SAMPLE_REMOTE_PROJECT_ID, sampleConfigPath } from "../ensure-sample.js";
 import { appendReviewDeepLink, encodeReviewDeepLink, type ReviewDeepLinkConfig } from "../review-link.js";
 import {
   authorizeChangeRequest,
@@ -10,7 +10,22 @@ import {
   resolveReviewContext,
 } from "../review-auth.js";
 
-const SAMPLE_REMOTE_PROJECT_ID = "999999";
+function readSampleConfig(databasePath: string): { remoteProjectId?: string } | null {
+  try {
+    const raw = readFileSync(sampleConfigPath(databasePath), "utf8");
+    return JSON.parse(raw) as { remoteProjectId?: string };
+  } catch {
+    return null;
+  }
+}
+
+function isSampleProject(projectRemoteId: string, databasePath: string): boolean {
+  if (projectRemoteId === SAMPLE_REMOTE_PROJECT_ID) {
+    return true;
+  }
+  const sample = readSampleConfig(databasePath);
+  return sample?.remoteProjectId === projectRemoteId;
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -18,23 +33,6 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
-}
-
-function readSampleConfig(repoRoot: string): { remoteProjectId?: string } | null {
-  try {
-    const raw = readFileSync(join(repoRoot, "data", "sample-config.json"), "utf8");
-    return JSON.parse(raw) as { remoteProjectId?: string };
-  } catch {
-    return null;
-  }
-}
-
-function isSampleProject(projectRemoteId: string, repoRoot: string): boolean {
-  if (projectRemoteId === SAMPLE_REMOTE_PROJECT_ID) {
-    return true;
-  }
-  const sample = readSampleConfig(repoRoot);
-  return sample?.remoteProjectId === projectRemoteId;
 }
 
 function launcherHtml(options: {
@@ -149,7 +147,7 @@ function resolvePreviewTarget(previewUrl: string, pagePath: string): string {
   }
 }
 
-export function createOpenRoutes(store: ProjectStore, repoRoot: string) {
+export function createOpenRoutes(store: ProjectStore, databasePath: string) {
   const app = new Hono();
 
   app.get("/:projectId/:mrIid", async (c) => {
@@ -207,7 +205,7 @@ export function createOpenRoutes(store: ProjectStore, repoRoot: string) {
       deepLink.sessionId = sessionId;
     }
 
-    if (isSampleProject(ctx.project.remoteProjectId, repoRoot)) {
+    if (isSampleProject(ctx.project.remoteProjectId, databasePath)) {
       return c.redirect(`${origin}/sample${encodeReviewDeepLink(deepLink)}`, 302);
     }
 
