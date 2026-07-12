@@ -12,6 +12,7 @@ import { DraftStore } from "./drafts.js";
 import { ensureSampleProject, sampleConfigPath } from "./ensure-sample.js";
 import { formatGitLabOAuthStartupLog } from "./gitlab-oauth.js";
 import { ProjectStore } from "./projects.js";
+import { createSlopkitUiProxy } from "./slopkit-ui-proxy.js";
 import { UserStore } from "./users.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -67,6 +68,8 @@ app.use(
 );
 
 app.get("/health", (c) => c.json({ ok: true, service: "slopkit-roast" }));
+
+app.route("/slopkit-ui", createSlopkitUiProxy());
 
 app.route("/v1", createReviewRoutes(store, draftStore));
 app.route("/open", createOpenRoutes(store, databasePath));

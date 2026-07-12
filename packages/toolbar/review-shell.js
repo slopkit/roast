@@ -17,7 +17,15 @@ import {
   storageKeys,
 } from "./state.js";
 
-const KIT_BASE = "https://ui.slopkit.dev/";
+function roastKitBase() {
+  const script = document.currentScript;
+  if (script?.src) {
+    return new URL("/slopkit-ui/", new URL(script.src, location.href).origin).href;
+  }
+  return `${location.origin}/slopkit-ui/`;
+}
+
+const KIT_BASE = roastKitBase();
 const KIT_CSS = "slopkit-ui.css";
 
 async function loadKit() {
