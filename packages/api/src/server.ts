@@ -23,8 +23,6 @@ const publicOrigin =
 const databasePath = process.env.DATABASE_PATH || join(repoRoot, "data", "slopkit-roast.db");
 const adminPassword = process.env.ADMIN_PASSWORD || "changeme";
 const encryptionKey = process.env.ADMIN_ENCRYPTION_KEY || "dev-encryption-key-change-me";
-const signupDisabled = process.env.SIGNUP_DISABLED === "true";
-
 mkdirSync(dirname(databasePath), { recursive: true });
 
 const store = new ProjectStore(databasePath, encryptionKey);
@@ -53,7 +51,7 @@ app.get("/health", (c) => c.json({ ok: true, service: "slopkit-roast" }));
 
 app.route("/v1", createReviewRoutes(store, draftStore));
 app.route("/open", createOpenRoutes(store, databasePath));
-app.route("/admin/api", createAdminRoutes(store, userStore, { adminPassword, signupDisabled }));
+app.route("/admin/api", createAdminRoutes(store, userStore, { adminPassword }));
 
 const adminDir = join(repoRoot, "packages/admin");
 const toolbarDir = join(repoRoot, "packages/toolbar");

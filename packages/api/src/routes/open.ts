@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { readFileSync } from "node:fs";
 import type { ProjectStore } from "../projects.js";
 import { SAMPLE_REMOTE_PROJECT_ID, sampleConfigPath } from "../ensure-sample.js";
+import { publicOriginFromRequest } from "../request-origin.js";
 import { appendReviewDeepLink, encodeReviewDeepLink, type ReviewDeepLinkConfig } from "../review-link.js";
 import {
   authorizeChangeRequest,
@@ -156,7 +157,7 @@ export function createOpenRoutes(store: ProjectStore, databasePath: string) {
     const mrIid = c.req.param("mrIid");
     const pagePath = c.req.query("page") || "";
     const sessionId = c.req.query("sessionId") || c.req.query("session") || "";
-    const origin = new URL(c.req.url).origin;
+    const origin = publicOriginFromRequest(c.req.url, (name) => c.req.header(name));
 
     if (!token) {
       return c.html(

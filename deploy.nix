@@ -14,7 +14,6 @@
       NODE_ENV = "production";
       DATABASE_PATH = "/data/slopkit-roast.db";
       SLOPKIT_ROAST_PUBLIC_URL = "https://roast.slopkit.dev";
-      SIGNUP_DISABLED = "true";
     };
 
     resources = {

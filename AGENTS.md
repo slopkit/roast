@@ -26,4 +26,4 @@
 - Review shell and admin UI consume Viber Kit via importmap from kit.wito.dev (`slopkit/ui`).
 - Reference implementation to port logic from: dev-agency/website `workers/visual-review/*` and `public/visual-review/toolbar.js`.
 - Marketing landing page lives in `packages/landing` at `/`.
-- Admin supports email signup; `ADMIN_PASSWORD` is optional legacy login (`SIGNUP_DISABLED` to disable). GitLab OAuth when `GITLAB_OAUTH_CLIENT_ID`/`GITLAB_OAUTH_CLIENT_SECRET` are set; manual PAT remains fallback.
+- Admin supports email signup; `ADMIN_PASSWORD` is optional legacy login. GitLab OAuth when `GITLAB_OAUTH_CLIENT_ID`/`GITLAB_OAUTH_CLIENT_SECRET` are set; manual PAT remains fallback.

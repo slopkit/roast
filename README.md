@@ -33,7 +33,6 @@ Then open http://localhost:8787/sample/ — click the **Review** tab, switch to 
 Set env vars for production:
 
 - `ADMIN_PASSWORD` — optional legacy single-password login (omit email on sign-in)
-- `SIGNUP_DISABLED` — set to `true` to disable public registration
 - `ADMIN_ENCRYPTION_KEY` — encrypts stored GitLab tokens
 - `GITLAB_OAUTH_CLIENT_ID` / `GITLAB_OAUTH_CLIENT_SECRET` — optional; enables **Connect with GitLab** in admin
 - `DATABASE_PATH` — SQLite file path

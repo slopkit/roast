@@ -1,6 +1,19 @@
 const bootEl = document.getElementById("sample-boot");
 const errorEl = document.getElementById("sample-error");
 
+function publicApiUrl(url) {
+  try {
+    const parsed = new URL(url, window.location.origin);
+    if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
+      return parsed.origin;
+    }
+    parsed.protocol = "https:";
+    return parsed.origin;
+  } catch {
+    return String(url).replace(/^http:/i, "https:");
+  }
+}
+
 function showError(message) {
   if (bootEl) bootEl.hidden = true;
   if (errorEl) {
@@ -40,16 +53,18 @@ async function loadToolbar() {
     /* deep-link helper optional */
   }
 
+  const apiUrl = publicApiUrl(config.apiUrl);
+
   const link = document.createElement("link");
   link.rel = "stylesheet";
-  link.href = `${config.apiUrl}/toolbar.css`;
+  link.href = `${apiUrl}/toolbar.css`;
   document.head.appendChild(link);
 
   const script = document.createElement("script");
-  script.src = `${config.apiUrl}/toolbar/toolbar.js`;
+  script.src = `${apiUrl}/toolbar/toolbar.js`;
   script.type = "module";
   script.defer = true;
-  script.dataset.reviewApiUrl = config.apiUrl;
+  script.dataset.reviewApiUrl = apiUrl;
   script.dataset.projectId = config.projectId;
   script.dataset.changeRequestId = config.changeRequestId;
   script.dataset.remoteUrl = config.remoteUrl;

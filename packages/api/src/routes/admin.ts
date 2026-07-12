@@ -40,7 +40,7 @@ function gitlabOAuthCallbackPath() {
 export function createAdminRoutes(
   store: ProjectStore,
   userStore: UserStore,
-  options: { adminPassword: string; signupDisabled: boolean },
+  options: { adminPassword: string },
 ) {
   const app = new Hono();
 
@@ -63,10 +63,6 @@ export function createAdminRoutes(
   });
 
   app.post("/signup", async (c) => {
-    if (options.signupDisabled) {
-      return jsonResponse({ error: "Signup is disabled on this instance" }, 403);
-    }
-
     const body = await c.req.json<{
       email?: string;
       name?: string;
