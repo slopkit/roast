@@ -16,6 +16,7 @@ import type { ProjectStore } from "../projects.js";
 import { jsonResponse } from "../review-auth.js";
 import type { UserStore } from "../users.js";
 import { buildReviewOpenPath } from "../review-link.js";
+import { publicOriginFromRequest } from "../request-origin.js";
 import {
   buildGitLabAuthorizeUrl,
   consumeOAuthState,
@@ -30,13 +31,20 @@ import {
 
 export const LEGACY_USER_ID = "__legacy_admin__";
 
+function requestOrigin(c: Context): string {
+  return publicOriginFromRequest(c.req.url, (name) => c.req.header(name));
+}
+
 function adminRedirect(c: Context, path: string) {
-  const origin = new URL(c.req.url).origin;
-  return c.redirect(`${origin}${path}`);
+  return c.redirect(`${requestOrigin(c)}${path}`);
 }
 
 function gitlabOAuthCallbackPath() {
   return "/admin/api/gitlab/oauth/callback";
+}
+
+function gitlabOAuthRedirectUri(c: Context): string {
+  return `${requestOrigin(c)}${gitlabOAuthCallbackPath()}`;
 }
 
 export function createAdminRoutes(
@@ -63,7 +71,7 @@ export function createAdminRoutes(
 
     const remoteUrl = normalizeGitLabUrl(String(c.req.query("remoteUrl") || defaultGitLabUrl()));
     const state = createOAuthState("", remoteUrl, "auth");
-    const redirectUri = `${new URL(c.req.url).origin}${gitlabOAuthCallbackPath()}`;
+    const redirectUri = gitlabOAuthRedirectUri(c);
     const authorizeUrl = buildGitLabAuthorizeUrl(remoteUrl, redirectUri, state);
     return c.redirect(authorizeUrl);
   });
@@ -183,7 +191,7 @@ export function createAdminRoutes(
       return adminRedirect(c, "/admin/?gitlab_auth=error&message=Invalid+or+expired+OAuth+state");
     }
 
-    const redirectUri = `${new URL(c.req.url).origin}${gitlabOAuthCallbackPath()}`;
+    const redirectUri = gitlabOAuthRedirectUri(c);
     const authErrorParam = oauthState.purpose === "auth" ? "gitlab_auth" : "gitlab_oauth";
 
     try {
@@ -265,7 +273,7 @@ export function createAdminRoutes(
 
     const remoteUrl = normalizeGitLabUrl(String(c.req.query("remoteUrl") || defaultGitLabUrl()));
     const state = createOAuthState(userId, remoteUrl);
-    const redirectUri = `${new URL(c.req.url).origin}${gitlabOAuthCallbackPath()}`;
+    const redirectUri = gitlabOAuthRedirectUri(c);
     const authorizeUrl = buildGitLabAuthorizeUrl(remoteUrl, redirectUri, state);
     return c.redirect(authorizeUrl);
   });
