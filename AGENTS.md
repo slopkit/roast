@@ -17,7 +17,7 @@
 
 - Slopkit Roast (`slopkit/roast`) generalizes dev-agency/website visual-review into a public multi-project service at roast.slopkit.dev.
 - Backend stack is Hono on Node 26 with SQLite project storage and admin at `/admin`.
-- GitLab group `slopkit`: `push` (deploy), `ui` (Viber Kit), `roast` (this service).
+- GitLab group `slopkit`: `push` (deploy), `ui` (Viber Kit), `roast` (this service). Licenses: `ui` MPL-2.0, `roast` and `push` AGPL-3.0-or-later.
 - Production deploys via GitLab CI `slopkit/push` component (`deploy@1.0.5`); roast uses `{ variables, ... }:` with `variables.*` in `app.env` → Kubernetes Secret. k8s registry pulls need `REGISTRY_PULL_USER`/`REGISTRY_PULL_PASSWORD` on the slopkit group.
 - npm packages: `@slopkit/roast`, `@slopkit/roast-api`, `@slopkit/roast-providers`.
 - Client integration is a generic HTML script tag; `@slopkit/roast-astro` is deferred.

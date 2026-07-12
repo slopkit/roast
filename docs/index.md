@@ -15,4 +15,8 @@ Self-hosted visual review service — embeddable toolbar, Hono API, GitLab integ
 
 ## External
 
-- [SlopKit UI](https://ui.slopkit.dev/) — `vk-*` web components used by admin and toolbar
+- [SlopKit UI](https://ui.slopkit.dev/) — `vk-*` web components used by admin and toolbar (MPL-2.0)
+
+## License
+
+This repo (`slopkit/roast`) is [AGPL-3.0-or-later](../LICENSE). Related Slopkit repos: `slopkit/ui` (MPL-2.0), `slopkit/push` (AGPL-3.0-or-later).
