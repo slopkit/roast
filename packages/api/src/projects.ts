@@ -119,6 +119,13 @@ export class ProjectStore {
     return row ? this.rowToRecord(row) : null;
   }
 
+  deleteByRemoteProjectId(remoteProjectId: string): boolean {
+    const result = this.db
+      .prepare("DELETE FROM projects WHERE remote_project_id = ?")
+      .run(remoteProjectId);
+    return result.changes > 0;
+  }
+
   create(input: ProjectInput, ownerId?: string): ProjectRecord {
     if (!input.accessToken) {
       throw new Error("accessToken is required when creating a project");

@@ -25,7 +25,17 @@ export function ensureSampleProject(
   const configPath = sampleConfigPath(databasePath);
   const apiUrl = publicOrigin.replace(/\/$/, "");
 
-  let project = store.getByRemoteProjectId(SAMPLE.remoteProjectId);
+  let project: ReturnType<ProjectStore["getByRemoteProjectId"]>;
+  try {
+    project = store.getByRemoteProjectId(SAMPLE.remoteProjectId);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(
+      `Sample project token could not be decrypted (${message}); recreating sample project.`,
+    );
+    store.deleteByRemoteProjectId(SAMPLE.remoteProjectId);
+    project = null;
+  }
 
   if (project) {
     store.update(project.id, {
