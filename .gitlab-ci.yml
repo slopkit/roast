@@ -11,7 +11,6 @@ variables:
   DOCKER_REGISTRY: $CI_REGISTRY_IMAGE
   PUSH_ROOT_DOMAIN: slopkit.dev
   PUSH_PROJECT_PATH: slopkit/push
-  PUSH_RAW_URL: "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/slopkit%2Fpush/-/raw/main"
 
 deploy:
   extends: .push:deploy
