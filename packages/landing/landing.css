@@ -123,9 +123,15 @@ main {
 
 .hero-eyebrow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
   margin-bottom: var(--vk-spacing-md);
+}
+
+.eyebrow-aside {
+  font-size: var(--vk-font-size-sm);
+  color: var(--vk-color-text-muted);
 }
 
 .hero-title {
@@ -228,10 +234,29 @@ main {
 }
 
 .mock-hero-block {
+  position: relative;
   height: 4.5rem;
   border-radius: var(--vk-radius-md);
   background: var(--vk-color-surface-sunken);
   border: 1px solid var(--vk-color-border);
+}
+
+.slop-block {
+  border-color: color-mix(in srgb, var(--vk-color-warning) 35%, var(--vk-color-border));
+  background: color-mix(in srgb, var(--vk-color-warning) 8%, var(--vk-color-surface-sunken));
+}
+
+.slop-label {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.65rem;
+  font-size: var(--vk-font-size-xs);
+  color: var(--vk-color-text-muted);
+  font-style: italic;
+}
+
+.slop-card {
+  border-color: color-mix(in srgb, var(--vk-color-danger) 30%, var(--vk-color-border));
 }
 
 .mock-grid {
@@ -348,6 +373,7 @@ main {
 
 .workflow-section,
 .features-section,
+.links-section,
 .embed-section {
   border-top: 1px solid var(--vk-color-border);
 }
@@ -377,6 +403,66 @@ main {
 .feature-card-accent {
   border-color: color-mix(in srgb, var(--vk-color-primary) 25%, var(--vk-color-border)) !important;
   background: var(--vk-color-primary-subtle) !important;
+}
+
+/* Quick links */
+.links-grid {
+  display: grid;
+  gap: var(--vk-spacing-md);
+  margin-top: var(--vk-spacing-2xl);
+}
+
+@media (min-width: 768px) {
+  .links-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.link-card {
+  position: relative;
+  cursor: pointer;
+}
+
+.link-card p {
+  margin: 0;
+  color: var(--vk-color-text-secondary);
+  font-size: var(--vk-font-size-base);
+}
+
+.link-arrow {
+  position: absolute;
+  top: var(--vk-spacing-md);
+  right: var(--vk-spacing-md);
+  color: var(--vk-color-primary);
+  font-size: var(--vk-font-size-lg);
+}
+
+.health-pill {
+  display: inline-block;
+  margin-top: var(--vk-spacing-md);
+  padding: 0.2rem 0.65rem;
+  border-radius: var(--vk-radius-full);
+  font-size: var(--vk-font-size-xs);
+  font-weight: var(--vk-font-weight-semibold);
+  background: var(--vk-color-surface-sunken);
+  color: var(--vk-color-text-muted);
+  border: 1px solid var(--vk-color-border);
+}
+
+.health-pill.is-ok {
+  background: color-mix(in srgb, var(--vk-color-success) 12%, var(--vk-color-surface));
+  color: var(--vk-color-success);
+  border-color: color-mix(in srgb, var(--vk-color-success) 30%, var(--vk-color-border));
+}
+
+.health-pill.is-bad {
+  background: color-mix(in srgb, var(--vk-color-danger) 12%, var(--vk-color-surface));
+  color: var(--vk-color-danger);
+  border-color: color-mix(in srgb, var(--vk-color-danger) 30%, var(--vk-color-border));
+}
+
+#health-card {
+  cursor: default;
 }
 
 /* Embed */

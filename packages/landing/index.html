@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Slopkit Roast — visual review for live preview sites. Pin comments on any page, submit to GitLab merge requests, track approval workflows.">
-  <title>Slopkit Roast — Visual review for the web</title>
+  <meta name="description" content="Slopkit Roast — pin feedback on live previews, submit comments to GitLab merge requests, and stop shipping AI slop unreviewed.">
+  <title>Slopkit Roast — visual review for preview slop</title>
   <script type="importmap">
   {
     "imports": {
@@ -22,14 +22,14 @@
       <span class="logo-text">Slopkit Roast</span>
     </a>
     <nav class="site-nav">
-      <a href="#workflow">Workflow</a>
-      <a href="#features">Features</a>
+      <a href="#workflow">How it works</a>
+      <a href="#features">What you get</a>
       <a href="#embed">Embed</a>
       <a href="/sample/">Sample</a>
     </nav>
     <div class="header-actions">
       <vk-button variant="ghost" size="sm" onclick="location.href='/admin/'">Admin</vk-button>
-      <vk-button variant="primary" size="sm" onclick="location.href='#embed'">Get started</vk-button>
+      <vk-button variant="primary" size="sm" onclick="location.href='#embed'">Embed it</vk-button>
     </div>
   </header>
 
@@ -37,32 +37,34 @@
     <section class="hero">
       <div class="hero-copy">
         <div class="hero-eyebrow reveal reveal-d1">
-          <vk-badge variant="info">Visual review</vk-badge>
+          <vk-badge variant="warning">Slop detection</vk-badge>
+          <span class="eyebrow-aside">(legally distinct from a code review)</span>
         </div>
         <h1 class="hero-title reveal reveal-d2">
-          Pin feedback<br>
-          <em>where it belongs</em>
+          Roast the slop.<br>
+          <em>Before it merges.</em>
         </h1>
         <p class="hero-lede reveal reveal-d3">
-          Drop a script tag on any preview deployment. Reviewers click the page,
-          leave pinned comments, and submit straight into your merge request —
-          labels, pipelines, and agent workflows included.
+          Your preview deploy landed at 3&nbsp;am with seven gradients and a hero that says
+          &ldquo;Welcome to the future.&rdquo; Drop one script tag, click what hurts, leave pinned
+          comments, and submit straight into a GitLab merge request &mdash; labels, pipelines,
+          approve, merge.
         </p>
         <div class="hero-cta reveal reveal-d4">
-          <vk-button variant="primary" size="lg" onclick="location.href='/admin/'">
-            Open admin
-          </vk-button>
-          <vk-button variant="secondary" size="lg" onclick="location.href='/sample/'">
+          <vk-button variant="primary" size="lg" onclick="location.href='/sample/'">
             Try the sample
           </vk-button>
+          <vk-button variant="secondary" size="lg" onclick="location.href='/admin/'">
+            Open admin
+          </vk-button>
           <vk-button variant="ghost" size="lg" onclick="document.getElementById('embed').scrollIntoView({behavior:'smooth'})">
-            View embed guide
+            Embed guide
           </vk-button>
         </div>
         <div class="hero-stats reveal reveal-d5">
-          <vk-stat title="Integration" value="1 script" description="Any HTML site" variant="outlined"></vk-stat>
-          <vk-stat title="Backend" value="Hono" description="Self-hosted API" variant="outlined"></vk-stat>
-          <vk-stat title="VCS" value="GitLab" description="Provider abstraction" variant="outlined"></vk-stat>
+          <vk-stat title="Embed" value="1 script" description="Any HTML preview" variant="outlined"></vk-stat>
+          <vk-stat title="Destination" value="GitLab" description="MR comments &amp; labels" variant="outlined"></vk-stat>
+          <vk-stat title="Hosting" value="Yours" description="Self-hosted Hono API" variant="outlined"></vk-stat>
         </div>
       </div>
 
@@ -71,15 +73,17 @@
           <div class="browser-chrome">
             <span class="dot"></span><span class="dot"></span><span class="dot"></span>
             <span class="url-bar">preview.example.com/about</span>
-            <vk-tag size="sm">MR !42</vk-tag>
+            <vk-tag size="sm">MR !42 · changing</vk-tag>
           </div>
           <div class="browser-body">
             <div class="mock-page">
               <div class="mock-nav"></div>
-              <div class="mock-hero-block"></div>
+              <div class="mock-hero-block slop-block">
+                <span class="slop-label">AI hero copy</span>
+              </div>
               <div class="mock-grid">
                 <div class="mock-card"></div>
-                <div class="mock-card"></div>
+                <div class="mock-card slop-card"></div>
                 <div class="mock-card"></div>
               </div>
             </div>
@@ -87,7 +91,7 @@
             <button type="button" class="mock-pin pin-2" aria-hidden="true"><span>2</span></button>
             <button type="button" class="mock-pin pin-3" aria-hidden="true"><span>3</span></button>
             <aside class="mock-dock" aria-hidden="true">
-              <div class="mock-dock-head">Review <vk-badge>3</vk-badge></div>
+              <div class="mock-dock-head">Roast <vk-badge>3</vk-badge></div>
               <div class="mock-dock-line"></div>
               <div class="mock-dock-line short"></div>
               <div class="mock-dock-cta">Submit (3)</div>
@@ -95,46 +99,70 @@
           </div>
         </div>
         <vk-callout variant="info" class="floating-callout">
-          Pinned panel on desktop · overlay on mobile
+          Shadow DOM panel &middot; pins live on your page
         </vk-callout>
       </div>
     </section>
 
     <section id="workflow" class="section workflow-section">
       <div class="section-head reveal">
-        <p class="section-label">Workflow</p>
-        <h2>From preview to merged</h2>
-        <p class="section-desc">The same flow teams already use — now as a service any project can embed.</p>
+        <p class="section-label">How it works</p>
+        <h2>From preview slop to merged</h2>
+        <p class="section-desc">Same flow your team already knows &mdash; except the feedback is pinned on the actual page, not lost in a MR thread nobody reads.</p>
       </div>
       <vk-steps
         class="workflow-steps reveal"
         orientation="horizontal"
-        labels="Preview deploys,Pin &amp; comment,Submit review,Approve &amp; merge"
+        labels="Preview deploys,Pin the offenders,Submit to MR,Approve &amp; merge"
         current="1"
       ></vk-steps>
     </section>
 
     <section id="features" class="section features-section">
       <div class="section-head reveal">
-        <p class="section-label">Features</p>
-        <h2>Everything reviewers need.<br>Nothing the page doesn&rsquo;t.</h2>
+        <p class="section-label">What you get</p>
+        <h2>Everything reviewers need.<br>Nothing your CSS didn&rsquo;t ask for.</h2>
       </div>
       <div class="feature-grid">
         <vk-card variant="elevated" hoverable class="feature-card reveal">
-          <span slot="header">Per-site embed</span>
-          <p>A generic <code>&lt;script&gt;</code> tag on any HTML site. Toolbar UI stays isolated from your page styles; comment pins render in the page DOM.</p>
+          <span slot="header">Script-tag embed</span>
+          <p>One <code>&lt;script&gt;</code> on any preview HTML page. Toolbar UI stays in shadow DOM; comment pins anchor to elements in your page.</p>
         </vk-card>
         <vk-card variant="elevated" hoverable class="feature-card feature-card-accent reveal">
           <span slot="header">Review panel</span>
-          <p>Side panel for drafts, submit, and status. Comment mode pins feedback to elements. Optional push layout on large screens.</p>
+          <p>Draft comments locally, submit to the MR, poll pipeline status, approve or merge from the dock. Push layout on wide screens; overlay on mobile.</p>
         </vk-card>
         <vk-card variant="elevated" hoverable class="feature-card reveal">
-          <span slot="header">Multi-project API</span>
-          <p>One hosted service, many repos. SQLite project registry, encrypted tokens, CORS per origin. Provider abstraction with GitLab v1 and room for GitHub later.</p>
+          <span slot="header">Admin &amp; projects</span>
+          <p>Register repos via GitLab OAuth or a PAT. Encrypted tokens in SQLite, CI setup snippets, project secrets, and shareable review links per MR.</p>
         </vk-card>
         <vk-card variant="elevated" hoverable class="feature-card reveal">
-          <span slot="header">Automation hooks</span>
-          <p>Submit can call your webhook with structured context. Status labels track <code>changing → ready → approved</code> through CI and review.</p>
+          <span slot="header">MR status labels</span>
+          <p>Tracks <code>changing &rarr; ready &rarr; approved</code> on the merge request so humans (and CI) know when the slop is done cooking.</p>
+        </vk-card>
+      </div>
+    </section>
+
+    <section id="links" class="section links-section">
+      <div class="section-head reveal">
+        <p class="section-label">Try it now</p>
+        <h2>Real pages, not marketing fiction</h2>
+      </div>
+      <div class="links-grid reveal">
+        <vk-card variant="elevated" hoverable class="link-card" onclick="location.href='/sample/'">
+          <span slot="header">Live sample</span>
+          <p>Mock preview site with the toolbar loaded. Pin comments, draft locally, see the panel &mdash; no GitLab account required to poke it.</p>
+          <span class="link-arrow" aria-hidden="true">&rarr;</span>
+        </vk-card>
+        <vk-card variant="elevated" hoverable class="link-card" onclick="location.href='/admin/'">
+          <span slot="header">Admin</span>
+          <p>Sign up, connect GitLab, register a project, copy CI variables, generate review links. This is where slop gets a project ID.</p>
+          <span class="link-arrow" aria-hidden="true">&rarr;</span>
+        </vk-card>
+        <vk-card variant="elevated" hoverable class="link-card" id="health-card">
+          <span slot="header">API status</span>
+          <p id="health-copy">Checking <code>/health</code>&hellip;</p>
+          <span class="health-pill" id="health-pill" aria-live="polite">…</span>
         </vk-card>
       </div>
     </section>
@@ -144,23 +172,23 @@
         <div class="embed-copy reveal">
           <p class="section-label">Embed</p>
           <h2>Two lines on your preview site</h2>
-          <p class="section-desc">Register the project in admin, generate a token in CI, add the script to your preview layout. Done.</p>
+          <p class="section-desc">Register the project in admin, mint a token in CI, paste the script into your preview layout. The toolbar won&rsquo;t load in preview mode without a change-request ID.</p>
           <ul class="embed-checklist">
-            <li>HMAC-scoped tokens per change request</li>
-            <li>Legacy <code>/v1/mrs</code> aliases for existing pipelines</li>
-            <li><code>data-sr-source</code> for optional source locate</li>
+            <li>HMAC tokens scoped per change request (or production bootstrap)</li>
+            <li>Shareable <code>/open/&hellip;</code> links that deep-link into the preview</li>
+            <li><code>preview</code> mode gates the toolbar to MR-scoped deploys</li>
           </ul>
           <vk-button variant="primary" onclick="location.href='/admin/'">Register a project</vk-button>
         </div>
         <div class="code-examples reveal">
-          <vk-tabs id="embed-code-tabs" labels="preview.html,generate-token">
+          <vk-tabs id="embed-code-tabs" labels="preview.html,generate-token,review-link">
             <div>
-              <vk-source-code lang="html" linenumbers>&lt;link rel="stylesheet" href="https://review.example.com/toolbar.css"&gt;
+              <vk-source-code lang="html" linenumbers>&lt;link rel="stylesheet" href="https://roast.slopkit.dev/toolbar.css"&gt;
 &lt;script
-  src="https://review.example.com/toolbar/toolbar.js"
+  src="https://roast.slopkit.dev/toolbar/toolbar.js"
   type="module"
   defer
-  data-review-api-url="https://review.example.com"
+  data-review-api-url="https://roast.slopkit.dev"
   data-project-id="291"
   data-change-request-id="35"
   data-remote-url="https://gitlab.example.com"
@@ -175,6 +203,12 @@
   --project-id=291 \
   --mr=35</vk-source-code>
             </div>
+            <div>
+              <vk-source-code lang="text" linenumbers>https://roast.slopkit.dev/open/{projectDbId}/{mrIid}?t={token}
+
+# Optional page path (added when copying from toolbar):
+# …?t=…&amp;page=/about</vk-source-code>
+            </div>
           </vk-tabs>
         </div>
       </div>
@@ -184,12 +218,12 @@
       <vk-card variant="elevated" class="cta-card">
         <div class="cta-inner">
           <div>
-            <h2>Ready to review in context?</h2>
-            <p>Self-host the API, register your first project, and dogfood on your next preview deploy.</p>
+            <h2>Still merging unreviewed slop?</h2>
+            <p>Self-host the API, register your first project, and embed on the next preview that definitely wasn&rsquo;t hand-crafted.</p>
           </div>
           <div class="cta-buttons">
             <vk-button variant="primary" size="lg" onclick="location.href='/admin/'">Launch admin</vk-button>
-            <vk-button variant="ghost" size="lg" onclick="location.href='/health'">API health</vk-button>
+            <vk-button variant="secondary" size="lg" onclick="location.href='/sample/'">Open sample</vk-button>
           </div>
         </div>
       </vk-card>
@@ -197,10 +231,11 @@
   </main>
 
   <footer class="site-footer reveal">
-    <span>Slopkit Roast</span>
+    <span>Slopkit Roast &mdash; part of <a href="https://slopkit.dev">Slopkit</a></span>
     <span class="footer-links">
       <a href="/sample/">Sample</a>
       <a href="/admin/">Admin</a>
+      <a href="/health" id="footer-health">API</a>
     </span>
   </footer>
 
