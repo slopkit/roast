@@ -73,7 +73,7 @@ function launcherHtml(options: {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(options.title)} — Slopkit Roast</title>
-  <link rel="stylesheet" href="/slopkit-ui/slopkit-ui.css">
+  <link rel="stylesheet" href="https://ui.slopkit.dev/slopkit-ui.css">
   <style>
     body {
       margin: 0;
