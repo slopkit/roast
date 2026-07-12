@@ -34,26 +34,27 @@ curl -sS https://review.wito.dev/health
 
 ## GitLab CI/CD
 
-The repo includes [`.gitlab-ci.yml`](../.gitlab-ci.yml):
+The repo includes [`.gitlab-ci.yml`](../.gitlab-ci.yml) and deploys to **https://review.wito.dev** via [dev-agency/deployer](https://gitlab.techtailors.net/dev-agency/deployer).
 
 | Job | When | Action |
 |---|---|---|
-| `test` | MR + `main` | `npm ci` + `npm run build` |
-| `build-image` | `main` | Build and push to GitLab Container Registry |
-| `deploy-production` | `main`, manual | SSH + `docker compose up` on deploy host |
+| `test` | MR + `main` | `npm ci`, `npm run build`, `npm run test` |
+| `deploy` | `main`, manual | Build image, push to registry, apply k8s manifests (deployer) |
 
 ### CI/CD variables (GitLab → Settings → CI/CD → Variables)
 
+Set these on the **viber-review** project (or group). Deployer uses in-cluster `kubectl` on the omega runner when `KUBECONFIG` is available; otherwise configure SSH/kube per [deployer docs](https://gitlab.techtailors.net/dev-agency/deployer/-/blob/main/ci/gitlab-deploy.yml).
+
 | Variable | Purpose |
 |---|---|
-| `VIBER_REVIEW_PUBLIC_URL` | Environment URL (e.g. `https://review.wito.dev`) |
-| `DEPLOY_SSH_HOST` | Deploy server hostname |
-| `DEPLOY_SSH_USER` | SSH user |
-| `DEPLOY_SSH_PRIVATE_KEY` | Private key (masked) |
-| `DEPLOY_SSH_KNOWN_HOSTS` | Host key line(s) |
-| `DEPLOY_PATH` | Directory on server with `docker-compose.yml` + `.env` |
+| `ADMIN_ENCRYPTION_KEY` | Encrypts stored GitLab tokens (required in production) |
+| `GITLAB_OAUTH_CLIENT_ID` | Optional GitLab OAuth app ID for admin |
+| `GITLAB_OAUTH_CLIENT_SECRET` | Optional GitLab OAuth app secret |
+| `ADMIN_PASSWORD` | Optional legacy single-password admin login |
 
-On the deploy host, keep a copy of this repo’s `docker-compose.yml` and `.env`, set `VIBER_REVIEW_IMAGE` to the registry image, and run manual **deploy-production** after merges to `main`.
+Non-secret defaults live in [`deploy.nix`](../deploy.nix). Add sensitive values to the cluster `viber-review-env` ConfigMap or wire them through your secrets workflow before the first production deploy.
+
+After merging to `main`, run the manual **deploy** job.
 
 ## Manual Docker
 

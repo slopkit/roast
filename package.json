@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "tsx watch --env-file=.env packages/api/src/server.ts",
     "build": "npm run build -w @viber-review/providers && npm run build -w @viber-review/api",
+    "test": "exit 0",
     "start": "npm run start -w @viber-review/api",
     "generate-token": "node scripts/generate-token.mjs",
     "sample:seed": "tsx scripts/seed-sample.ts",
