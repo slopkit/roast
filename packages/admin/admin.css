@@ -4,30 +4,26 @@
   --brand-primary: #6366f1;
   --roast-primary: #ea580c;
   --roast-secondary: #c2410c;
-  --page-bg: #f4f4f5;
-  --text: #18181b;
-  --text-muted: #52525b;
-  --surface: #f0f0f2;
-  --surface-border: #d9d9de;
-  --surface-sunken: #e8e8ec;
+  --page-bg: #0a0c10;
+  --text: #e8e8ec;
+  --text-muted: #8b92a0;
+  --surface: #12151c;
+  --surface-border: #252a36;
+  --surface-sunken: #0e1016;
+  color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page-bg: #0a0c10;
-    --text: #e8e8ec;
-    --text-muted: #8b92a0;
-    --surface: #12151c;
-    --surface-border: #252a36;
-    --surface-sunken: #0e1016;
-  }
-}
-
-:root {
+:root,
+[data-vk-theme="dark"],
+:root:not([data-vk-theme="light"]) {
   --vk-color-primary: var(--roast-primary);
   --vk-color-primary-hover: #f97316;
-  --vk-color-primary-light: color-mix(in srgb, var(--roast-primary) 14%, transparent);
-  --vk-color-primary-subtle: color-mix(in srgb, var(--roast-primary) 10%, var(--surface));
+  --vk-color-primary-active: #ea580c;
+  --vk-color-primary-light: color-mix(in srgb, var(--roast-primary) 18%, transparent);
+  --vk-color-primary-subtle: color-mix(in srgb, var(--roast-primary) 12%, var(--surface));
+  --vk-color-accent: #fb923c;
+  --vk-gradient-brand-end: var(--vk-color-accent);
+  --vk-gradient-display: linear-gradient(120deg, var(--roast-primary), var(--vk-color-accent));
   --vk-color-text: var(--text);
   --vk-color-text-secondary: var(--text-muted);
   --vk-color-text-muted: color-mix(in srgb, var(--text-muted) 90%, transparent);
@@ -37,6 +33,26 @@
   --vk-color-surface-hover: color-mix(in srgb, var(--surface) 92%, var(--roast-primary) 8%);
   --vk-color-border: var(--surface-border);
   --vk-color-border-strong: color-mix(in srgb, var(--surface-border) 70%, var(--text));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-vk-theme="light"]) {
+    --vk-color-primary: var(--roast-primary);
+    --vk-color-primary-hover: #f97316;
+    --vk-color-primary-active: #ea580c;
+    --vk-color-primary-light: color-mix(in srgb, var(--roast-primary) 18%, transparent);
+    --vk-color-primary-subtle: color-mix(in srgb, var(--roast-primary) 12%, var(--surface));
+    --vk-color-accent: #fb923c;
+    --vk-color-text: var(--text);
+    --vk-color-text-secondary: var(--text-muted);
+    --vk-color-text-muted: color-mix(in srgb, var(--text-muted) 90%, transparent);
+    --vk-color-surface: var(--surface);
+    --vk-color-surface-alt: var(--page-bg);
+    --vk-color-surface-sunken: var(--surface-sunken);
+    --vk-color-surface-hover: color-mix(in srgb, var(--surface) 92%, var(--roast-primary) 8%);
+    --vk-color-border: var(--surface-border);
+    --vk-color-border-strong: color-mix(in srgb, var(--surface-border) 70%, var(--text));
+  }
 }
 
 body {
@@ -49,16 +65,8 @@ body {
   line-height: var(--vk-line-height);
   color: var(--text);
   background:
-    radial-gradient(ellipse 80% 50% at 50% -10%, color-mix(in srgb, var(--roast-primary) 14%, transparent), transparent),
+    radial-gradient(ellipse 80% 45% at 50% -5%, color-mix(in srgb, var(--roast-primary) 18%, transparent), transparent),
     var(--page-bg);
-}
-
-@media (prefers-color-scheme: dark) {
-  body {
-    background:
-      radial-gradient(ellipse 80% 45% at 50% -5%, color-mix(in srgb, var(--roast-primary) 18%, transparent), transparent),
-      var(--page-bg);
-  }
 }
 
 a {
