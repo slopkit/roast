@@ -17,3 +17,9 @@ deploy:
   environment:
     name: production
     url: https://roast.slopkit.dev
+
+deploy_review:
+  extends: .push:review
+
+stop_review:
+  extends: .push:stop-review
