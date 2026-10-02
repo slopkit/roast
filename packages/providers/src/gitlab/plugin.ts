@@ -66,6 +66,22 @@ function metaFromReview(project: ProjectRecord, review: Review): ReviewMeta {
   };
 }
 
+export function discussionReceipts(
+  commentIds: string[],
+  discussions: Array<{ id?: unknown }>,
+): SinkReceipt[] {
+  return commentIds.map((commentId, index) => ({
+    plugin: GITLAB_PLUGIN_ID,
+    ok: true,
+    commentId,
+    externalRef: {
+      plugin: GITLAB_PLUGIN_ID,
+      kind: "discussion",
+      id: String(discussions[index]?.id ?? ""),
+    },
+  }));
+}
+
 function toReviewComment(comment: Comment): ReviewComment {
   return {
     id: comment.id,
@@ -152,21 +168,32 @@ export const gitlabPlugin: ReviewPluginDefinition = {
 
     const commentSink: CommentSink = {
       deliver: async (review, comments) => {
-        await provider.submitReview(meta(review), comments.map(toReviewComment));
-        return [
-          {
-            plugin: GITLAB_PLUGIN_ID,
-            ok: true,
-            externalRef: {
-              plugin: GITLAB_PLUGIN_ID,
-              kind: "mr",
-              id: review.changeRequestId,
-            },
-          } satisfies SinkReceipt,
-        ];
+        const result = await provider.submitReview(meta(review), comments.map(toReviewComment));
+        return discussionReceipts(
+          comments.map((comment) => comment.id),
+          (result.discussions ?? []) as Array<{ id?: unknown }>,
+        );
       },
-      reply: async () => null,
-      setResolution: async () => {},
+      reply: async (review, parent, reply) => {
+        const discussionId = parent.externalRefs.find(
+          (ref) => ref.plugin === GITLAB_PLUGIN_ID && ref.kind === "discussion",
+        )?.id;
+        if (!discussionId) return null;
+        const note = await provider.createNote(meta(review), discussionId, reply.body);
+        return {
+          plugin: GITLAB_PLUGIN_ID,
+          ok: true,
+          commentId: reply.id,
+          externalRef: { plugin: GITLAB_PLUGIN_ID, kind: "note", id: String(note.id ?? "") },
+        };
+      },
+      setResolution: async (review, comment, resolved) => {
+        const discussionId = comment.externalRefs.find(
+          (ref) => ref.plugin === GITLAB_PLUGIN_ID && ref.kind === "discussion",
+        )?.id;
+        if (!discussionId) return;
+        await provider.setDiscussionResolved(meta(review), discussionId, resolved);
+      },
       remove: async (review, comment) => {
         const ref = comment.externalRefs.find((r) => r.plugin === GITLAB_PLUGIN_ID);
         if (!ref) {
