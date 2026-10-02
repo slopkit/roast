@@ -50,7 +50,7 @@ See [docs/embed.md](docs/embed.md) for the HTML script tag and CI token generati
 
 ## Agent sessions (ACP)
 
-Projects can add an ACP sink so that submitting comments starts a rig agent turn. Configure it in admin → **Integrations**; it needs a rig runtime **base URL**, a runtime **token**, and the **agent** to run. If the agent connection drops, Roast reconnects on next use; there is no background reconnect loop in 2a.
+Projects can add an ACP sink so that submitting comments starts an agent turn. Configure it in admin → **Integrations**. Roast speaks ACP over a native HTTP/WS transport, so the sink takes the endpoint **base URL**, an endpoint **token**, and the **agent** to run; for a stdio agent or an unreachable endpoint, use the connector described below. If the connection drops, Roast reconnects on next use.
 
 ACP runs natively over HTTP/WS: set the ACP transport to `http` and give the
 endpoint URL and token. For a stdio agent, or an HTTP/WS endpoint Roast cannot
@@ -60,7 +60,7 @@ project's Integrations, and run:
     npx @slopkit/roast-connector \
       --url wss://roast.example.com \
       --project <projectId> --token <connectorToken> \
-      --agent "my-agent --acp"
+      --agent "my-agent" --arg "--acp"
 
 The connector dials out to Roast and needs no inbound port.
 
