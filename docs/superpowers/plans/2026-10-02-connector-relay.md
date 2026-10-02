@@ -74,7 +74,7 @@ export interface AcpSettings {
   transport?: AcpTransport;
   baseUrl?: string;
   token?: string;
-  agent?: string;
+  agent: string;
   workdirMode?: "clone" | "persistent" | "host";
   repoUrl?: string;
   workdirName?: string;
@@ -541,9 +541,10 @@ test("correlates createSession, attach, and prompt over the socket", async () =>
   assert.deepEqual(await created, { sessionId: "s1" });
 
   const updates: unknown[] = [];
-  const connection = await client.connect("s1", { onUpdate: (u) => updates.push(u), onStatus: () => {} });
+  const connecting = client.connect("s1", { onUpdate: (u) => updates.push(u), onStatus: () => {} });
   const attach = socket.sent.at(-1) as { id: string };
   socket.receive({ type: "result", id: attach.id, ok: true });
+  const connection = await connecting;
   socket.receive({ type: "update", sessionId: "s1", update: { sessionUpdate: "agent_message_chunk" } });
   assert.deepEqual(updates, [{ sessionUpdate: "agent_message_chunk" }]);
 
@@ -1649,6 +1650,7 @@ test("bridges createSession, attach, prompt, and cancel to the local client", as
 
   assert.deepEqual(events, [
     { type: "result", id: "1", ok: true, result: { sessionId: "s1" } },
+    { type: "status", sessionId: "s1", state: "open" },
     { type: "result", id: "2", ok: true },
     { type: "result", id: "3", ok: true, result: { stopReason: "end_turn" } },
     { type: "result", id: "4", ok: true },
@@ -1754,12 +1756,9 @@ export function createConnectorBridge(options: ConnectorBridgeOptions): Connecto
 ```ts
 export { createConnectorBridge } from "./protocol-server.js";
 export type { ConnectorBridge, ConnectorBridgeOptions } from "./protocol-server.js";
-export { parseArgs } from "./config.js";
-export type { ConnectorConfig, ConnectorTarget } from "./config.js";
-export { backoffDelay } from "./reconnect.js";
 ```
 
-(`config.ts` and `reconnect.ts` arrive in Task 10; add their exports there.)
+(Task 10 adds the `parseArgs`/`backoffDelay` exports once `config.ts` and `reconnect.ts` exist.)
 
 - [ ] **Step 5: Run the test**
 
@@ -2102,7 +2101,8 @@ function wireAcpConnector(form, projectId) {
   const select = form.querySelector('[name="acpTransport"]');
   select?.addEventListener("change", () => toggleAcpTransport(form));
   toggleAcpTransport(form);
-  form.querySelector("#generate-connector-token")?.addEventListener("click", async () => {
+  form.querySelector("#generate-connector-token")?.addEventListener("click", async (event) => {
+    event.preventDefault();
     const input = form.querySelector('[name="acpConnectorToken"]');
     if (!projectId) {
       if (input) input.value = "Save the project first, then generate";
