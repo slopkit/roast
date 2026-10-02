@@ -755,6 +755,13 @@ export class ReviewStore {
   }
 
   private commentFromRow(row: CommentRow): Comment {
+    const refs = new Map<string, ExternalRef>();
+    for (const ref of parseRefs(row.external_refs_json)) {
+      refs.set(`${ref.plugin}\u0000${ref.kind}`, ref);
+    }
+    for (const ref of this.listExternalRefs("comment", row.id)) {
+      refs.set(`${ref.plugin}\u0000${ref.kind}`, ref);
+    }
     return {
       id: row.id,
       reviewId: row.review_id,
@@ -779,7 +786,7 @@ export class ReviewStore {
       ...(row.author_id ? { authorId: row.author_id } : {}),
       ...(row.author_name ? { authorName: row.author_name } : {}),
       authorRole: row.author_role,
-      externalRefs: parseRefs(row.external_refs_json),
+      externalRefs: [...refs.values()],
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };

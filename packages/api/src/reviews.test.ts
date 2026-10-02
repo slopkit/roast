@@ -189,3 +189,40 @@ test("stores comment external refs and sync watermarks", () => {
   store.setCommentBody(comment.id, "updated");
   assert.equal(store.getComment(comment.id)?.body, "updated");
 });
+
+test("comment external refs merge into the loaded comment", () => {
+  const store = new ReviewStore(":memory:");
+  const review = store.upsertReview({ projectId: "p1", changeRequestId: "9" });
+  const [comment] = store.addComments(review.id, [
+    {
+      pagePath: "/",
+      selector: "body",
+      body: "fix",
+      externalRefs: [{ plugin: "gitlab", kind: "discussion", id: "legacy" }],
+    },
+  ]);
+  store.addCommentExternalRef(comment.id, {
+    plugin: "gitlab",
+    kind: "discussion",
+    id: "d1",
+  });
+
+  const loaded = store.getComment(comment.id)!;
+  const discussions = loaded.externalRefs.filter(
+    (ref) => ref.plugin === "gitlab" && ref.kind === "discussion",
+  );
+  assert.equal(discussions.length, 1);
+  assert.equal(discussions[0].id, "d1");
+
+  store.addCommentExternalRef(comment.id, {
+    plugin: "gitlab",
+    kind: "discussion",
+    id: "d2",
+  });
+  assert.equal(
+    store
+      .getComment(comment.id)!
+      .externalRefs.filter((ref) => ref.plugin === "gitlab" && ref.kind === "discussion").length,
+    1,
+  );
+});

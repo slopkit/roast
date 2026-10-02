@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { ResolvedPlugins } from "@slopkit/roast-providers";
+import type { Comment, ResolvedPlugins, Review } from "@slopkit/roast-providers";
 import { ReviewStore } from "../reviews.js";
 import { pushReply, pushResolution, reconcileInbound } from "./discussion-sync.js";
 
@@ -180,4 +180,37 @@ test("pushReply stores the note ref and advances when the sink succeeds", async 
   await pushReply(plugins, store, review, store.getComment(parent.id)!, store.getComment(reply.id)!);
   assert.ok(store.findCommentByExternalRef("gitlab", "note", "n-new"));
   assert.notEqual(store.getComment(reply.id)!.lastSyncedAt, "2026-01-01T00:00:00Z");
+});
+
+test("pushReply resolves the discussion ref from the parent comment", async () => {
+  const store = new ReviewStore(":memory:");
+  const review = store.upsertReview({ projectId: "p1", changeRequestId: "60" });
+  const [parent] = store.addComments(review.id, [
+    { pagePath: "/", selector: "body", body: "fix" },
+  ]);
+  store.addCommentExternalRef(parent.id, { plugin: "gitlab", kind: "discussion", id: "d1" });
+  const [reply] = store.addComments(review.id, [
+    { pagePath: "/", selector: "body", body: "done", parentCommentId: parent.id, authorRole: "agent" },
+  ]);
+
+  let seen: string | undefined;
+  const plugins = {
+    sinks: [
+      {
+        async reply(_review: Review, parentComment: Comment, _reply: Comment) {
+          seen = parentComment.externalRefs.find((ref) => ref.kind === "discussion")?.id;
+          if (!seen) return null;
+          return {
+            plugin: "gitlab",
+            ok: true,
+            externalRef: { plugin: "gitlab", kind: "note", id: "n1" },
+          };
+        },
+      },
+    ],
+  } as unknown as ResolvedPlugins;
+
+  await pushReply(plugins, store, review, store.getComment(parent.id)!, store.getComment(reply.id)!);
+  assert.equal(seen, "d1");
+  assert.equal(store.findCommentByExternalRef("gitlab", "note", "n1")?.id, reply.id);
 });
