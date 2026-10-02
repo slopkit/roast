@@ -64,6 +64,17 @@ project's Integrations, and run:
 
 The connector dials out to Roast and needs no inbound port.
 
+### Review tools for the agent (MCP)
+
+When Roast starts an agent session it injects an MCP endpoint
+(`ROAST_MCP_URL`) and a review-scoped token (`ROAST_MCP_TOKEN`). The agent's
+image declares a stdio MCP server named `roast` that runs
+`npx -y @slopkit/roast-mcp`; the proxy forwards to Roast. The token is
+audience-separated: it works only on `/mcp`, and only for that review.
+
+Tools: `set_comment_status`, `reply_to_comment`, `set_preview_url`,
+`request_preview_reload`.
+
 ## Project layout
 
 ```

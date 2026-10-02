@@ -87,7 +87,7 @@ agent session (rig or connector)                    Roast
   - `addReply(reviewId, parentCommentId, input)` (or reuse `addComments` with the parent set) writing `authorRole:"agent"`, inheriting page/selector from the parent when not supplied.
   - `listComments` keeps its existing flat, creation-order contract (all non-draft comments). A new `listCommentThreads(reviewId)` returns top-level comments each with their replies, for the UI.
 - `services/acp.ts` (`AcpRuntime.ensureSession`)
-  - Before `createSession`, mint `issueMcpToken(project.reviewSecret, project.id, review.changeRequestId)` and build `mcpEnv = { ROAST_MCP_URL: <publicOrigin>/mcp, ROAST_MCP_TOKEN: token, ROAST_REVIEW_ID: review.id }`.
+  - Before `createSession`, mint `issueMcpToken(project.reviewSecret, project.remoteProjectId, review.changeRequestId)` and build `mcpEnv = { ROAST_MCP_URL: <publicOrigin>/mcp, ROAST_MCP_TOKEN: token, ROAST_REVIEW_ID: review.id }`.
   - Pass `mcpEnv` to the client: for the connector transport, as the spawned agent's env and as an ACP `mcpServers` entry; for the HTTP/rig transport, as the create-session `env`. The public origin comes from `SLOPKIT_ROAST_PUBLIC_URL` (existing config).
 
 ### Connector (`packages/providers/src/acp/stdio.ts`, `packages/connector`)
@@ -156,7 +156,7 @@ Added idempotently via the existing `PRAGMA table_info` guard. A parent may have
 
 ## Session injection
 
-1. `ensureSession` mints an MCP token (TTL 7 days, the review token default) scoped to the review.
+1. `ensureSession` mints an MCP token (TTL 7 days, the review token default) scoped to the review. The token carries the project's remote project id — the same identity review tokens use; `/mcp` accepts tokens matching either the local or remote project id.
 2. It builds `mcpEnv` (above) using the public origin.
 3. Transport:
    - **http/rig**: the create-session body carries `env: mcpEnv`; rig forwards it to MCP processes.
