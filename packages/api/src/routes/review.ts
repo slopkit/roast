@@ -217,27 +217,79 @@ export function createReviewRoutes(
       return jsonResponse({ error: authz.error }, authz.status);
     }
 
-    try {
-      const status = await ctx.provider.fetchStatus(meta);
-      const review = await ctx.provider.fetchReviewState(meta, status.mr.labels);
-      const preview = await ctx.provider.fetchPreviewInfo(meta);
-      const baselinePipelineId =
-        Number(meta.baselinePipelineId || 0) || Number(review.baselinePipelineId || 0) || 0;
-      const phase = deriveTrackingPhase(status, { ...meta, baselinePipelineId: String(baselinePipelineId) }, review);
-      return jsonResponse({
-        ok: true,
-        phase,
-        review,
-        preview,
-        ...status,
-        projectId: meta.projectId,
-        mrIid: meta.mrIid,
-        changeRequestId: meta.mrIid,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Status failed";
-      return jsonResponse({ error: message }, 502);
+    const review = reviewStore.upsertReview({
+      projectId: ctx.project.id,
+      changeRequestId: meta.mrIid,
+      branch: meta.branch || null,
+      previewUrl: meta.previewUrl || null,
+    });
+
+    const plugins = pluginsFor(ctx);
+    const hostStatus = plugins.status
+      ? await plugins.status.fetch(review).catch(() => undefined)
+      : undefined;
+
+    if (plugins.stateSync) {
+      const synced = await plugins.stateSync.sync(review).catch(() => undefined);
+      if (synced) {
+        for (const item of synced.items) {
+          const ref = item as { discussionId?: string; noteId?: string };
+          if (ref.discussionId) {
+            reviewStore.upsertExternalRef("review", review.id, {
+              plugin: "gitlab",
+              kind: "discussion",
+              id: String(ref.discussionId),
+            });
+          }
+        }
+      }
     }
+
+    const comments = reviewStore.listComments(review.id);
+    const phase = derivePhase(review, comments, hostStatus);
+    reviewStore.setReviewPhase(review.id, phase);
+
+    const preview = plugins.preview
+      ? await plugins.preview.resolve(review).catch(() => ({
+          previewUrl: review.previewUrl,
+          status: review.previewStatus,
+          deployed: false,
+          mrUrl: "",
+          branch: review.branch ?? "",
+          title: review.title,
+          state: hostStatus?.state ?? "",
+        }))
+      : {
+          previewUrl: review.previewUrl,
+          status: review.previewStatus,
+          deployed: false,
+          mrUrl: "",
+          branch: review.branch ?? "",
+          title: review.title,
+          state: hostStatus?.state ?? "",
+        };
+
+    return jsonResponse({
+      ok: true,
+      phase,
+      review: { ...reviewToWire({ ...review, phase }), items: comments.map(commentToWire) },
+      preview,
+      ...(hostStatus
+        ? {
+            mr: {
+              state: hostStatus.state,
+              sha: hostStatus.sha,
+              approved: hostStatus.approved,
+              approvedByCursor: hostStatus.approvedByAgent,
+              approvers: hostStatus.approvers,
+              cursorBotUsername: hostStatus.agentUsername,
+              webUrl: hostStatus.webUrl,
+              labels: hostStatus.labels,
+            },
+            pipeline: hostStatus.pipeline,
+          }
+        : {}),
+    });
   });
 
   app.post("/approve", async (c) => {
