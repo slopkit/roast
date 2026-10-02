@@ -535,7 +535,7 @@ export class ReviewStore {
   setCommentLastSyncedAt(commentId: string, at: string): void {
     this.db
       .prepare("UPDATE comments SET last_synced_at = ?, updated_at = ? WHERE id = ?")
-      .run(at, new Date().toISOString(), commentId);
+      .run(at, at, commentId);
   }
 
   setCommentBody(commentId: string, body: string): void {
