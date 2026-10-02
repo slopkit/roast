@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createNodeWebSocket } from "@hono/node-ws";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { RigAcpClient } from "@slopkit/roast-providers";
+import { HttpAcpClient } from "@slopkit/roast-providers";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import {
@@ -65,7 +65,10 @@ const hub = createReviewHub();
 const acpRuntime = createAcpRuntime({
   reviewStore,
   hub,
-  clientFor: (settings) => new RigAcpClient(settings),
+  clientFor: (settings) => new HttpAcpClient({
+    baseUrl: settings.baseUrl ?? "",
+    token: settings.token ?? "",
+  }),
 });
 
 const app = new Hono();

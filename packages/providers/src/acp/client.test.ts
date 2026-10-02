@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { RigAcpClient } from "./client.js";
+import { HttpAcpClient } from "./client.js";
 
 class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
@@ -53,7 +53,7 @@ test("createSession posts agent and workdir and returns the session id", async (
     calls.push({ url: String(url), body: JSON.parse(String(init.body)) });
     return new Response(JSON.stringify({ id: "sess-1" }), { status: 201 });
   }) as unknown as typeof fetch;
-  const client = new RigAcpClient({
+  const client = new HttpAcpClient({
     baseUrl: "https://rig.test",
     token: "tok",
     fetch: fetchImpl,
@@ -72,7 +72,7 @@ test("createSession posts agent and workdir and returns the session id", async (
 });
 
 test("connect streams updates and resolves prompt", async () => {
-  const client = new RigAcpClient({
+  const client = new HttpAcpClient({
     baseUrl: "https://rig.test",
     token: "tok",
     WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
@@ -99,7 +99,7 @@ test("connect streams updates and resolves prompt", async () => {
 });
 
 test("connect rejects and closes the socket when the handshake times out", async () => {
-  const client = new RigAcpClient({
+  const client = new HttpAcpClient({
     baseUrl: "https://rig.test",
     token: "tok",
     WebSocketImpl: SilentWebSocket as unknown as typeof WebSocket,

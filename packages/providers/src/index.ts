@@ -23,16 +23,17 @@ export * from "./types.js";
 export * from "./registry.js";
 export { GitLabProvider } from "./gitlab/index.js";
 export { gitlabPlugin, GITLAB_PLUGIN_ID, gitlabSettingsSchema } from "./gitlab/plugin.js";
-export { acpPlugin, ACP_PLUGIN_ID, acpSettingsSchema } from "./acp/plugin.js";
+export { acpPlugin, ACP_PLUGIN_ID, acpSettingsSchema, acpSinkSettings } from "./acp/plugin.js";
 export type {
   AcpSettings,
+  AcpTransport,
   AcpSessionSpec,
   AcpRuntimePort,
   AcpClient,
   AcpConnection,
   AcpConnectionStatus,
 } from "./acp/types.js";
-export { RigAcpClient } from "./acp/client.js";
+export { HttpAcpClient } from "./acp/client.js";
 export * from "./gitlab/status-labels.js";
 export * from "./gitlab/discovery.js";
 export * from "./token.js";

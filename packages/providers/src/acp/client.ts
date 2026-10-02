@@ -4,7 +4,7 @@ import type {
   AcpConnectionStatus,
 } from "./types.js";
 
-export interface RigAcpClientOptions {
+export interface HttpAcpClientOptions {
   baseUrl: string;
   token: string;
   fetch?: typeof fetch;
@@ -19,14 +19,14 @@ type Pending = {
   reject: (error: Error) => void;
 };
 
-export class RigAcpClient implements AcpClient {
+export class HttpAcpClient implements AcpClient {
   private readonly baseUrl: string;
   private readonly token: string;
   private readonly fetchFn: typeof fetch;
   private readonly WebSocketImpl: typeof WebSocket;
   private readonly handshakeTimeoutMs: number;
 
-  constructor(options: RigAcpClientOptions) {
+  constructor(options: HttpAcpClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, "");
     this.token = options.token;
     this.fetchFn = options.fetch ?? fetch;

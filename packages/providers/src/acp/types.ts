@@ -1,8 +1,11 @@
 import type { ProjectRecord, Review } from "../types.js";
 
+export type AcpTransport = "http" | "connector";
+
 export interface AcpSettings {
-  baseUrl: string;
-  token: string;
+  transport?: AcpTransport;
+  baseUrl?: string;
+  token?: string;
   agent: string;
   workdirMode?: "clone" | "persistent" | "host";
   repoUrl?: string;

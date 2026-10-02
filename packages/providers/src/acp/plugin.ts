@@ -5,6 +5,7 @@ import type {
 import type {
   CommentSink,
   PluginContext,
+  ProjectRecord,
   ReviewPluginDefinition,
 } from "../types.js";
 import { renderReviewPrompt } from "./prompt.js";
@@ -12,7 +13,8 @@ import { renderReviewPrompt } from "./prompt.js";
 export const ACP_PLUGIN_ID = "acp";
 
 export const acpSettingsSchema = {
-  baseUrl: { type: "string", required: true, label: "Rig runtime URL" },
+  transport: { type: "string", required: false, label: "Transport" },
+  baseUrl: { type: "string", required: true, label: "ACP HTTP/WS URL" },
   token: { type: "string", required: true, secret: true, label: "Runtime token" },
   agent: { type: "string", required: true, label: "Agent" },
   workdirMode: { type: "string", required: false, label: "Workdir mode" },
@@ -23,7 +25,11 @@ export const acpSettingsSchema = {
 } as const;
 
 function settingsFrom(raw: Record<string, unknown>): AcpSettings {
+  const transport = raw.transport === "connector" || raw.transport === "http" || raw.transport === "rig"
+    ? (raw.transport === "connector" ? "connector" : "http")
+    : "http";
   return {
+    transport,
     baseUrl: String(raw.baseUrl ?? ""),
     token: String(raw.token ?? ""),
     agent: String(raw.agent ?? ""),
@@ -36,6 +42,11 @@ function settingsFrom(raw: Record<string, unknown>): AcpSettings {
     ...(raw.workdirPath ? { workdirPath: String(raw.workdirPath) } : {}),
     ...(typeof raw.turnTimeoutMs === "number" ? { turnTimeoutMs: raw.turnTimeoutMs } : {}),
   };
+}
+
+export function acpSinkSettings(project: ProjectRecord): AcpSettings | null {
+  const ref = project.plugins?.sinks.find((sink) => sink.plugin === ACP_PLUGIN_ID);
+  return ref ? settingsFrom(ref.settings) : null;
 }
 
 export const acpPlugin: ReviewPluginDefinition = {
