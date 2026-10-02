@@ -22,6 +22,39 @@ export type ReviewSocket = {
   close(code?: number, reason?: string): void;
 };
 
+export type ReviewWsAuth =
+  | { ok: true }
+  | { ok: false; status: number; error: string };
+
+export function authorizeReviewWs(
+  deps: AcpRouteDeps,
+  input: { projectId: string; token: string; reviewId: string },
+): ReviewWsAuth {
+  const ctx = resolveReviewContext(deps.store, input.projectId, input.token);
+  if ("error" in ctx) return { ok: false, status: ctx.status, error: ctx.error };
+  const review = deps.reviewStore.getReview(input.reviewId);
+  if (!review || review.projectId !== ctx.project.id) {
+    return { ok: false, status: 404, error: "Review not found" };
+  }
+  const authz = authorizeChangeRequest(ctx.auth, ctx.project, review.changeRequestId);
+  if (!authz.ok) return { ok: false, status: authz.status, error: authz.error };
+  return { ok: true };
+}
+
+export function reviewWsOpen(
+  deps: AcpRouteDeps,
+  reviewId: string,
+  send: (data: string) => void,
+): () => void {
+  const unsubscribe = deps.hub.subscribe(reviewId, (message) => {
+    send(JSON.stringify(message));
+  });
+  for (const event of deps.reviewStore.listSessionEvents(reviewId)) {
+    send(JSON.stringify({ type: "event", event }));
+  }
+  return unsubscribe;
+}
+
 function projectIdFromToken(token: string): string {
   const payloadPart = token.split(".")[0];
   if (!payloadPart) return "";
@@ -84,7 +117,14 @@ export function createAcpRoutes(deps: AcpRouteDeps) {
     const authz = authorizeChangeRequest(ctx.auth, ctx.project, review.changeRequestId);
     if (!authz.ok) return jsonResponse({ error: authz.error }, authz.status);
     if (!body.text) return jsonResponse({ error: "text is required" }, 400);
-    await deps.runtime.prompt(review.id, body.text);
+    try {
+      await deps.runtime.prompt(review.id, body.text);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("No ACP session")) {
+        return jsonResponse({ error: "No ACP session" }, 409);
+      }
+      throw error;
+    }
     return jsonResponse({ ok: true }, 202);
   });
 
