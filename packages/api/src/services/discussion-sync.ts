@@ -7,8 +7,14 @@ import type {
 } from "@slopkit/roast-providers";
 import type { ReviewStore } from "../reviews.js";
 
-function unchangedSinceSync(comment: Comment): boolean {
-  return !comment.lastSyncedAt || comment.updatedAt <= comment.lastSyncedAt;
+export function unchangedSinceSync(comment: Comment): boolean {
+  if (!comment.lastSyncedAt) return true;
+  const updated = Date.parse(comment.updatedAt);
+  const synced = Date.parse(comment.lastSyncedAt);
+  if (Number.isNaN(updated) || Number.isNaN(synced)) {
+    return comment.updatedAt <= comment.lastSyncedAt;
+  }
+  return updated <= synced;
 }
 
 export async function reconcileInbound(
@@ -35,12 +41,12 @@ function applyCommentNote(
   review: Review,
   note: ExternalDiscussionNote,
 ): void {
-  if (!note.roostCommentId) return;
-  const local = reviewStore.getComment(note.roostCommentId);
+  if (!note.roastCommentId) return;
+  const local = reviewStore.getComment(note.roastCommentId);
   if (!local || local.reviewId !== review.id) return;
 
   reviewStore.addCommentExternalRef(local.id, {
-    plugin: "gitlab",
+    plugin: note.plugin,
     kind: "discussion",
     id: note.discussionId,
   });
@@ -61,8 +67,8 @@ function applyCommentNote(
         commentId: local.id,
         type: "status_changed",
         actor: "system",
-        plugin: "gitlab",
-        payload: { status: nextStatus, source: "gitlab" },
+        plugin: note.plugin,
+        payload: { status: nextStatus, source: note.plugin },
       });
     }
     reviewStore.setCommentLastSyncedAt(local.id, note.updatedAt);
@@ -74,8 +80,8 @@ function applyReplyNote(
   review: Review,
   note: ExternalDiscussionNote,
 ): void {
-  if (reviewStore.findCommentByExternalRef("gitlab", "note", note.noteId)) return;
-  const parent = reviewStore.findCommentByExternalRef("gitlab", "discussion", note.discussionId);
+  if (reviewStore.findCommentByExternalRef(note.plugin, "note", note.noteId)) return;
+  const parent = reviewStore.findCommentByExternalRef(note.plugin, "discussion", note.discussionId);
   if (!parent || parent.reviewId !== review.id) return;
   const [reply] = reviewStore.addComments(review.id, [
     {
@@ -87,7 +93,7 @@ function applyReplyNote(
     },
   ]);
   reviewStore.addCommentExternalRef(reply.id, {
-    plugin: "gitlab",
+    plugin: note.plugin,
     kind: "note",
     id: note.noteId,
   });
@@ -97,7 +103,7 @@ function applyReplyNote(
     commentId: reply.id,
     type: "replied",
     actor: "system",
-    plugin: "gitlab",
+    plugin: note.plugin,
     payload: { parentCommentId: parent.id, externalNoteId: note.noteId },
   });
 }
@@ -109,16 +115,16 @@ export async function pushReply(
   parent: Comment,
   reply: Comment,
 ): Promise<void> {
+  const plugin = parent.externalRefs.find((ref) => ref.kind === "discussion")?.plugin;
   let stored = false;
   for (const sink of plugins.sinks) {
     try {
       const receipt = await sink.reply(review, parent, reply);
-      if (receipt?.ok && receipt.externalRef) {
+      if (plugin && receipt?.ok && receipt.externalRef?.id) {
         reviewStore.addCommentExternalRef(reply.id, receipt.externalRef);
         stored = true;
       }
     } catch {
-      // leave the reply unsynced so a later mutation can retry
     }
   }
   if (stored) reviewStore.setCommentLastSyncedAt(reply.id, new Date().toISOString());
@@ -130,8 +136,10 @@ export async function pushResolution(
   review: Review,
   comment: Comment,
 ): Promise<void> {
+  const plugin = comment.externalRefs.find((ref) => ref.kind === "discussion")?.plugin;
+  if (!plugin) return;
   const resolved = comment.status === "resolved";
-  let ok = plugins.sinks.length > 0;
+  let ok = true;
   for (const sink of plugins.sinks) {
     try {
       await sink.setResolution(review, comment, resolved);

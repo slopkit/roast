@@ -72,6 +72,11 @@ test("set_comment_status pushes resolution through the sink", async () => {
   const [comment] = c.reviewStore.addComments(c.review.id, [
     { pagePath: "/", selector: "body", body: "fix" },
   ]);
+  c.reviewStore.addCommentExternalRef(comment.id, {
+    plugin: "gitlab",
+    kind: "discussion",
+    id: "d1",
+  });
   const result = await callReviewTool(
     "set_comment_status",
     { commentId: comment.id, status: "resolved" },
@@ -93,6 +98,11 @@ test("set_comment_status pushes unresolved for a non-resolved status", async () 
   const [comment] = c.reviewStore.addComments(c.review.id, [
     { pagePath: "/", selector: "body", body: "fix" },
   ]);
+  c.reviewStore.addCommentExternalRef(comment.id, {
+    plugin: "gitlab",
+    kind: "discussion",
+    id: "d1",
+  });
   await callReviewTool("set_comment_status", { commentId: comment.id, status: "fixed" }, c);
   assert.deepEqual(calls, [{ comment: comment.id, resolved: false }]);
 });
