@@ -1,7 +1,10 @@
 export type ReviewMessage =
   | { type: "event"; event: unknown }
   | { type: "status"; state: string }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  | { type: "comment"; commentId: string }
+  | { type: "preview_url"; previewUrl: string | null }
+  | { type: "preview_reload"; previewUrl: string | null };
 
 export interface ReviewHub {
   subscribe(reviewId: string, listener: (message: ReviewMessage) => void): () => void;
