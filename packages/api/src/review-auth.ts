@@ -4,6 +4,7 @@ import {
   resolveProjectPlugins,
   tokenMatchesProject,
   verifyToken,
+  type AcpRuntimePort,
   type ResolvedPlugins,
   type ReviewMeta,
   type TokenPayload,
@@ -25,6 +26,7 @@ export function resolveReviewContext(
   store: ProjectStore,
   projectId: string,
   token: string,
+  runtime?: AcpRuntimePort,
 ): ReviewContext | { error: string; status: number } {
   const project = store.get(projectId) || store.getByRemoteProjectId(projectId);
   if (!project) {
@@ -42,7 +44,7 @@ export function resolveReviewContext(
 
   let plugins: ResolvedPlugins;
   try {
-    plugins = resolveProjectPlugins(project);
+    plugins = resolveProjectPlugins(project, runtime);
   } catch {
     return { error: "Invalid plugin configuration", status: 500 };
   }

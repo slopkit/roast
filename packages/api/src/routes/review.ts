@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { isProductionBootstrapToken, pickStatusLabel } from "@slopkit/roast-providers";
 import type {
+  AcpRuntimePort,
   Comment,
   HostStatus,
   ResolvedPlugins,
@@ -126,6 +127,7 @@ function reviewToWire(review: Review): Record<string, unknown> {
 
 export interface ReviewRouteOptions {
   resolvePlugins?: (project: ReviewContext["project"]) => ResolvedPlugins;
+  runtime?: AcpRuntimePort;
 }
 
 export function createReviewRoutes(
@@ -229,7 +231,7 @@ export function createReviewRoutes(
     const body = await c.req.json<{ meta?: Record<string, unknown>; comments?: unknown[] }>();
     const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
     const projectId = String(metaRaw.projectId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -320,7 +322,7 @@ export function createReviewRoutes(
 
   app.get("/status", async (c) => {
     const projectId = c.req.query("projectId") || "";
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -434,7 +436,7 @@ export function createReviewRoutes(
     const body = await c.req.json<{ meta?: Record<string, unknown> }>().catch(() => ({ meta: {} }));
     const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
     const projectId = String(metaRaw.projectId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -452,7 +454,7 @@ export function createReviewRoutes(
     const body = await c.req.json<{ meta?: Record<string, unknown> }>().catch(() => ({ meta: {} }));
     const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
     const projectId = String(metaRaw.projectId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -474,7 +476,7 @@ export function createReviewRoutes(
     }>();
     const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
     const projectId = String(metaRaw.projectId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -513,7 +515,7 @@ export function createReviewRoutes(
     }>();
     const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
     const projectId = String(metaRaw.projectId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -554,7 +556,7 @@ export function createReviewRoutes(
     }>();
     const projectId = String(body.projectId || "");
     const changeRequestId = String(body.mrIid || body.changeRequestId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -602,7 +604,7 @@ export function createReviewRoutes(
       remoteUrl?: string;
     }>();
     const projectId = String(body.projectId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -647,7 +649,7 @@ export function createReviewRoutes(
   app.get("/preview-url", async (c) => {
     const projectId = c.req.query("projectId") || "";
     const changeRequestId = c.req.query("mrIid") || c.req.query("changeRequestId") || "";
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -680,7 +682,7 @@ export function createReviewRoutes(
 
   app.get("/change-requests", async (c) => {
     const projectId = c.req.query("projectId") || "";
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -694,7 +696,7 @@ export function createReviewRoutes(
 
   app.get("/mrs", async (c) => {
     const projectId = c.req.query("projectId") || "";
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -713,7 +715,7 @@ export function createReviewRoutes(
       sessionId: c.req.query("sessionId"),
       session: c.req.query("session"),
     });
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -754,7 +756,7 @@ export function createReviewRoutes(
     const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
     const projectId = String(metaRaw.projectId || "");
     const sessionId = readSessionId({}, body);
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -791,7 +793,7 @@ export function createReviewRoutes(
       sessionId: c.req.query("sessionId"),
       session: c.req.query("session"),
     });
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -819,7 +821,7 @@ export function createReviewRoutes(
     const body = await c.req.json<{ meta?: Record<string, unknown>; item?: Record<string, unknown> }>();
     const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
     const projectId = String(metaRaw.projectId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -856,7 +858,7 @@ export function createReviewRoutes(
 
   app.get("/reviews", (c) => {
     const projectId = c.req.query("projectId") || "";
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
@@ -866,7 +868,7 @@ export function createReviewRoutes(
 
   app.get("/reviews/:id", (c) => {
     const projectId = c.req.query("projectId") || "";
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }

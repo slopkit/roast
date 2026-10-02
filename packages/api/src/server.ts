@@ -87,7 +87,7 @@ app.use(
 
 app.get("/health", (c) => c.json({ ok: true, service: "slopkit-roast" }));
 
-app.route("/v1", createReviewRoutes(store, reviewStore));
+app.route("/v1", createReviewRoutes(store, reviewStore, { runtime: acpRuntime }));
 app.route("/v1", createAcpRoutes({ store, reviewStore, hub, runtime: acpRuntime }));
 
 // The WS URL carries `?projectId=<remote project id>&t=<token>`; the project id
