@@ -44,7 +44,7 @@ npm run generate-token -- \
 
 ## API surface
 
-Reviews and comments are stored in Roast as the source of truth. GitLab is one plugin among several (ACP and agent harnesses today, GitHub later), resolved per capability for host, status, preview, files, state sync, token issuance, and comment sinks. Routes stay stable while the plugin behind a capability can change.
+Reviews and comments are stored in Roast as the source of truth. GitLab is one plugin among several, resolved per capability for host, status, preview, files, state sync, token issuance, and comment sinks; ACP, agent harnesses, and GitHub are planned. Routes stay stable while the plugin behind a capability can change.
 
 | Route | Purpose |
 |---|---|

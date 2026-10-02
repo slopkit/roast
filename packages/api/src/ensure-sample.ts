@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { issueChangeRequestToken } from "@slopkit/roast-providers";
+import { issueChangeRequestToken, type ProjectPlugins } from "@slopkit/roast-providers";
 import type { ProjectStore } from "./projects.js";
 
 export const SAMPLE_REMOTE_PROJECT_ID = "999999";
@@ -25,7 +25,7 @@ export function ensureSampleProject(
   const configPath = sampleConfigPath(databasePath);
   const apiUrl = publicOrigin.replace(/\/$/, "");
 
-  const plugins = {
+  const plugins: ProjectPlugins = {
     host: {
       plugin: "gitlab",
       settings: {
