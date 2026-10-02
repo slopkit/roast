@@ -108,7 +108,7 @@ Published as `@slopkit/roast-mcp`, bin `roast-mcp`. Generic: no tool logic, no r
 ### Rig (external repo, `slopkit/rig`)
 
 - `createSessionBodySchema` gains `env?: Record<string, string>` (strict; string values only).
-- The env is stored on the session and passed to `startSessionProcesses`, merged so `ROAST_MCP_*` is visible to the stdio MCP servers (session env wins over static `mcp.json` values for those keys; agent secrets are not shadowed).
+- The env is stored on the session and passed to `startSessionProcesses`, merged so `ROAST_MCP_*` is visible to the stdio MCP servers. Session env always wins: it overrides a same-named agent secret and a same-named static `mcp.json` value.
 - No agent-image change in this sub-project beyond documenting the `mcp.json` convention: declare a stdio server named `roast` running `npx -y @slopkit/roast-mcp`.
 
 ## MCP surface
