@@ -342,7 +342,37 @@ export class ProjectStore {
       ? encryptSecret(input.accessToken, this.encryptionKey)
       : encryptSecret(existing.accessToken, this.encryptionKey);
 
-    const plugins = input.plugins ?? this.pluginConfigFromRow(row);
+    const nextRemoteUrl = (input.remoteUrl ?? existing.remoteUrl).replace(/\/$/, "");
+    const nextRemoteProjectId = input.remoteProjectId ?? existing.remoteProjectId;
+    const nextProjectPath = input.projectPath ?? existing.projectPath;
+    const nextAutomationWebhookUrl =
+      input.automationWebhookUrl !== undefined
+        ? input.automationWebhookUrl
+        : existing.automationWebhookUrl;
+    const nextCursorBotUsername = input.cursorBotUsername ?? existing.cursorBotUsername;
+
+    let plugins = input.plugins ?? this.pluginConfigFromRow(row);
+    const host = plugins.host;
+    if (!input.plugins && host?.plugin === "gitlab") {
+      const settings = { ...host.settings };
+      if (input.remoteUrl !== undefined) {
+        settings.remoteUrl = nextRemoteUrl;
+      }
+      if (input.remoteProjectId !== undefined) {
+        settings.remoteProjectId = nextRemoteProjectId;
+      }
+      if (input.projectPath !== undefined) {
+        settings.projectPath = nextProjectPath;
+      }
+      if (input.cursorBotUsername !== undefined) {
+        settings.cursorBotUsername = nextCursorBotUsername;
+      }
+      if (input.automationWebhookUrl !== undefined) {
+        settings.automationWebhookUrl = nextAutomationWebhookUrl ?? "";
+      }
+      plugins = { ...plugins, host: { ...host, settings } };
+    }
+
     const secrets = this.pluginSecretsFromRow(row);
     if (input.pluginSecrets) {
       for (const [plugin, values] of Object.entries(input.pluginSecrets)) {
@@ -373,16 +403,14 @@ export class ProjectStore {
       )
       .run(
         input.provider ?? existing.provider,
-        (input.remoteUrl ?? existing.remoteUrl).replace(/\/$/, ""),
-        input.remoteProjectId ?? existing.remoteProjectId,
-        input.projectPath ?? existing.projectPath,
+        nextRemoteUrl,
+        nextRemoteProjectId,
+        nextProjectPath,
         accessTokenEnc,
         JSON.stringify(input.allowedOrigins ?? existing.allowedOrigins),
         JSON.stringify(input.routeMap ?? existing.routeMap),
-        input.automationWebhookUrl !== undefined
-          ? input.automationWebhookUrl
-          : existing.automationWebhookUrl,
-        input.cursorBotUsername ?? existing.cursorBotUsername,
+        nextAutomationWebhookUrl,
+        nextCursorBotUsername,
         JSON.stringify(plugins),
         pluginSecretsEnc,
         now,

@@ -53,3 +53,18 @@ test("backfills GitLab plugin config from legacy columns", () => {
   assert.equal(loaded.plugins?.host?.settings.accessToken, "glpat-legacy");
   assert.equal(loaded.plugins?.sinks.length, 1);
 });
+
+test("update mirrors legacy host fields into plugin settings", () => {
+  const s = store();
+  const created = s.create({
+    provider: "gitlab",
+    remoteUrl: "https://gitlab.example.com",
+    remoteProjectId: "293",
+    projectPath: "group/old",
+    accessToken: "glpat-x",
+  });
+  s.update(created.id, { projectPath: "group/new", remoteUrl: "https://gitlab2.example.com" });
+  const loaded = s.get(created.id)!;
+  assert.equal(loaded.plugins?.host?.settings.projectPath, "group/new");
+  assert.equal(loaded.plugins?.host?.settings.remoteUrl, "https://gitlab2.example.com");
+});
