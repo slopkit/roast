@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { ResolvedPlugins } from "@slopkit/roast-providers";
 import { ReviewStore } from "../reviews.js";
-import { reconcileInbound } from "./discussion-sync.js";
+import { pushReply, pushResolution, reconcileInbound } from "./discussion-sync.js";
 
 function pluginsWithNotes(notes: unknown[], replyCalls: unknown[]): ResolvedPlugins {
   const sink = {
@@ -96,4 +96,88 @@ test("reconcileInbound skips a locally modified comment", async () => {
   );
   await reconcileInbound(plugins, store, review);
   assert.equal(store.getComment(comment.id)!.body, "local newer");
+});
+
+test("pushResolution keeps the watermark when the sink throws", async () => {
+  const store = new ReviewStore(":memory:");
+  const review = store.upsertReview({ projectId: "p1", changeRequestId: "50" });
+  const [comment] = store.addComments(review.id, [
+    { pagePath: "/", selector: "body", body: "fix" },
+  ]);
+  store.setCommentLastSyncedAt(comment.id, "2026-01-01T00:00:00Z");
+  const plugins = {
+    sinks: [
+      {
+        async setResolution() {
+          throw new Error("boom");
+        },
+      },
+    ],
+  } as unknown as ResolvedPlugins;
+
+  await pushResolution(plugins, store, review, store.getComment(comment.id)!);
+  assert.equal(store.getComment(comment.id)!.lastSyncedAt, "2026-01-01T00:00:00Z");
+});
+
+test("pushResolution advances the watermark when the sink succeeds", async () => {
+  const store = new ReviewStore(":memory:");
+  const review = store.upsertReview({ projectId: "p1", changeRequestId: "51" });
+  const [comment] = store.addComments(review.id, [
+    { pagePath: "/", selector: "body", body: "fix" },
+  ]);
+  store.setCommentLastSyncedAt(comment.id, "2026-01-01T00:00:00Z");
+  const plugins = {
+    sinks: [{ async setResolution() {} }],
+  } as unknown as ResolvedPlugins;
+
+  await pushResolution(plugins, store, review, store.getComment(comment.id)!);
+  assert.notEqual(store.getComment(comment.id)!.lastSyncedAt, "2026-01-01T00:00:00Z");
+});
+
+test("pushReply keeps the watermark when the sink returns null", async () => {
+  const store = new ReviewStore(":memory:");
+  const review = store.upsertReview({ projectId: "p1", changeRequestId: "52" });
+  const [parent] = store.addComments(review.id, [
+    { pagePath: "/", selector: "body", body: "fix" },
+  ]);
+  const [reply] = store.addComments(review.id, [
+    { pagePath: "/", selector: "body", body: "done", parentCommentId: parent.id, authorRole: "agent" },
+  ]);
+  store.setCommentLastSyncedAt(reply.id, "2026-01-01T00:00:00Z");
+  const plugins = {
+    sinks: [{ async reply() { return null; } }],
+  } as unknown as ResolvedPlugins;
+
+  await pushReply(plugins, store, review, store.getComment(parent.id)!, store.getComment(reply.id)!);
+  assert.equal(store.getComment(reply.id)!.lastSyncedAt, "2026-01-01T00:00:00Z");
+  assert.equal(store.findCommentByExternalRef("gitlab", "note", "n-new"), null);
+});
+
+test("pushReply stores the note ref and advances when the sink succeeds", async () => {
+  const store = new ReviewStore(":memory:");
+  const review = store.upsertReview({ projectId: "p1", changeRequestId: "53" });
+  const [parent] = store.addComments(review.id, [
+    { pagePath: "/", selector: "body", body: "fix" },
+  ]);
+  const [reply] = store.addComments(review.id, [
+    { pagePath: "/", selector: "body", body: "done", parentCommentId: parent.id, authorRole: "agent" },
+  ]);
+  store.setCommentLastSyncedAt(reply.id, "2026-01-01T00:00:00Z");
+  const plugins = {
+    sinks: [
+      {
+        async reply() {
+          return {
+            plugin: "gitlab",
+            ok: true,
+            externalRef: { plugin: "gitlab", kind: "note", id: "n-new" },
+          };
+        },
+      },
+    ],
+  } as unknown as ResolvedPlugins;
+
+  await pushReply(plugins, store, review, store.getComment(parent.id)!, store.getComment(reply.id)!);
+  assert.ok(store.findCommentByExternalRef("gitlab", "note", "n-new"));
+  assert.notEqual(store.getComment(reply.id)!.lastSyncedAt, "2026-01-01T00:00:00Z");
 });

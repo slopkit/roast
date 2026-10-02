@@ -4,7 +4,6 @@ import type {
   ResolvedPlugins,
   Review,
   ReviewItem,
-  SinkReceipt,
 } from "@slopkit/roast-providers";
 import type { ReviewStore } from "../reviews.js";
 
@@ -110,15 +109,19 @@ export async function pushReply(
   parent: Comment,
   reply: Comment,
 ): Promise<void> {
+  let stored = false;
   for (const sink of plugins.sinks) {
-    const receipt: SinkReceipt | null = await sink
-      .reply(review, parent, reply)
-      .catch(() => null);
-    if (receipt?.externalRef) {
-      reviewStore.addCommentExternalRef(reply.id, receipt.externalRef);
+    try {
+      const receipt = await sink.reply(review, parent, reply);
+      if (receipt?.ok && receipt.externalRef) {
+        reviewStore.addCommentExternalRef(reply.id, receipt.externalRef);
+        stored = true;
+      }
+    } catch {
+      // leave the reply unsynced so a later mutation can retry
     }
   }
-  reviewStore.setCommentLastSyncedAt(reply.id, new Date().toISOString());
+  if (stored) reviewStore.setCommentLastSyncedAt(reply.id, new Date().toISOString());
 }
 
 export async function pushResolution(
@@ -128,8 +131,13 @@ export async function pushResolution(
   comment: Comment,
 ): Promise<void> {
   const resolved = comment.status === "resolved";
+  let ok = plugins.sinks.length > 0;
   for (const sink of plugins.sinks) {
-    await sink.setResolution(review, comment, resolved).catch(() => undefined);
+    try {
+      await sink.setResolution(review, comment, resolved);
+    } catch {
+      ok = false;
+    }
   }
-  reviewStore.setCommentLastSyncedAt(comment.id, new Date().toISOString());
+  if (ok) reviewStore.setCommentLastSyncedAt(comment.id, new Date().toISOString());
 }
