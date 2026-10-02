@@ -9,7 +9,10 @@ export interface RigAcpClientOptions {
   token: string;
   fetch?: typeof fetch;
   WebSocketImpl?: typeof WebSocket;
+  handshakeTimeoutMs?: number;
 }
+
+const DEFAULT_HANDSHAKE_TIMEOUT_MS = 30_000;
 
 type Pending = {
   resolve: (value: { stopReason: string }) => void;
@@ -21,12 +24,14 @@ export class RigAcpClient implements AcpClient {
   private readonly token: string;
   private readonly fetchFn: typeof fetch;
   private readonly WebSocketImpl: typeof WebSocket;
+  private readonly handshakeTimeoutMs: number;
 
   constructor(options: RigAcpClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, "");
     this.token = options.token;
     this.fetchFn = options.fetch ?? fetch;
     this.WebSocketImpl = options.WebSocketImpl ?? WebSocket;
+    this.handshakeTimeoutMs = options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
   }
 
   async createSession(input: {
@@ -64,8 +69,18 @@ export class RigAcpClient implements AcpClient {
 
     handlers.onStatus("connecting");
     const open = new Promise<void>((resolve, reject) => {
-      socket.addEventListener("open", () => resolve());
-      socket.addEventListener("error", () => reject(new Error("ACP WebSocket error")));
+      const timer = setTimeout(() => {
+        socket.close();
+        reject(new Error("ACP WebSocket handshake timed out"));
+      }, this.handshakeTimeoutMs);
+      socket.addEventListener("open", () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      socket.addEventListener("error", () => {
+        clearTimeout(timer);
+        reject(new Error("ACP WebSocket error"));
+      });
     });
 
     socket.addEventListener("message", (event: MessageEvent) => {

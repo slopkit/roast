@@ -29,6 +29,24 @@ class FakeWebSocket {
   }
 }
 
+class SilentWebSocket {
+  static instances: SilentWebSocket[] = [];
+  private listeners = new Map<string, Array<(event: unknown) => void>>();
+  closed = false;
+  constructor(public url: string) {
+    SilentWebSocket.instances.push(this);
+  }
+  addEventListener(type: string, listener: (event: unknown) => void) {
+    const list = this.listeners.get(type) ?? [];
+    list.push(listener);
+    this.listeners.set(type, list);
+  }
+  send() {}
+  close() {
+    this.closed = true;
+  }
+}
+
 test("createSession posts agent and workdir and returns the session id", async () => {
   const calls: Array<{ url: string; body: unknown }> = [];
   const fetchImpl = (async (url: string, init: RequestInit) => {
@@ -78,4 +96,18 @@ test("connect streams updates and resolves prompt", async () => {
   ws.receive({ jsonrpc: "2.0", id: request.id, result: { stopReason: "end_turn" } });
   assert.deepEqual(await pending, { stopReason: "end_turn" });
   assert.equal(updates.length, 1);
+});
+
+test("connect rejects and closes the socket when the handshake times out", async () => {
+  const client = new RigAcpClient({
+    baseUrl: "https://rig.test",
+    token: "tok",
+    WebSocketImpl: SilentWebSocket as unknown as typeof WebSocket,
+    handshakeTimeoutMs: 10,
+  });
+  await assert.rejects(
+    () => client.connect("sess-1", { onUpdate: () => {}, onStatus: () => {} }),
+    /handshake timed out/,
+  );
+  assert.equal(SilentWebSocket.instances.at(-1)!.closed, true);
 });
