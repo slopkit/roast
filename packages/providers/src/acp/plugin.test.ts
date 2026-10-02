@@ -85,3 +85,22 @@ test("acp comment sink fails cleanly without a runtime", async () => {
   const receipts = await plugin.commentSink!.deliver(review, [comment]);
   assert.equal(receipts[0].ok, false);
 });
+
+test("acp comment sink reports a failing startTurn", async () => {
+  const plugin = acpPlugin.create({
+    project,
+    settings: { baseUrl: "https://rig.test", token: "tok", agent: "deepwriter" },
+    runtime: {
+      async startTurn() {
+        throw new Error("rig unavailable");
+      },
+      async prompt() {
+        return { accepted: true };
+      },
+      async cancel() {},
+    },
+  });
+  const receipts = await plugin.commentSink!.deliver(review, [comment]);
+  assert.equal(receipts.length, 1);
+  assert.equal(receipts[0].ok, false);
+});

@@ -75,9 +75,7 @@ export const acpPlugin: ReviewPluginDefinition = {
           ];
         }
       },
-      async remove() {
-        // Comments are not individually addressable in an agent session in 2a.
-      },
+      async remove() {},
     };
     return { id: ACP_PLUGIN_ID, commentSink };
   },
