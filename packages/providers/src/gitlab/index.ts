@@ -21,7 +21,12 @@ import {
   fetchPreviewInfo,
   mergeMergeRequest,
 } from "./operations.js";
-import { deleteDiscussion, fetchReviewState } from "./review-state.js";
+import {
+  createNote,
+  deleteDiscussion,
+  fetchReviewState,
+  setDiscussionResolved,
+} from "./review-state.js";
 import {
   createVisualReviewMergeRequest,
   listVisualReviewMergeRequests,
@@ -118,6 +123,14 @@ export class GitLabProvider implements ReviewProvider {
     }
     await deleteDiscussion(this.ctx(), this.meta(meta), item.discussionId);
     return { discussionId: item.discussionId };
+  }
+
+  createNote(meta: ReviewMeta, discussionId: string, body: string): Promise<Record<string, unknown>> {
+    return createNote(this.ctx(), this.meta(meta), discussionId, body);
+  }
+
+  setDiscussionResolved(meta: ReviewMeta, discussionId: string, resolved: boolean): Promise<unknown> {
+    return setDiscussionResolved(this.ctx(), this.meta(meta), discussionId, resolved);
   }
 
   issueChangeRequestToken(

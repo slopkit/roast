@@ -1,4 +1,10 @@
-import type { ReviewComment, ReviewMeta, ReviewState } from "../types.js";
+import type {
+  ExternalDiscussionNote,
+  ReviewComment,
+  ReviewItem,
+  ReviewMeta,
+  ReviewState,
+} from "../types.js";
 import { pickStatusLabel } from "./status-labels.js";
 import type { GitLabContext } from "./client.js";
 import { gitlabFetch, gitlabFetchAllPages, mrApiUrl } from "./client.js";
@@ -142,10 +148,67 @@ export function formatCommentNote(
   return lines.join("\n");
 }
 
+export function mapDiscussionNotes(
+  discussions: Array<Record<string, unknown>>,
+  agentUsername: string,
+): { items: ReviewItem[]; notes: ExternalDiscussionNote[] } {
+  const items: ReviewItem[] = [];
+  const notes: ExternalDiscussionNote[] = [];
+  for (const discussion of discussions) {
+    const discussionId = String(discussion.id || "");
+    const resolved = Boolean(discussion.resolved);
+    const notesList = (discussion.notes as Array<Record<string, unknown>> | undefined) ?? [];
+    const visible = notesList.filter((note) => !note.system && note.body);
+    if (visible.length === 0) continue;
+
+    const first = visible[0];
+    const meta = parseVisualCommentMeta(String(first.body || ""));
+    const roostCommentId = meta.id ? String(meta.id) : "";
+    const authorRoleOf = (note: Record<string, unknown>): "agent" | "reviewer" =>
+      String((note.author as { username?: string } | undefined)?.username || "") === agentUsername
+        ? "agent"
+        : "reviewer";
+
+    if (roostCommentId) {
+      visible.forEach((note, index) => {
+        const parsed = parseVisualCommentNote(String(note.body || ""));
+        notes.push({
+          discussionId,
+          noteId: String(note.id ?? ""),
+          body: parsed ? parsed.comment : String(note.body || "").trim(),
+          authorRole: authorRoleOf(note),
+          resolved,
+          updatedAt: String(note.updated_at || note.created_at || ""),
+          kind: index === 0 ? "comment" : "reply",
+          ...(index === 0 ? { roostCommentId } : {}),
+        });
+      });
+      continue;
+    }
+
+    const parsed = parseVisualCommentNote(String(first.body || ""));
+    if (parsed) {
+      items.push({
+        id: String(first.id ?? discussionId),
+        discussionId,
+        noteId: String(first.id ?? ""),
+        location: parsed.location,
+        comment: parsed.comment,
+        selector: String(meta.selector || ""),
+        pagePath: String(meta.pagePath || ""),
+        resolved,
+        createdAt: String(first.created_at || ""),
+      });
+    }
+  }
+  return { items, notes };
+}
+
 export async function fetchReviewState(
   ctx: GitLabContext,
   meta: ReviewMeta,
   labels?: string[],
+  agentUsername = "",
 ): Promise<ReviewState> {
   const mrUrl = mrApiUrl(ctx, meta);
   const [discussions, notes] = await Promise.all([
@@ -157,38 +220,8 @@ export async function fetchReviewState(
   ]);
 
   const statusLabel = pickStatusLabel(labels);
-  const items: ReviewState["items"] = [];
-
-  for (const discussion of discussions) {
-    const notesList = discussion.notes as Array<Record<string, unknown>> | undefined;
-    const firstNote = notesList?.[0] as Record<string, unknown> | undefined;
-    if (!firstNote?.body || firstNote.system) {
-      continue;
-    }
-
-    const parsed = parseVisualCommentNote(String(firstNote.body));
-    if (!parsed) {
-      continue;
-    }
-
-    const commentMeta = parseVisualCommentMeta(String(firstNote.body));
-
-    items.push({
-      id: String(commentMeta.id || discussion.id || firstNote.id || items.length),
-      discussionId: String(discussion.id || ""),
-      noteId: String(firstNote.id ?? ""),
-      location: parsed.location,
-      comment: parsed.comment,
-      selector: String(commentMeta.selector || ""),
-      pagePath: String(commentMeta.pagePath || ""),
-      resolved: Boolean(discussion.resolved),
-      createdAt: String(firstNote.created_at || ""),
-      baselinePipelineId:
-        typeof commentMeta.baselinePipelineId === "number"
-          ? commentMeta.baselinePipelineId
-          : undefined,
-    });
-  }
+  const mapped = mapDiscussionNotes(discussions, agentUsername);
+  const items = mapped.items;
 
   items.sort((a, b) => Date.parse(a.createdAt || "0") - Date.parse(b.createdAt || "0"));
 
@@ -212,6 +245,7 @@ export async function fetchReviewState(
       statusLabel: null,
       summaryNoteId: null,
       items: [],
+      notes: mapped.notes,
     };
   }
 
@@ -227,6 +261,7 @@ export async function fetchReviewState(
     statusLabel,
     summaryNoteId: summaryNote?.id ? Number(summaryNote.id) : null,
     items,
+    notes: mapped.notes,
   };
 }
 
@@ -253,5 +288,33 @@ export async function deleteDiscussion(
     ctx.token,
     `${mrUrl}/discussions/${encodeURIComponent(discussionId)}`,
     { method: "DELETE" },
+  );
+}
+
+export async function createNote(
+  ctx: GitLabContext,
+  meta: ReviewMeta,
+  discussionId: string,
+  body: string,
+): Promise<Record<string, unknown>> {
+  const mrUrl = mrApiUrl(ctx, meta);
+  return gitlabFetch(ctx.token, `${mrUrl}/discussions/${encodeURIComponent(discussionId)}/notes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ body }),
+  });
+}
+
+export async function setDiscussionResolved(
+  ctx: GitLabContext,
+  meta: ReviewMeta,
+  discussionId: string,
+  resolved: boolean,
+): Promise<unknown> {
+  const mrUrl = mrApiUrl(ctx, meta);
+  return gitlabFetch(
+    ctx.token,
+    `${mrUrl}/discussions/${encodeURIComponent(discussionId)}?resolved=${resolved ? "true" : "false"}`,
+    { method: "PUT" },
   );
 }
