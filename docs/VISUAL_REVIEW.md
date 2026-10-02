@@ -71,9 +71,10 @@ The agent can call back into Roast through the MCP tools to mark comments, reply
 Roast and GitLab stay in step both ways. Reading a review pulls new GitLab
 replies into the local thread, applies GitLab edits, and reflects discussion
 resolution. Replying to a comment, or setting a comment's status, pushes the
-change back: a reply becomes a GitLab note, and a status becomes discussion
-resolution. Roast is canonical — a comment you have edited locally is not
-overwritten by GitLab until your change is pushed.
+change back: a reply becomes a GitLab note, and a `resolved` status resolves the
+GitLab discussion (any other status leaves it unresolved). Roast is canonical:
+a comment you have edited locally is not overwritten by GitLab. Replies and
+status changes do push back; comment body edits stay local.
 
 ## Embed
 
