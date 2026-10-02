@@ -8,7 +8,7 @@ import { cors } from "hono/cors";
 import { createAdminRoutes } from "./routes/admin.js";
 import { createOpenRoutes } from "./routes/open.js";
 import { createReviewRoutes } from "./routes/review.js";
-import { DraftStore } from "./drafts.js";
+import { ReviewStore } from "./reviews.js";
 import { ensureSampleProject, sampleConfigPath } from "./ensure-sample.js";
 import { formatGitLabOAuthStartupLog } from "./gitlab-oauth.js";
 import { ProjectStore } from "./projects.js";
@@ -45,7 +45,7 @@ const signupDisabled = process.env.SIGNUP_DISABLED === "true";
 mkdirSync(dirname(databasePath), { recursive: true });
 
 const store = new ProjectStore(databasePath, encryptionKey);
-const draftStore = new DraftStore(databasePath);
+const reviewStore = new ReviewStore(databasePath);
 const userStore = new UserStore(databasePath);
 
 ensureSampleProject(store, { databasePath, publicOrigin });
@@ -68,7 +68,7 @@ app.use(
 
 app.get("/health", (c) => c.json({ ok: true, service: "slopkit-roast" }));
 
-app.route("/v1", createReviewRoutes(store, draftStore));
+app.route("/v1", createReviewRoutes(store, reviewStore));
 app.route("/open", createOpenRoutes(store, databasePath));
 app.route("/admin/api", createAdminRoutes(store, userStore, { signupDisabled }));
 

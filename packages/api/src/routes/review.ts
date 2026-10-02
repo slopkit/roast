@@ -3,8 +3,9 @@ import {
   issueChangeRequestToken,
   isProductionBootstrapToken,
 } from "@slopkit/roast-providers";
+import type { Comment } from "@slopkit/roast-providers";
 import type { ProjectStore } from "../projects.js";
-import type { DraftStore } from "../drafts.js";
+import type { NewComment, ReviewStore } from "../reviews.js";
 import {
   authorizeChangeRequest,
   authorizeProduction,
@@ -14,6 +15,26 @@ import {
   resolveReviewContext,
 } from "../review-auth.js";
 import { deriveTrackingPhase } from "../services/phase.js";
+
+function commentToWire(comment: Comment): Record<string, unknown> {
+  return {
+    id: comment.id,
+    type: comment.type,
+    pagePath: comment.pagePath,
+    selector: comment.selector,
+    elementLabel: comment.elementLabel,
+    elementId: comment.elementId,
+    textSnippet: comment.textSnippet,
+    outerHTML: comment.outerHtml,
+    summary: comment.summary,
+    comment: comment.body,
+    top: comment.top,
+    left: comment.left,
+    originalText: comment.originalText,
+    proposedText: comment.proposedText,
+    status: comment.status,
+  };
+}
 
 function readSessionId(
   query: Record<string, string | undefined>,
@@ -28,7 +49,7 @@ function readSessionId(
   ).trim();
 }
 
-export function createReviewRoutes(store: ProjectStore, draftStore: DraftStore) {
+export function createReviewRoutes(store: ProjectStore, reviewStore: ReviewStore) {
   const app = new Hono();
 
   app.post("/submit", async (c) => {
@@ -429,15 +450,15 @@ export function createReviewRoutes(store: ProjectStore, draftStore: DraftStore) 
       return jsonResponse({ ok: true, comments: [], updatedAt: null });
     }
 
-    const draft = draftStore.get(
+    const comments = reviewStore.listDraftComments(
       ctx.project.remoteProjectId,
       mrIid || String(ctx.auth.mr || ""),
       sessionId,
     );
     return jsonResponse({
       ok: true,
-      comments: draft?.comments ?? [],
-      updatedAt: draft?.updatedAt ?? null,
+      comments: comments.map(commentToWire),
+      updatedAt: comments.length ? comments[comments.length - 1].updatedAt : null,
       sessionId,
     });
   });
@@ -468,12 +489,16 @@ export function createReviewRoutes(store: ProjectStore, draftStore: DraftStore) 
     }
 
     const comments = Array.isArray(body.comments) ? body.comments : [];
-    draftStore.set(ctx.project.remoteProjectId, meta.mrIid, sessionId, comments);
-    const draft = draftStore.get(ctx.project.remoteProjectId, meta.mrIid, sessionId);
+    const saved = reviewStore.setDraftComments(
+      ctx.project.remoteProjectId,
+      meta.mrIid,
+      sessionId,
+      comments as NewComment[],
+    );
     return jsonResponse({
       ok: true,
-      comments: draft?.comments ?? comments,
-      updatedAt: draft?.updatedAt ?? null,
+      comments: saved.map(commentToWire),
+      updatedAt: saved.length ? saved[saved.length - 1].updatedAt : null,
       sessionId,
     });
   });
@@ -500,7 +525,7 @@ export function createReviewRoutes(store: ProjectStore, draftStore: DraftStore) 
     }
 
     if (sessionId) {
-      draftStore.delete(
+      reviewStore.deleteDraftComments(
         ctx.project.remoteProjectId,
         mrIid || String(ctx.auth.mr || ""),
         sessionId,
