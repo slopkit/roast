@@ -29,7 +29,13 @@ export function createReviewHub(): ReviewHub {
     publish(reviewId, message) {
       const set = listeners.get(reviewId);
       if (!set) return;
-      for (const listener of set) listener(message);
+      for (const listener of set) {
+        try {
+          listener(message);
+        } catch {
+          // A failing listener must not block delivery to the others.
+        }
+      }
     },
     has(reviewId) {
       return listeners.has(reviewId);

@@ -122,6 +122,8 @@ function reviewToWire(review: Review): Record<string, unknown> {
     phase: review.phase,
     baselinePipelineId: review.baselinePipelineId,
     submittedAt: review.submittedAt,
+    agentStatus: review.agentStatus ?? null,
+    agentSessionId: review.agentSessionId ?? null,
   };
 }
 

@@ -61,7 +61,13 @@ test("list reviews returns local reviews", async () => {
 
 test("approve preserves stored branch and returns status additively", async () => {
   const reviewStore = new ReviewStore(":memory:");
-  reviewStore.upsertReview({ projectId: "p1", changeRequestId: "42", branch: "feat/x" });
+  const stored = reviewStore.upsertReview({
+    projectId: "p1",
+    changeRequestId: "42",
+    branch: "feat/x",
+  });
+  reviewStore.setReviewAgentStatus(stored.id, "idle");
+  reviewStore.setReviewAgentSessionId(stored.id, "sess-1");
   const hostStatus = {
     state: "opened",
     sha: "abc",
@@ -111,12 +117,14 @@ test("approve preserves stored branch and returns status additively", async () =
   });
   assert.equal(response.status, 200);
   const body = (await response.json()) as {
-    review: { branch: string | null };
+    review: { branch: string | null; agentStatus: string | null; agentSessionId: string | null };
     approval: unknown;
     mr: unknown;
     pipeline: unknown;
   };
   assert.equal(body.review.branch, "feat/x");
+  assert.equal(body.review.agentStatus, "idle");
+  assert.equal(body.review.agentSessionId, "sess-1");
   assert.ok(body.approval);
   assert.ok(body.mr);
   assert.ok(body.pipeline);
