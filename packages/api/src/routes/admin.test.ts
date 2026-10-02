@@ -240,6 +240,30 @@ test("project plugins response redacts the ACP token", async () => {
   assert.equal(stored.plugins?.sinks[0].settings.token, "acp-secret");
 });
 
+test("project plugins response redacts tokens for unknown plugin ids", async () => {
+  const { app, store, headers } = makeApp();
+  const project = store.create(
+    {
+      provider: "gitlab",
+      remoteUrl: "https://gitlab.example.com",
+      remoteProjectId: "291",
+      projectPath: "group/site",
+      accessToken: "glpat-secret",
+      plugins: {
+        sinks: [{ plugin: "legacy", settings: { token: "legacy-secret" } }],
+      },
+    },
+    OWNER,
+  );
+
+  const response = await app.request(`/projects/${project.id}/plugins`, { headers });
+  assert.equal(response.status, 200);
+
+  const body = (await response.json()) as { ok: boolean; plugins: ProjectPlugins };
+  assert.equal(body.plugins.sinks[0].plugin, "legacy");
+  assert.equal(body.plugins.sinks[0].settings.token, undefined);
+});
+
 test("updating plugins rejects an ACP sink missing required settings", async () => {
   const { app, store, headers } = makeApp();
   const project = seedProject(store);

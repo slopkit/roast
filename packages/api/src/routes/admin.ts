@@ -142,7 +142,7 @@ function settingsSchemaFor(pluginId: string): Record<string, SettingsField> | un
 
 function secretKeysFor(pluginId: string): string[] {
   const schema = settingsSchemaFor(pluginId);
-  if (!schema) return [];
+  if (!schema) return ["token"];
   return Object.entries(schema)
     .filter(([, field]) => field.secret === true)
     .map(([key]) => key);
