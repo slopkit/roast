@@ -1,13 +1,13 @@
-# Design: Outbound connector relay for local agent sessions (sub-project 3)
+# Design: Native HTTP/WS ACP and the outbound connector relay (sub-project 3)
 
 **Status:** Draft (review)
 **Date:** 2026-10-02
 **Related:** [Agent plugin registry](./2026-10-02-agent-plugin-registry-design.md), [ACP plugin](./2026-10-02-acp-plugin-design.md), [VISUAL_REVIEW](../VISUAL_REVIEW.md)
 
-Sub-project 3 of the agent-plugin effort. It lets an agent run on a
-developer's own machine — behind a local `rig` runtime or as a locally
-spawned stdio process — receive review comments from Roast and stream its
-work back, without exposing an inbound public URL.
+Sub-project 3 of the agent-plugin effort. Roast speaks ACP over HTTP/WS
+natively and connects directly to any reachable ACP endpoint. The connector is
+the outbound relay for endpoints Roast cannot reach: stdio agents (which expose
+no port) and local rig runtimes behind a NAT or firewall.
 
 This sub-project also absorbs sub-project 2b (ACP stdio transport). A stdio
 agent belongs on the machine where the agent runs, so the connector owns it;
@@ -16,19 +16,26 @@ Roast never spawns agent processes in production.
 ## Problem
 
 Sub-project 2a has Roast connect out to a `rig` runtime at a configured
-`baseUrl` (`AcpRuntime` + `RigAcpClient`). That assumes the runtime is
-reachable from Roast — true for a hosted rig, false for an agent on a
-developer's laptop behind a NAT or firewall.
+`baseUrl` (`AcpRuntime` + `RigAcpClient`). Under the hood that call is already
+ACP-over-HTTP/WS: a REST `POST /v1/sessions` to create a session and an ACP
+WebSocket at `GET /v1/sessions/:id/acp/ws`. It is named for rig, but it is the
+generic native transport.
 
-A local agent also has no reason to expose a port. The natural shape is the
-reverse: a small process on the developer's machine connects **out** to Roast
-and carries the agent traffic.
+Two gaps remain:
+
+1. **A stdio agent exposes no port.** It speaks ACP over stdin/stdout, so Roast
+   has nothing to connect to. This is what the connector exists for.
+2. **A reachable endpoint is not always reachable.** A rig or ACP server on a
+   developer's machine behind a NAT or firewall cannot accept inbound
+   connections. The connector carries its traffic too.
 
 ## Goals
 
+- Treat **ACP over HTTP/WS as Roast's native transport** (rename 2a's `rig`
+  transport to `http`; rig is one server that speaks it).
 - A **connector** process that dials out to Roast and relays ACP traffic for a
-  project, fronting either a local `rig` runtime or a locally spawned stdio
-  agent.
+  project, fronting either a **locally spawned stdio agent** or a **local rig
+  runtime**.
 - A **project-scoped connector credential**, minted in admin, shown once.
 - A **connector protocol** in `@slopkit/roast-providers`: the connector
   implements the existing `AcpClient` port over one outbound WebSocket, so
@@ -47,12 +54,17 @@ and carries the agent traffic.
 - Multi-tenant connector pooling, connector UI in the browser, or per-connector
   routing beyond the project binding.
 - Guaranteed exactly-once delivery of a pending prompt.
+- A native in-process stdio transport spawner on the Roast host. Roast connects
+  to reachable endpoints; local processes are the connector's job.
 
 ## Decisions
 
-- **Local target is configurable per connector instance**, not per project: the
-  connector is given either a local `rig` URL or a stdio agent command on its
-  command line.
+- **Native transport is `http`.** The 2a ACP settings value `rig` is renamed to
+  `http`; `RigAcpClient` is renamed `HttpAcpClient` for consistency. Behavior is
+  unchanged. A legacy `rig` value is read as an alias of `http`.
+- **The connector is the outbound relay** for stdio agents and for local rig
+  runtimes Roast cannot reach. Its local target is configured per connector
+  instance, not per project.
 - **Binding is per project token.** Admin mints a connector token for a project;
   the connector dials Roast with `?projectId=<id>&token=<token>`. One connector
   process can serve several projects (several tokens, several local targets) but
@@ -68,15 +80,19 @@ and carries the agent traffic.
 ## Architecture
 
 ```text
-developer machine                                   Roast (self-hosted)
+reachable ACP endpoint                         Roast (self-hosted)
+  (rig, any HTTP/WS ACP server)  ◀── direct ──  AcpRuntime transport "http"
+                                                 HttpAcpClient
+
+developer machine                                   Roast
 ┌─────────────────────────┐   outbound WS    ┌──────────────────────────────┐
 │ roast-connector         │ ───────────────▶ │ /v1/connector/ws             │
 │  ┌─────────┐ ┌────────┐ │ ◀─────────────── │  ConnectorRegistry           │
 │  │rig mode │ │stdio   │ │   v:1 protocol   │  ConnectorAcpClient          │
-│  │RigAcp-  │ │Stdio-  │ │                  │  AcpRuntime (transport       │
-│  │Client   │ │AcpCli- │ │                  │   "connector")               │
-│  └─────────┘ │ent     │ │                  │  review-hub / session_events │
-│              └────────┘ │                  └──────────────────────────────┘
+│  │Http-    │ │Stdio-  │ │  (transport      │  AcpRuntime transport        │
+│  │AcpClient│ │AcpCli- │ │   "connector")   │  review-hub / session_events │
+│  └─────────┘ │ent     │ │                  └──────────────────────────────┘
+│              └────────┘ │
 └─────────────────────────┘
 ```
 
@@ -84,12 +100,9 @@ developer machine                                   Roast (self-hosted)
 
 Pure transport code; no SQLite, no connector-process concerns.
 
-- `connector-protocol.ts`
-  - Message types (below) and `CONNECTOR_PROTOCOL_VERSION = 1`.
-  - `ConnectorAcpClient implements AcpClient`: wraps a duplex socket
-    (`send(message)` + incoming listener) and presents the same client/
-    connection split as `RigAcpClient` (existing 2a interface, preserved
-    verbatim):
+- `client.ts`
+  - Rename `RigAcpClient` to `HttpAcpClient` (native ACP over HTTP/WS; rig is
+    one server). Behavior unchanged. Keep the 2a interface verbatim:
 
     ```ts
     interface AcpClient {
@@ -114,10 +127,13 @@ Pure transport code; no SQLite, no connector-process concerns.
 
     type AcpConnectionStatus = "connecting" | "open" | "closed" | "error";
     ```
-
-    It correlates `createSession`/`prompt`/`cancel` to `result` messages by
-    `id`, forwards `update` messages to `onUpdate`, and maps `status`/socket
-    close to `onStatus`.
+- `connector-protocol.ts`
+  - Message types (below) and `CONNECTOR_PROTOCOL_VERSION = 1`.
+  - `ConnectorAcpClient implements AcpClient`: wraps a duplex socket
+    (`send(message)` + incoming listener) and presents the same client/
+    connection split. It correlates `createSession`/`attach`/`prompt`/`cancel`
+    to `result` messages by `id`, forwards `update` messages to `onUpdate`, and
+    maps `status`/socket close to `onStatus`.
 - `stdio.ts`
   - `StdioAcpClient implements AcpClient`: spawns `{ command, args, env, cwd }`,
     performs the ACP initialize handshake over stdin/stdout JSON-RPC,
@@ -128,12 +144,11 @@ Pure transport code; no SQLite, no connector-process concerns.
     dependency.
 
 `AcpSettings` relaxes: `baseUrl`, `token`, and `agent` stay required for
-`transport: "rig"` and become optional for `transport: "connector"` (validated
+`transport: "http"` and become optional for `transport: "connector"` (validated
 per transport in the plugin's settings schema). `AcpRuntimePort`
 (`startTurn(spec, prompt): Promise<{ sessionId: string }>`,
 `prompt(reviewId, text): Promise<{ accepted: boolean }>`,
 `cancel(reviewId): Promise<void>`) and `PluginContext.runtime` are unchanged.
-`RigAcpClient` stays as-is.
 
 ### Connector package (`packages/connector/`) — new
 
@@ -147,11 +162,12 @@ Responsibilities:
 2. Open the outbound WebSocket to Roast with the project and token; verify the
    negotiated protocol version.
 3. An `AcpClient` for the local target:
-   - rig mode: construct a `RigAcpClient` against the local rig URL.
    - stdio mode: construct a `StdioAcpClient` for the configured command.
+   - rig mode: construct an `HttpAcpClient` against the local rig URL.
 4. A server-side handler for the connector protocol: for each incoming request
-   (`createSession`, `prompt`, `cancel`, `close`), call the local `AcpClient`,
-   reply with `result`, and forward local `update`/`status` events upstream.
+   (`createSession`, `attach`, `prompt`, `cancel`, `close`), call the local
+   `AcpClient`, reply with `result`, and forward local `update`/`status` events
+   upstream.
 5. Reconnect with exponential backoff and jitter on disconnect; re-verify the
    protocol version on each connect. In-flight requests that were answered by a
    dropped socket fail; the runtime's next use re-establishes the session.
@@ -163,14 +179,13 @@ roast-connector \
   --url wss://roast.example.com \
   --project <projectId> \
   --token <connectorToken> \
-  ( --rig http://127.0.0.1:8787 | --agent "my-agent --acp" ) \
+  ( --agent "my-agent --acp" | --rig http://127.0.0.1:8787 ) \
   [--cwd DIR] [--log-level info]
 ```
 
-`--repo`/`--ref` and workdir options are **not** connector settings for rig
-mode: `createSession` carries the full `AcpSessionSpec` from Roast and the
-connector passes it through. For stdio mode, the connector passes the spec's
-workdir hints as the child `cwd` when supplied.
+In rig mode, `createSession` carries the full `AcpSessionSpec` from Roast and
+the connector passes it to the local rig unchanged. In stdio mode, the connector
+uses the spec's workdir hints as the child `cwd` when supplied.
 
 ### API (`packages/api/src/`)
 
@@ -181,14 +196,14 @@ workdir hints as the child `cwd` when supplied.
     `waitFor(projectId, timeoutMs): Promise<Socket | null>`, and an
     `onConnect(listener)` hook the runtime subscribes to for flush-on-connect.
 - `AcpRuntime` (`services/acp.ts`)
-  - Reads `settings.transport`; builds a `RigAcpClient` (`rig`) or a
+  - Reads `settings.transport`; builds an `HttpAcpClient` (`http`) or a
     `ConnectorAcpClient` (`connector`) accordingly.
   - Offline path: when the transport is `connector` and no socket is online,
     `ensureSession` stores the rendered prompt in `reviews.pending_prompt` and
     resolves with the existing `agent_session_id` (or a provisional marker),
     without blocking the submit response.
   - On `onConnect(projectId)`: if the project is the runtime's, call
-    `ensureSession` (reconnecting to `agent_session_id` or creating a session),
+    `ensureSession` (attaching to `agent_session_id` or creating a session),
     send `pending_prompt`, clear the column, and resume streaming into
     `session_events` and the review hub.
   - Connector disconnect maps to connection `status`; the existing 2a
@@ -202,7 +217,7 @@ workdir hints as the child `cwd` when supplied.
   - `POST /admin/api/projects/:id/connector-token` — mint or rotate; returns
     `{ token }` once. The token is stored encrypted under
     `plugin_secrets_enc.connector.token` and never listed.
-  - ACP settings schema gains `transport`; the ACP form hides rig fields when
+  - ACP settings schema gains `transport`; the ACP form hides HTTP fields when
     `connector` is selected and shows the token control.
 
 ### Configuration
@@ -211,9 +226,9 @@ ACP settings schema gains:
 
 | Field | Type | Notes |
 |---|---|---|
-| `transport` | `rig` \| `connector` | default `rig` |
+| `transport` | `http` \| `connector` | default `http`; legacy `rig` reads as `http` |
 
-When `transport` is `connector`, the rig fields (`baseUrl`, `token`, `agent`,
+When `transport` is `connector`, the HTTP fields (`baseUrl`, `token`, `agent`,
 `workdirMode`, `repoUrl`, `workdirName`, `workdirPath`) are not required and are
 hidden in admin. The connector token is not part of the ACP settings object; it
 is a separate project secret minted by the admin route.
@@ -245,11 +260,6 @@ Roast → connector:
 | `cancel` | `id`, `sessionId` |
 | `close` | `id`, `sessionId` |
 
-`attach` re-establishes streaming for an existing `sessionId` (used when
-reusing `reviews.agent_session_id`). For a stdio target, an `attach` to a
-session the connector did not spawn fails; the runtime then creates a new
-session.
-
 Connector → Roast:
 
 | Type | Payload |
@@ -261,16 +271,21 @@ Connector → Roast:
 `id` is a runtime-generated opaque string, unique per socket, used to correlate
 exactly one `result`. `update` and `status` are unsolicited and untagged.
 
+`attach` re-establishes streaming for an existing `sessionId` (used when
+reusing `reviews.agent_session_id`). For a stdio target, an `attach` to a
+session the connector did not spawn fails; the runtime then creates a new
+session.
+
 ## Session lifecycle and backfill
 
-1. `/v1/submit` (or a WS/ REST prompt) calls the ACP sink, which calls
+1. `/v1/submit` (or a WS/REST prompt) calls the ACP sink, which calls
    `AcpRuntime.startTurn(spec, prompt)`.
 2. Transport `connector`, no socket online: render the prompt, write
    `reviews.pending_prompt`, record an `agent_queued` event, set
    `agent_status = "queued"`, return.
 3. A connector connects (`hello` handshake passes). The registry fires
    `onConnect(projectId)`.
-4. Runtime flushes: `ensureSession` reconnects to `review.agent_session_id` if
+4. Runtime flushes: `ensureSession` attaches to `review.agent_session_id` if
    set, otherwise requests a new session over the protocol; sends
    `pending_prompt`; clears the column; sets `agent_status = "running"`;
    streams `update` messages into `session_events` and the hub.
@@ -293,17 +308,19 @@ undelivered older one, recording both events.
 
 ## Testing
 
-- **Providers:** `ConnectorAcpClient` on the host side against a fake connector
-  socket (request/result correlation, update forwarding, close mapping);
-  `StdioAcpClient` against a fake child process (handshake, prompt, cancel,
-  update, exit).
+- **Providers:** `HttpAcpClient` (renamed from `RigAcpClient`, existing tests
+  updated); `ConnectorAcpClient` on the host side against a fake connector
+  socket (request/result correlation, `attach`, update forwarding, close
+  mapping); `StdioAcpClient` against a fake child process (handshake, prompt,
+  cancel, update, exit).
 - **Connector package:** protocol server bridging to a fake local `AcpClient` in
-  both rig and stdio modes; reconnect/backoff against a fake Roast socket;
+  both stdio and rig modes; reconnect/backoff against a fake Roast socket;
   version-mismatch rejection.
 - **API:** `ConnectorRegistry` auth/register/route/`waitFor`/`onConnect`; the
   runtime offline path (pending persisted, status queued) and flush-on-connect
   (session ensured, prompt sent, column cleared); admin token mint/rotate and
-  redaction; connector route rejects bad token and bad version.
+  redaction; connector route rejects bad token and bad version; `rig` reads as
+  an alias of `http`.
 - **Integration:** submit with `transport: "connector"` and no socket, then
   connect a fake connector — assert one session is created, the pending prompt
   is delivered, and its updates land in `session_events`.
@@ -319,6 +336,9 @@ undelivered older one, recording both events.
   handshake fails fast rather than sniffing.
 - **Corporate networks.** The outbound socket must use 443/WSS in production;
   the connector's Roast URL is a full `ws(s)://` URL.
+- **Rename churn.** `rig` → `http` touches 2a code and settings; it is a small
+  mechanical change and the transport is unreleased, so no persisted-value
+  migration beyond the alias is planned.
 - **Sub-project 2b.** Formally folded into this sub-project; the spec family
   table records it as folded rather than deleted.
 
@@ -327,9 +347,9 @@ undelivered older one, recording both events.
 | # | Spec | Status |
 |---|---|---|
 | 1 | Agent plugin registry and Roast-owned review state | done |
-| 2a | ACP plugin: HTTP + rig transport, session lifecycle, streaming | done |
+| 2a | ACP plugin: HTTP transport, session lifecycle, streaming | done (transport named `rig`) |
 | 2b | ACP stdio transport | **folded into 3** |
-| 3 | **Outbound connector relay for local sessions** (this) | draft |
+| 3 | **Native HTTP/WS ACP and the outbound connector relay** (this) | draft |
 | 4 | MCP tool server (agent → Roast) | not written |
 | 5 | GitLab bidirectional discussion sync | not written |
 | 6 | `@slopkit/chat` embeddable transcript + Roast sidebar | written separately in `slopkit/ui` |
