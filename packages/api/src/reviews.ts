@@ -21,6 +21,7 @@ interface ReviewRow {
   phase: ReviewPhase;
   agent_session_id: string | null;
   agent_status: string | null;
+  pending_prompt: string | null;
   baseline_pipeline_id: number | null;
   submitted_at: string | null;
   external_refs_json: string;
@@ -218,6 +219,9 @@ export class ReviewStore {
     }>;
     if (!columns.some((column) => column.name === "agent_status")) {
       this.db.exec("ALTER TABLE reviews ADD COLUMN agent_status TEXT");
+    }
+    if (!columns.some((column) => column.name === "pending_prompt")) {
+      this.db.exec("ALTER TABLE reviews ADD COLUMN pending_prompt TEXT");
     }
   }
 
@@ -605,6 +609,21 @@ export class ReviewStore {
       .run(status, new Date().toISOString(), reviewId);
   }
 
+  setReviewPendingPrompt(reviewId: string, text: string | null): void {
+    this.db
+      .prepare("UPDATE reviews SET pending_prompt = ?, updated_at = ? WHERE id = ?")
+      .run(text, new Date().toISOString(), reviewId);
+  }
+
+  listPendingPromptReviews(projectId: string): Review[] {
+    const rows = this.db
+      .prepare(
+        "SELECT * FROM reviews WHERE project_id = ? AND pending_prompt IS NOT NULL ORDER BY updated_at",
+      )
+      .all(projectId) as unknown as ReviewRow[];
+    return rows.map((row) => this.reviewFromRow(row));
+  }
+
   upsertExternalRef(
     ownerType: "review" | "comment",
     ownerId: string,
@@ -659,6 +678,7 @@ export class ReviewStore {
       phase: row.phase,
       agentSessionId: row.agent_session_id,
       agentStatus: row.agent_status ?? null,
+      pendingPrompt: row.pending_prompt ?? null,
       baselinePipelineId: row.baseline_pipeline_id,
       submittedAt: row.submitted_at,
       externalRefs: this.listExternalRefs("review", row.id),

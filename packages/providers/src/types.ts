@@ -217,6 +217,7 @@ export interface Review {
   phase: ReviewPhase;
   agentSessionId: string | null;
   agentStatus?: string | null;
+  pendingPrompt?: string | null;
   baselinePipelineId: number | null;
   submittedAt: string | null;
   externalRefs: ExternalRef[];
@@ -257,6 +258,7 @@ export type CommentEventType =
   | "delivery_failed"
   | "status_changed"
   | "replied"
+  | "agent_queued"
   | "session_event";
 
 export interface CommentEvent {

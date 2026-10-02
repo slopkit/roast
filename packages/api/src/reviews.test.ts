@@ -118,3 +118,17 @@ test("agent session id and status persist on the review", () => {
   assert.equal(loaded.agentSessionId, "sess-1");
   assert.equal(loaded.agentStatus, "running");
 });
+
+test("stores, lists, and clears a pending prompt", () => {
+  const store = new ReviewStore(":memory:");
+  const review = store.upsertReview({ projectId: "p1", changeRequestId: "7" });
+  store.setReviewPendingPrompt(review.id, "rendered prompt");
+  assert.equal(store.getReview(review.id)?.pendingPrompt, "rendered prompt");
+  assert.deepEqual(
+    store.listPendingPromptReviews("p1").map((r) => r.id),
+    [review.id],
+  );
+  store.setReviewPendingPrompt(review.id, null);
+  assert.equal(store.getReview(review.id)?.pendingPrompt, null);
+  assert.deepEqual(store.listPendingPromptReviews("p1"), []);
+});
