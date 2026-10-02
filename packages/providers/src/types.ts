@@ -14,6 +14,7 @@ export interface ProjectRecord {
   cursorBotUsername: string;
   createdAt: string;
   updatedAt: string;
+  plugins?: ProjectPlugins;
 }
 
 export interface ReviewMeta {
@@ -162,4 +163,207 @@ export class UnknownProviderError extends Error {
     super(`Unknown provider: ${provider}`);
     this.name = "UnknownProviderError";
   }
+}
+
+export type CapabilityName =
+  | "changeRequestHost"
+  | "statusSource"
+  | "previewSource"
+  | "fileSource"
+  | "commentSink"
+  | "stateSync"
+  | "tokenIssuer";
+
+export interface PluginRef {
+  plugin: string;
+  settings: Record<string, unknown>;
+}
+
+export interface ProjectPlugins {
+  host?: PluginRef;
+  status?: PluginRef;
+  preview?: PluginRef;
+  files?: PluginRef;
+  stateSync?: PluginRef;
+  tokenIssuer?: PluginRef;
+  sinks: PluginRef[];
+}
+
+export type CommentStatus = "draft" | "submitted" | "in_progress" | "fixed" | "resolved";
+export type ReviewPhase =
+  | "idle"
+  | "awaiting_changes"
+  | "awaiting_approval"
+  | "approved"
+  | "merged";
+
+export interface ExternalRef {
+  plugin: string;
+  kind: string;
+  id: string;
+  url?: string;
+}
+
+export interface Review {
+  id: string;
+  projectId: string;
+  changeRequestId: string;
+  title: string;
+  branch: string | null;
+  previewUrl: string | null;
+  previewStatus: string | null;
+  phase: ReviewPhase;
+  agentSessionId: string | null;
+  baselinePipelineId: number | null;
+  submittedAt: string | null;
+  externalRefs: ExternalRef[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Comment {
+  id: string;
+  reviewId: string;
+  projectId: string;
+  sessionId: string | null;
+  status: CommentStatus;
+  type: "comment" | "text-change";
+  pagePath: string;
+  selector: string;
+  elementLabel?: string;
+  elementId?: string;
+  textSnippet?: string;
+  outerHtml?: string;
+  body: string;
+  summary?: string;
+  originalText?: string;
+  proposedText?: string;
+  top?: number;
+  left?: number;
+  authorId?: string;
+  authorName?: string;
+  authorRole: "reviewer" | "agent" | "system";
+  externalRefs: ExternalRef[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CommentEventType =
+  | "submitted"
+  | "delivered"
+  | "delivery_failed"
+  | "status_changed"
+  | "replied"
+  | "session_event";
+
+export interface CommentEvent {
+  id: string;
+  reviewId: string;
+  commentId: string | null;
+  type: CommentEventType;
+  actor: string;
+  plugin: string | null;
+  payload: unknown;
+  createdAt: string;
+}
+
+export interface PipelineInfo {
+  id: number;
+  status: string;
+  webUrl: string;
+  sha: string;
+  createdAt: string;
+  totalJobs: number;
+  finishedJobs: number;
+  runningJob: string | null;
+}
+
+export interface HostStatus {
+  state: string;
+  sha: string;
+  approved: boolean;
+  approvedByAgent: boolean;
+  approvers: string[];
+  agentUsername: string;
+  webUrl: string;
+  labels: string[];
+  pipeline: PipelineInfo | null;
+}
+
+export interface SinkReceipt {
+  plugin: string;
+  ok: boolean;
+  externalRef?: ExternalRef;
+  error?: string;
+}
+
+export interface ExternalCommentState {
+  items: unknown[];
+}
+
+export interface ChangeRequestHost {
+  list(): Promise<ChangeRequestSummary[]>;
+  create(options?: {
+    title?: string;
+    pagePath?: string;
+  }): Promise<CreateChangeRequestResult>;
+  approve(review: Review): Promise<unknown>;
+  merge(review: Review): Promise<unknown>;
+}
+
+export interface StatusSource {
+  fetch(review: Review): Promise<HostStatus>;
+}
+
+export interface PreviewSource {
+  resolve(review: Review): Promise<PreviewInfo>;
+}
+
+export interface FileSource {
+  fetch(ref: string, path: string): Promise<string | null>;
+}
+
+export interface CommentSink {
+  deliver(review: Review, comments: Comment[]): Promise<SinkReceipt[]>;
+  remove(review: Review, comment: Comment): Promise<void>;
+}
+
+export interface StateSync {
+  sync(review: Review): Promise<ExternalCommentState>;
+}
+
+export interface TokenIssuer {
+  issue(review: Review): string;
+}
+
+export interface ReviewPlugin {
+  id: string;
+  changeRequestHost?: ChangeRequestHost;
+  statusSource?: StatusSource;
+  previewSource?: PreviewSource;
+  fileSource?: FileSource;
+  commentSink?: CommentSink;
+  stateSync?: StateSync;
+  tokenIssuer?: TokenIssuer;
+}
+
+export interface PluginContext {
+  project: ProjectRecord;
+  settings: Record<string, unknown>;
+}
+
+export interface ReviewPluginDefinition {
+  id: string;
+  capabilities: CapabilityName[];
+  create(context: PluginContext): ReviewPlugin;
+}
+
+export interface ResolvedPlugins {
+  host?: ChangeRequestHost;
+  status?: StatusSource;
+  preview?: PreviewSource;
+  files?: FileSource;
+  stateSync?: StateSync;
+  tokenIssuer?: TokenIssuer;
+  sinks: CommentSink[];
 }
