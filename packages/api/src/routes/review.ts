@@ -21,6 +21,7 @@ import {
 } from "../review-auth.js";
 import type { ReviewContext } from "../review-auth.js";
 import { derivePhase } from "../services/phase.js";
+import { reconcileInbound } from "../services/discussion-sync.js";
 
 type WireCommentInput = Comment & { location?: string };
 
@@ -294,7 +295,10 @@ export function createReviewRoutes(
         plugin: receipt.plugin,
         payload: receipt,
       });
-      if (receipt.externalRef) {
+      if (receipt.externalRef && receipt.commentId) {
+        reviewStore.addCommentExternalRef(receipt.commentId, receipt.externalRef);
+        reviewStore.setCommentLastSyncedAt(receipt.commentId, new Date().toISOString());
+      } else if (receipt.externalRef) {
         reviewStore.upsertExternalRef("review", review.id, receipt.externalRef);
       }
     }
@@ -365,22 +369,7 @@ export function createReviewRoutes(
       ? await plugins.status.fetch(review).catch(() => undefined)
       : undefined;
 
-    let syncedItems: ReviewItem[] = [];
-    if (plugins.stateSync) {
-      const synced = await plugins.stateSync.sync(review).catch(() => undefined);
-      if (synced) {
-        syncedItems = synced.items as ReviewItem[];
-        for (const item of syncedItems) {
-          if (item.discussionId) {
-            reviewStore.upsertExternalRef("review", review.id, {
-              plugin: "gitlab",
-              kind: "discussion",
-              id: String(item.discussionId),
-            });
-          }
-        }
-      }
-    }
+    const syncedItems: ReviewItem[] = await reconcileInbound(plugins, reviewStore, review);
 
     const comments = reviewStore.listComments(review.id);
     const phase = derivePhase(review, comments, hostStatus);
@@ -870,7 +859,7 @@ export function createReviewRoutes(
     return jsonResponse({ ok: true, reviews });
   });
 
-  app.get("/reviews/:id", (c) => {
+  app.get("/reviews/:id", async (c) => {
     const projectId = c.req.query("projectId") || "";
     const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
     if ("error" in ctx) {
@@ -880,6 +869,7 @@ export function createReviewRoutes(
     if (!review || review.projectId !== ctx.project.id) {
       return jsonResponse({ error: "Review not found" }, 404);
     }
+    await reconcileInbound(pluginsFor(ctx), reviewStore, review).catch(() => []);
     return jsonResponse({
       ok: true,
       review: reviewToWire(review),

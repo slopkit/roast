@@ -4,8 +4,10 @@ import {
   MCP_ENDPOINT,
   MCP_PROTOCOL_VERSION,
   MCP_TOOL_NAMES,
+  resolveProjectPlugins,
   tokenMatchesProject,
   verifyToken,
+  type AcpRuntimePort,
 } from "@slopkit/roast-providers";
 import type { ProjectStore } from "../projects.js";
 import type { ReviewStore } from "../reviews.js";
@@ -17,6 +19,7 @@ export interface McpRouteDeps {
   store: ProjectStore;
   reviewStore: ReviewStore;
   hub: ReviewHub;
+  runtime?: AcpRuntimePort;
 }
 
 interface JsonRpcRequest {
@@ -153,8 +156,9 @@ export function createMcpRoutes(deps: McpRouteDeps) {
         hub: deps.hub,
         project,
         review,
+        plugins: resolveProjectPlugins(project, deps.runtime),
       };
-      const outcome = callReviewTool(name, args, ctx);
+      const outcome = await callReviewTool(name, args, ctx);
       return c.json(
         result(body.id, {
           content: [{ type: "text", text: outcome.text }],

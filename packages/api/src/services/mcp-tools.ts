@@ -1,13 +1,21 @@
-import type { Comment, CommentStatus, ProjectRecord, Review } from "@slopkit/roast-providers";
+import type {
+  Comment,
+  CommentStatus,
+  ProjectRecord,
+  ResolvedPlugins,
+  Review,
+} from "@slopkit/roast-providers";
 import { MCP_TOOL_NAMES } from "@slopkit/roast-providers";
 import type { ReviewStore } from "../reviews.js";
 import type { ReviewHub } from "./review-hub.js";
+import { pushReply, pushResolution } from "./discussion-sync.js";
 
 export interface McpToolContext {
   reviewStore: ReviewStore;
   hub: ReviewHub;
   project: ProjectRecord;
   review: Review;
+  plugins: ResolvedPlugins;
 }
 
 export interface ToolOutcome {
@@ -27,18 +35,19 @@ function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-export function callReviewTool(
+export async function callReviewTool(
   name: string,
   args: Record<string, unknown>,
   ctx: McpToolContext,
-): ToolOutcome {
+): Promise<ToolOutcome> {
   if (name === MCP_TOOL_NAMES.setCommentStatus) {
     const commentId = asString(args.commentId);
     const status = asString(args.status) as CommentStatus;
     if (!ALLOWED_STATUSES.includes(status)) {
       return { ok: false, text: `invalid status: ${status || "(empty)"}` };
     }
-    if (!ownComment(ctx, commentId)) {
+    const comment = ownComment(ctx, commentId);
+    if (!comment) {
       return { ok: false, text: `comment not found: ${commentId}` };
     }
     ctx.reviewStore.updateCommentStatus(commentId, status);
@@ -51,6 +60,7 @@ export function callReviewTool(
       payload: { status },
     });
     ctx.hub.publish(ctx.review.id, { type: "comment", commentId });
+    await pushResolution(ctx.plugins, ctx.reviewStore, ctx.review, { ...comment, status });
     return { ok: true, text: `${commentId} → ${status}`, structured: { commentId, status } };
   }
 
@@ -81,6 +91,7 @@ export function callReviewTool(
       payload: { parentCommentId: parent.id },
     });
     ctx.hub.publish(ctx.review.id, { type: "comment", commentId: reply.id });
+    await pushReply(ctx.plugins, ctx.reviewStore, ctx.review, parent, reply);
     return { ok: true, text: `replied to ${parent.id}`, structured: { commentId: reply.id } };
   }
 

@@ -102,7 +102,7 @@ app.use(
 
 app.get("/health", (c) => c.json({ ok: true, service: "slopkit-roast" }));
 
-app.route("/", createMcpRoutes({ store, reviewStore, hub }));
+app.route("/", createMcpRoutes({ store, reviewStore, hub, runtime: acpRuntime }));
 
 app.route("/v1", createReviewRoutes(store, reviewStore, { runtime: acpRuntime }));
 app.route("/v1", createAcpRoutes(acpDeps));

@@ -70,6 +70,53 @@ test("submit persists canonical comments and calls sinks", async () => {
   assert.equal(reviewStore.listComments(body.review.id).length, 1);
 });
 
+test("submit stores per-comment discussion refs", async () => {
+  const reviewStore = new ReviewStore(":memory:");
+  const app = new Hono();
+  const routes = createReviewRoutes(fakeStore(), reviewStore, {
+    resolvePlugins: () => ({
+      sinks: [
+        {
+          deliver: async (_review, comments) =>
+            comments.map((comment) => ({
+              plugin: "gitlab",
+              ok: true,
+              commentId: comment.id,
+              externalRef: { plugin: "gitlab", kind: "discussion", id: "d1" },
+            })),
+          reply: async () => null,
+          setResolution: async () => {},
+          remove: async () => {},
+        },
+      ],
+    }),
+  });
+  app.route("/v1", routes);
+
+  const token = issueChangeRequestToken("secret", "291", "42");
+  const response = await app.request("/v1/submit", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      meta: { projectId: "291", mrIid: "42" },
+      comments: [{ id: "c1", pagePath: "/", selector: "h1", comment: "fix" }],
+    }),
+  });
+
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as { review: { id: string } };
+  const stored = reviewStore.findCommentByExternalRef("gitlab", "discussion", "d1");
+  assert.ok(stored);
+  assert.equal(stored.id, "c1");
+  assert.ok(
+    reviewStore
+      .listExternalRefs("comment", "c1")
+      .some((ref) => ref.kind === "discussion" && ref.id === "d1"),
+  );
+  assert.ok(stored.lastSyncedAt);
+  assert.equal(reviewStore.listExternalRefs("review", body.review.id).length, 0);
+});
+
 test("submit is idempotent for a repeated comment id", async () => {
   const reviewStore = new ReviewStore(":memory:");
   const app = new Hono();
