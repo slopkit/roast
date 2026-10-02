@@ -9,6 +9,7 @@ import type {
 import { UnknownProviderError } from "./types.js";
 import type { AcpRuntimePort } from "./acp/types.js";
 import { gitlabPlugin } from "./gitlab/plugin.js";
+import { acpPlugin } from "./acp/plugin.js";
 
 class UnknownPluginError extends UnknownProviderError {
   constructor(id: string) {
@@ -72,3 +73,4 @@ export function resolveProjectPlugins(
 }
 
 registerPlugin(gitlabPlugin);
+registerPlugin(acpPlugin);
