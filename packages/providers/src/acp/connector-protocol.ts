@@ -64,8 +64,8 @@ export class ConnectorAcpClient implements AcpClient {
       onStatus(status: AcpConnectionStatus): void;
     },
   ): Promise<AcpConnection> {
-    this.sessions.set(sessionId, { handlers });
     await this.request({ type: "attach", id: this.id(), sessionId });
+    this.sessions.set(sessionId, { handlers });
     return {
       prompt: async (text) => {
         const result = (await this.request({
@@ -81,7 +81,10 @@ export class ConnectorAcpClient implements AcpClient {
       },
       close: () => {
         this.sessions.delete(sessionId);
-        this.options.socket.send({ type: "close", id: this.id(), sessionId });
+        if (!this.options.socket.isOpen()) return;
+        try {
+          this.options.socket.send({ type: "close", id: this.id(), sessionId });
+        } catch {}
       },
     };
   }
@@ -96,7 +99,12 @@ export class ConnectorAcpClient implements AcpClient {
     }
     return new Promise((resolve, reject) => {
       this.pending.set(message.id, { resolve, reject });
-      this.options.socket.send(message);
+      try {
+        this.options.socket.send(message);
+      } catch (error) {
+        this.pending.delete(message.id);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
     });
   }
 
@@ -123,6 +131,8 @@ export class ConnectorAcpClient implements AcpClient {
       request.reject(new Error("connector socket closed"));
     }
     this.pending.clear();
-    for (const session of this.sessions.values()) session.handlers.onStatus("closed");
+    const sessions = [...this.sessions.values()];
+    this.sessions.clear();
+    for (const session of sessions) session.handlers.onStatus("closed");
   }
 }
