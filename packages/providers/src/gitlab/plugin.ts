@@ -182,7 +182,11 @@ export const gitlabPlugin: ReviewPluginDefinition = {
 
     const stateSync: StateSync = {
       sync: async (review): Promise<ExternalCommentState> => {
-        const state = await provider.fetchReviewState(meta(review));
+        const state = await provider.fetchReviewState(
+          meta(review),
+          undefined,
+          effective.cursorBotUsername,
+        );
         return { items: state.items, notes: state.notes ?? [] };
       },
     };

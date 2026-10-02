@@ -77,8 +77,8 @@ export class GitLabProvider implements ReviewProvider {
     return submitVisualReview(this.ctx(), this.meta(meta), comments, this.project.reviewSecret);
   }
 
-  fetchReviewState(meta: ReviewMeta, labels?: string[]): Promise<ReviewState> {
-    return fetchReviewState(this.ctx(), this.meta(meta), labels);
+  fetchReviewState(meta: ReviewMeta, labels?: string[], agentUsername?: string): Promise<ReviewState> {
+    return fetchReviewState(this.ctx(), this.meta(meta), labels, agentUsername);
   }
 
   fetchStatus(meta: ReviewMeta) {

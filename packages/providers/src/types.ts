@@ -141,7 +141,7 @@ export interface ReviewProvider {
   validateCredentials(): Promise<{ ok: boolean; error?: string }>;
   fetchFile(ref: string, path: string): Promise<string | null>;
   submitReview(meta: ReviewMeta, comments: ReviewComment[]): Promise<SubmitResult>;
-  fetchReviewState(meta: ReviewMeta, labels?: string[]): Promise<ReviewState>;
+  fetchReviewState(meta: ReviewMeta, labels?: string[], agentUsername?: string): Promise<ReviewState>;
   fetchStatus(meta: ReviewMeta): Promise<MergeRequestStatus>;
   fetchPreviewInfo(meta: ReviewMeta): Promise<PreviewInfo>;
   listChangeRequests(): Promise<ChangeRequestSummary[]>;
