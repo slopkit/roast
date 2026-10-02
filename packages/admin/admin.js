@@ -260,7 +260,7 @@ function integrationsBlock() {
     <details class="integrations">
       <summary>Integrations</summary>
       <div class="integrations-body">
-        <p class="auth-section-desc">Map each review capability to a plugin. GitLab is the only plugin available today.</p>
+        <p class="auth-section-desc">Map each review capability to a plugin. GitLab hosts change requests; ACP delivers comments to a rig agent.</p>
         <div class="integrations-roles">
           ${roleFields}
         </div>
@@ -284,6 +284,39 @@ function integrationsBlock() {
           </label>
           <label>Automation webhook
             <input name="gitlabAutomationWebhookUrl" placeholder="https://…">
+          </label>
+        </fieldset>
+        <fieldset class="integrations-settings">
+          <legend>ACP settings</legend>
+          <label>Rig runtime URL
+            <input name="acpBaseUrl" placeholder="https://rig.example.com">
+          </label>
+          <label>Runtime token
+            <span class="field-hint">Leave blank to keep the existing token</span>
+            <input name="acpToken" type="password" autocomplete="off" placeholder="…">
+          </label>
+          <label>Agent
+            <input name="acpAgent" placeholder="coder">
+          </label>
+          <label>Workdir mode
+            <select name="acpWorkdirMode">
+              <option value="">Default (clone)</option>
+              <option value="clone">clone</option>
+              <option value="persistent">persistent</option>
+              <option value="host">host</option>
+            </select>
+          </label>
+          <label>Repository URL
+            <input name="acpRepoUrl" placeholder="https://…">
+          </label>
+          <label>Persistent workdir
+            <input name="acpWorkdirName" placeholder="my-workdir">
+          </label>
+          <label>Host workdir path
+            <input name="acpWorkdirPath" placeholder="/workspace/repo">
+          </label>
+          <label>Turn timeout (ms)
+            <input name="acpTurnTimeoutMs" type="number" min="0" placeholder="180000">
           </label>
         </fieldset>
       </div>
@@ -317,6 +350,31 @@ function applyPluginsToForm(form, plugins) {
   setField("gitlabProjectPath", settings.projectPath);
   setField("gitlabCursorBotUsername", settings.cursorBotUsername);
   setField("gitlabAutomationWebhookUrl", settings.automationWebhookUrl);
+
+  const acp = acpSettingsFromPlugins(plugins);
+  setField("acpBaseUrl", acp.baseUrl);
+  setField("acpAgent", acp.agent);
+  setField("acpRepoUrl", acp.repoUrl);
+  setField("acpWorkdirName", acp.workdirName);
+  setField("acpWorkdirPath", acp.workdirPath);
+  setField("acpTurnTimeoutMs", acp.turnTimeoutMs);
+  const workdirMode = form.querySelector('[name="acpWorkdirMode"]');
+  if (workdirMode) {
+    workdirMode.value = acp.workdirMode || "";
+  }
+}
+
+function acpSettingsFromPlugins(plugins) {
+  const refs = [
+    plugins.host,
+    plugins.status,
+    plugins.preview,
+    plugins.files,
+    plugins.stateSync,
+    plugins.tokenIssuer,
+    ...(plugins.sinks || []),
+  ];
+  return refs.find((ref) => ref?.plugin === "acp")?.settings || {};
 }
 
 async function loadProjectPlugins(form, projectId) {
@@ -368,7 +426,12 @@ function pluginPayloadFromForm(form, fallback = {}) {
     if (!plugin) {
       continue;
     }
-    const settings = plugin === "gitlab" ? gitlabSettingsFromForm(form, fallback) : {};
+    const settings =
+      plugin === "gitlab"
+        ? gitlabSettingsFromForm(form, fallback)
+        : plugin === "acp"
+          ? acpSettingsFromForm(form)
+          : {};
     const ref = { plugin, settings };
     if (role.key === "sinks") {
       plugins.sinks.push(ref);
@@ -376,9 +439,50 @@ function pluginPayloadFromForm(form, fallback = {}) {
       plugins[role.key] = ref;
     }
   }
+  const secrets = {};
   const accessToken = String(form.querySelector('[name="gitlabAccessToken"]')?.value || "").trim();
-  const secrets = accessToken ? { gitlab: { accessToken } } : undefined;
-  return { plugins, secrets };
+  if (accessToken) {
+    secrets.gitlab = { accessToken };
+  }
+  const acpToken = String(form.querySelector('[name="acpToken"]')?.value || "").trim();
+  if (acpToken) {
+    secrets.acp = { token: acpToken };
+  }
+  return { plugins, secrets: Object.keys(secrets).length > 0 ? secrets : undefined };
+}
+
+function acpSettingsFromForm(form) {
+  const read = (name) => String(form.querySelector(`[name="${name}"]`)?.value || "").trim();
+  const settings = {};
+  const baseUrl = read("acpBaseUrl");
+  const agent = read("acpAgent");
+  const repoUrl = read("acpRepoUrl");
+  const workdirName = read("acpWorkdirName");
+  const workdirPath = read("acpWorkdirPath");
+  const turnTimeoutMs = read("acpTurnTimeoutMs");
+  const workdirMode = form.querySelector('[name="acpWorkdirMode"]')?.value || "";
+  if (baseUrl) {
+    settings.baseUrl = baseUrl;
+  }
+  if (agent) {
+    settings.agent = agent;
+  }
+  if (workdirMode) {
+    settings.workdirMode = workdirMode;
+  }
+  if (repoUrl) {
+    settings.repoUrl = repoUrl;
+  }
+  if (workdirName) {
+    settings.workdirName = workdirName;
+  }
+  if (workdirPath) {
+    settings.workdirPath = workdirPath;
+  }
+  if (turnTimeoutMs) {
+    settings.turnTimeoutMs = Number(turnTimeoutMs);
+  }
+  return settings;
 }
 
 function projectPickerField({ isEdit, project = null, disabled = true, placeholder = "Choose a project…" }) {

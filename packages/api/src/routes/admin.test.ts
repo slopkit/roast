@@ -303,6 +303,43 @@ test("updating plugins accepts a redacted ACP config without a token", async () 
   assert.equal(body.plugins.sinks[0].plugin, "acp");
 });
 
+test("updating plugins accepts the ACP payload the admin UI sends", async () => {
+  const { app, store, headers } = makeApp();
+  const project = seedProject(store);
+
+  const response = await app.request(`/projects/${project.id}/plugins`, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      plugins: {
+        sinks: [
+          {
+            plugin: "acp",
+            settings: {
+              baseUrl: "https://rig.example.com",
+              agent: "coder",
+              workdirMode: "persistent",
+              workdirName: "review",
+              turnTimeoutMs: 180000,
+            },
+          },
+        ],
+      },
+      secrets: { acp: { token: "acp-secret" } },
+    }),
+  });
+  assert.equal(response.status, 200);
+
+  const body = (await response.json()) as { ok: boolean; plugins: ProjectPlugins };
+  assert.equal(body.plugins.sinks[0].settings.token, undefined);
+  assert.equal(body.plugins.sinks[0].settings.workdirMode, "persistent");
+
+  const stored = store.get(project.id)!;
+  assert.equal(stored.plugins?.sinks[0].settings.token, "acp-secret");
+  assert.equal(stored.plugins?.sinks[0].settings.agent, "coder");
+  assert.equal(stored.plugins?.sinks[0].settings.turnTimeoutMs, 180000);
+});
+
 test("project list never includes the access token", async () => {
   const { app, store, headers } = makeApp();
   seedProject(store);
