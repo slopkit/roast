@@ -10,8 +10,9 @@ import type {
   AcpSessionSpec,
 } from "@slopkit/roast-providers";
 import { ReviewStore } from "../reviews.js";
+import type { ProjectStore } from "../projects.js";
 import { createReviewHub } from "./review-hub.js";
-import { createAcpRuntime } from "./acp.js";
+import { createAcpRuntime, type ConnectorSockets } from "./acp.js";
 
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "roast-acp-"));
@@ -151,4 +152,66 @@ test("cancel settles a stuck turn as idle and unblocks the queue", async () => {
     messages.some((m) => (m as { type: string }).type === "status" && (m as { state?: string }).state === "idle"),
   );
   assert.ok(!messages.some((m) => (m as { type: string }).type === "error"));
+});
+
+test("offline connector queues the prompt and flushes it on connect", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "roast-acp-offline-"));
+  const reviewStore = new ReviewStore(join(dir, "test.db"));
+  const hub = createReviewHub();
+  let online = false;
+  let connectListener: ((projectId: string) => void) | null = null;
+  const connection: AcpConnection = {
+    async prompt() {
+      return { stopReason: "end_turn" };
+    },
+    async cancel() {},
+    close() {},
+  };
+  const client: AcpClient = {
+    async createSession() {
+      return { sessionId: "sess-1" };
+    },
+    async connect(_id, handlers) {
+      handlers.onStatus("open");
+      return connection;
+    },
+  };
+  const projectStore = {
+    get: (id: string) => ({
+      id,
+      remoteUrl: "https://git/repo.git",
+      plugins: { sinks: [{ plugin: "acp", settings: { transport: "connector" } }] },
+    }),
+  } as unknown as Pick<ProjectStore, "get">;
+  const connectors: ConnectorSockets = {
+    isOnline: () => online,
+    socketFor: () => null,
+    onConnect: (listener) => {
+      connectListener = listener;
+      return () => {};
+    },
+  };
+  const review = reviewStore.upsertReview({ projectId: "p1", changeRequestId: "42" });
+  const runtime = createAcpRuntime({
+    reviewStore,
+    hub,
+    projectStore,
+    connectors,
+    clientFor: (_settings, projectId) => (projectId === "p1" && online ? client : null),
+  });
+  const spec = {
+    project: { id: "p1", remoteUrl: "https://git/repo.git" },
+    review,
+    settings: { transport: "connector" },
+  } as unknown as AcpSessionSpec;
+
+  await runtime.startTurn(spec, "queued prompt");
+  assert.equal(reviewStore.getReview(review.id)!.agentStatus, "queued");
+  assert.equal(reviewStore.getReview(review.id)!.pendingPrompt, "queued prompt");
+
+  online = true;
+  connectListener!("p1");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(reviewStore.getReview(review.id)!.pendingPrompt, null);
+  assert.equal(reviewStore.getReview(review.id)!.agentSessionId, "sess-1");
 });

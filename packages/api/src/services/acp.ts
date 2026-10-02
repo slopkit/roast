@@ -1,17 +1,35 @@
-import type {
-  AcpClient,
-  AcpConnection,
-  AcpRuntimePort,
-  AcpSessionSpec,
-  AcpSettings,
+import {
+  acpSinkSettings,
+  type AcpClient,
+  type AcpConnection,
+  type AcpRuntimePort,
+  type AcpSessionSpec,
+  type AcpSettings,
+  type ConnectorSocket,
 } from "@slopkit/roast-providers";
+import type { ProjectStore } from "../projects.js";
 import type { ReviewStore } from "../reviews.js";
 import type { ReviewHub } from "./review-hub.js";
 
+export interface ConnectorSockets {
+  isOnline(projectId: string): boolean;
+  socketFor(projectId: string): ConnectorSocket | null;
+  onConnect(listener: (projectId: string) => void): () => void;
+}
+
 export interface AcpRuntimeOptions {
   reviewStore: ReviewStore;
+  projectStore?: Pick<ProjectStore, "get">;
   hub: ReviewHub;
-  clientFor(settings: AcpSettings): AcpClient;
+  connectors?: ConnectorSockets;
+  clientFor(settings: AcpSettings, projectId: string): AcpClient | null;
+}
+
+export class AcpOfflineError extends Error {
+  constructor() {
+    super("connector offline");
+    this.name = "AcpOfflineError";
+  }
 }
 
 export interface AcpRuntime extends AcpRuntimePort {
@@ -70,7 +88,12 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
     if (inFlight) return inFlight;
 
     const creation = (async (): Promise<SessionState> => {
-      const client = clientFor(spec.settings);
+      const client = clientFor(spec.settings, spec.project.id);
+      if (!client) {
+        throw spec.settings.transport === "connector"
+          ? new AcpOfflineError()
+          : new Error("ACP client unavailable");
+      }
       let sessionId = reviewStore.getReview(reviewId)?.agentSessionId ?? "";
       if (!sessionId) {
         const created = await client.createSession({
@@ -168,11 +191,57 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
     });
   }
 
+  function queuePending(reviewId: string, prompt: string): void {
+    reviewStore.setReviewPendingPrompt(reviewId, prompt);
+    reviewStore.setReviewAgentStatus(reviewId, "queued");
+    reviewStore.appendEvent({
+      reviewId,
+      commentId: null,
+      type: "agent_queued",
+      actor: "system",
+      plugin: "acp",
+      payload: { prompt },
+    });
+    hub.publish(reviewId, { type: "status", state: "queued" });
+  }
+
+  function flushProject(projectId: string): void {
+    const project = options.projectStore?.get(projectId);
+    if (!project) return;
+    const settings = acpSinkSettings(project);
+    if (!settings || settings.transport !== "connector") return;
+    for (const review of reviewStore.listPendingPromptReviews(projectId)) {
+      const prompt = review.pendingPrompt;
+      if (!prompt) continue;
+      reviewStore.setReviewPendingPrompt(review.id, null);
+      const spec: AcpSessionSpec = { project, review, settings };
+      ensureSession(spec)
+        .then((state) => enqueueTurn(state, prompt))
+        .catch((error: unknown) => {
+          reviewStore.setReviewAgentStatus(review.id, "error");
+          hub.publish(review.id, {
+            type: "error",
+            message: error instanceof Error ? error.message : "ACP flush failed",
+          });
+        });
+    }
+  }
+
+  options.connectors?.onConnect((projectId) => flushProject(projectId));
+
   return {
     async startTurn(spec, prompt) {
-      const state = await ensureSession(spec);
-      enqueueTurn(state, prompt);
-      return { sessionId: state.sessionId };
+      try {
+        const state = await ensureSession(spec);
+        enqueueTurn(state, prompt);
+        return { sessionId: state.sessionId };
+      } catch (error) {
+        if (error instanceof AcpOfflineError) {
+          queuePending(spec.review.id, prompt);
+          return { sessionId: spec.review.agentSessionId ?? "" };
+        }
+        throw error;
+      }
     },
     async prompt(reviewId, text) {
       let state = sessions.get(reviewId);
@@ -182,7 +251,15 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
         state = await inFlight;
       }
       if (!state.connected) {
-        state = await ensureSession(state.spec);
+        try {
+          state = await ensureSession(state.spec);
+        } catch (error) {
+          if (error instanceof AcpOfflineError) {
+            queuePending(reviewId, text);
+            return { accepted: true };
+          }
+          throw error;
+        }
       }
       enqueueTurn(state, text);
       return { accepted: true };
