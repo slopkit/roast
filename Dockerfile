@@ -16,7 +16,7 @@ COPY packages/landing packages/landing
 COPY packages/sample packages/sample
 COPY scripts scripts
 
-RUN npm run build
+RUN npm run build:server
 
 ENV PORT=8787
 ENV DATABASE_PATH=/data/slopkit-roast.db
