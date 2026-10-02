@@ -22,7 +22,6 @@ type SessionState = {
   reviewId: string;
   sessionId: string;
   settings: AcpSettings;
-  client: AcpClient;
   connection: AcpConnection;
   queue: Promise<unknown>;
   turnTimer: ReturnType<typeof setTimeout> | null;
@@ -52,43 +51,53 @@ function workdirFor(spec: AcpSessionSpec): Record<string, unknown> | undefined {
 export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
   const { reviewStore, hub, clientFor } = options;
   const sessions = new Map<string, SessionState>();
+  const pending = new Map<string, Promise<SessionState>>();
 
-  async function ensureSession(spec: AcpSessionSpec): Promise<SessionState> {
+  function ensureSession(spec: AcpSessionSpec): Promise<SessionState> {
     const existing = sessions.get(spec.review.id);
-    if (existing) return existing;
+    if (existing) return Promise.resolve(existing);
+    const inFlight = pending.get(spec.review.id);
+    if (inFlight) return inFlight;
 
-    const client = clientFor(spec.settings);
-    let sessionId = spec.review.agentSessionId ?? "";
-    if (!sessionId) {
-      const created = await client.createSession({
-        agent: spec.settings.agent,
-        workdir: workdirFor(spec),
+    const creation = (async (): Promise<SessionState> => {
+      const client = clientFor(spec.settings);
+      let sessionId = spec.review.agentSessionId ?? "";
+      if (!sessionId) {
+        const created = await client.createSession({
+          agent: spec.settings.agent,
+          workdir: workdirFor(spec),
+        });
+        sessionId = created.sessionId;
+        reviewStore.setReviewAgentSessionId(spec.review.id, sessionId);
+      }
+      const connection = await client.connect(sessionId, {
+        onUpdate(update) {
+          const event = reviewStore.appendSessionEvent(spec.review.id, update);
+          hub.publish(spec.review.id, { type: "event", event });
+        },
+        onStatus(status) {
+          const state = status === "open" ? "idle" : status;
+          reviewStore.setReviewAgentStatus(spec.review.id, state);
+          hub.publish(spec.review.id, { type: "status", state });
+        },
       });
-      sessionId = created.sessionId;
-      reviewStore.setReviewAgentSessionId(spec.review.id, sessionId);
-    }
-    const connection = await client.connect(sessionId, {
-      onUpdate(update) {
-        const event = reviewStore.appendSessionEvent(spec.review.id, update);
-        hub.publish(spec.review.id, { type: "event", event });
-      },
-      onStatus(status) {
-        const state = status === "open" ? "idle" : status;
-        reviewStore.setReviewAgentStatus(spec.review.id, state);
-        hub.publish(spec.review.id, { type: "status", state });
-      },
+      const state: SessionState = {
+        reviewId: spec.review.id,
+        sessionId,
+        settings: spec.settings,
+        connection,
+        queue: Promise.resolve(),
+        turnTimer: null,
+      };
+      sessions.set(spec.review.id, state);
+      return state;
+    })();
+
+    const settled = creation.finally(() => {
+      pending.delete(spec.review.id);
     });
-    const state: SessionState = {
-      reviewId: spec.review.id,
-      sessionId,
-      settings: spec.settings,
-      client,
-      connection,
-      queue: Promise.resolve(),
-      turnTimer: null,
-    };
-    sessions.set(spec.review.id, state);
-    return state;
+    pending.set(spec.review.id, settled);
+    return settled;
   }
 
   function enqueueTurn(state: SessionState, prompt: string): void {
@@ -139,6 +148,10 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
     async cancel(reviewId) {
       const state = sessions.get(reviewId);
       if (!state) return;
+      if (state.turnTimer) {
+        clearTimeout(state.turnTimer);
+        state.turnTimer = null;
+      }
       await state.connection.cancel().catch(() => undefined);
     },
     closeAll() {

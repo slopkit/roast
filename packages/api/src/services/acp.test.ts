@@ -13,6 +13,7 @@ function fixture() {
   const reviewStore = new ReviewStore(join(dir, "test.db"));
   const hub = createReviewHub();
   const updates: Array<(u: unknown) => void> = [];
+  let createSessionCalls = 0;
   const connection: AcpConnection = {
     async prompt() {
       return { stopReason: "end_turn" };
@@ -22,6 +23,7 @@ function fixture() {
   };
   const client: AcpClient = {
     async createSession() {
+      createSessionCalls += 1;
       return { sessionId: "sess-1" };
     },
     async connect(_id, handlers) {
@@ -37,7 +39,15 @@ function fixture() {
     review,
     settings: { baseUrl: "https://rig.test", token: "t", agent: "a" },
   } as unknown as AcpSessionSpec;
-  return { reviewStore, hub, runtime, spec, review, updates };
+  return {
+    reviewStore,
+    hub,
+    runtime,
+    spec,
+    review,
+    updates,
+    createSessionCalls: () => createSessionCalls,
+  };
 }
 
 test("startTurn creates a session, persists it, and streams events", async () => {
@@ -58,4 +68,15 @@ test("startTurn creates a session, persists it, and streams events", async () =>
 test("prompt without a session rejects", async () => {
   const f = fixture();
   await assert.rejects(() => f.runtime.prompt(f.review.id, "hi"), /No ACP session/);
+});
+
+test("concurrent startTurn creates one session", async () => {
+  const f = fixture();
+  const [first, second] = await Promise.all([
+    f.runtime.startTurn(f.spec, "one"),
+    f.runtime.startTurn(f.spec, "two"),
+  ]);
+  assert.equal(f.createSessionCalls(), 1);
+  assert.equal(first.sessionId, "sess-1");
+  assert.equal(second.sessionId, first.sessionId);
 });
