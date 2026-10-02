@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import {
+  isMcpToken,
   isProductionBootstrapToken,
   resolveProjectPlugins,
   tokenMatchesProject,
@@ -35,6 +36,10 @@ export function resolveReviewContext(
 
   const auth = verifyToken(token, project.reviewSecret);
   if (!auth) {
+    return { error: "Unauthorized", status: 401 };
+  }
+
+  if (isMcpToken(auth)) {
     return { error: "Unauthorized", status: 401 };
   }
 
@@ -77,6 +82,9 @@ export function authorizeProduction(
   auth: TokenPayload,
   project: ReviewContext["project"],
 ): { ok: true; bootstrap: boolean } | { ok: false; error: string; status: number } {
+  if (isMcpToken(auth)) {
+    return { ok: false, error: "Unauthorized", status: 401 };
+  }
   if (!tokenMatchesProject(auth, project.remoteProjectId) && !tokenMatchesProject(auth, project.id)) {
     return { ok: false, error: "Unauthorized", status: 401 };
   }
