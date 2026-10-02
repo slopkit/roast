@@ -53,6 +53,7 @@ interface CommentRow {
   author_name: string | null;
   author_role: "reviewer" | "agent" | "system";
   external_refs_json: string;
+  last_synced_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -230,6 +231,9 @@ export class ReviewStore {
     }>;
     if (!commentColumns.some((column) => column.name === "parent_comment_id")) {
       this.db.exec("ALTER TABLE comments ADD COLUMN parent_comment_id TEXT");
+    }
+    if (!commentColumns.some((column) => column.name === "last_synced_at")) {
+      this.db.exec("ALTER TABLE comments ADD COLUMN last_synced_at TEXT");
     }
   }
 
@@ -512,6 +516,34 @@ export class ReviewStore {
       .run(status, new Date().toISOString(), id);
   }
 
+  findCommentByExternalRef(plugin: string, kind: string, externalId: string): Comment | null {
+    const row = this.db
+      .prepare(
+        `SELECT c.* FROM comments c
+         JOIN external_refs e ON e.owner_type = 'comment' AND e.owner_id = c.id
+         WHERE e.plugin = ? AND e.kind = ? AND e.external_id = ?
+         LIMIT 1`,
+      )
+      .get(plugin, kind, externalId) as CommentRow | undefined;
+    return row ? this.commentFromRow(row) : null;
+  }
+
+  addCommentExternalRef(commentId: string, ref: ExternalRef): void {
+    this.upsertExternalRef("comment", commentId, ref);
+  }
+
+  setCommentLastSyncedAt(commentId: string, at: string): void {
+    this.db
+      .prepare("UPDATE comments SET last_synced_at = ?, updated_at = ? WHERE id = ?")
+      .run(at, new Date().toISOString(), commentId);
+  }
+
+  setCommentBody(commentId: string, body: string): void {
+    this.db
+      .prepare("UPDATE comments SET body = ?, updated_at = ? WHERE id = ?")
+      .run(body, new Date().toISOString(), commentId);
+  }
+
   resolveComment(id: string): void {
     this.updateCommentStatus(id, "resolved");
   }
@@ -729,7 +761,7 @@ export class ReviewStore {
       projectId: row.project_id,
       sessionId: row.session_id,
       parentCommentId: row.parent_comment_id ?? null,
-      lastSyncedAt: null,
+      lastSyncedAt: row.last_synced_at ?? null,
       status: row.status,
       type: row.type,
       pagePath: row.page_path,

@@ -164,3 +164,23 @@ test("records a preview url on the review", () => {
   assert.equal(updated.previewUrl, "https://preview.test");
   assert.equal(updated.previewStatus, "ready");
 });
+
+test("stores comment external refs and sync watermarks", () => {
+  const store = new ReviewStore(":memory:");
+  const review = store.upsertReview({ projectId: "p1", changeRequestId: "7" });
+  const [comment] = store.addComments(review.id, [
+    { pagePath: "/", selector: "body", body: "fix" },
+  ]);
+  store.addCommentExternalRef(comment.id, {
+    plugin: "gitlab",
+    kind: "discussion",
+    id: "d1",
+  });
+  assert.equal(store.findCommentByExternalRef("gitlab", "discussion", "d1")?.id, comment.id);
+
+  store.setCommentLastSyncedAt(comment.id, "2026-01-01T00:00:00Z");
+  assert.equal(store.getComment(comment.id)?.lastSyncedAt, "2026-01-01T00:00:00Z");
+
+  store.setCommentBody(comment.id, "updated");
+  assert.equal(store.getComment(comment.id)?.body, "updated");
+});
