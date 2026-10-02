@@ -28,17 +28,22 @@ export interface ConnectorSocket {
 interface PendingRequest {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
 }
+
+const DEFAULT_REQUEST_TIMEOUT_MS = 120_000;
 
 export class ConnectorAcpClient implements AcpClient {
   private nextId = 1;
   private readonly pending = new Map<string, PendingRequest>();
+  private readonly requestTimeoutMs: number;
   private readonly sessions = new Map<
     string,
     { handlers: { onUpdate(update: unknown): void; onStatus(status: AcpConnectionStatus): void } }
   >();
 
-  constructor(private readonly options: { socket: ConnectorSocket }) {
+  constructor(private readonly options: { socket: ConnectorSocket; requestTimeoutMs?: number }) {
+    this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     options.socket.onMessage((message) => this.handleMessage(message));
     options.socket.onClose(() => this.closeAll());
   }
@@ -98,11 +103,16 @@ export class ConnectorAcpClient implements AcpClient {
       return Promise.reject(new Error("connector is offline"));
     }
     return new Promise((resolve, reject) => {
-      this.pending.set(message.id, { resolve, reject });
+      const timer = setTimeout(() => {
+        this.pending.delete(message.id);
+        reject(new Error("connector request timed out"));
+      }, this.requestTimeoutMs);
+      this.pending.set(message.id, { resolve, reject, timer });
       try {
         this.options.socket.send(message);
       } catch (error) {
         this.pending.delete(message.id);
+        clearTimeout(timer);
         reject(error instanceof Error ? error : new Error(String(error)));
       }
     });
@@ -113,6 +123,7 @@ export class ConnectorAcpClient implements AcpClient {
       const request = this.pending.get(message.id);
       if (!request) return;
       this.pending.delete(message.id);
+      clearTimeout(request.timer);
       if (message.ok) request.resolve(message.result);
       else request.reject(new Error(message.error));
       return;
@@ -128,6 +139,7 @@ export class ConnectorAcpClient implements AcpClient {
 
   private closeAll(): void {
     for (const request of this.pending.values()) {
+      clearTimeout(request.timer);
       request.reject(new Error("connector socket closed"));
     }
     this.pending.clear();

@@ -122,6 +122,17 @@ test("a synchronous send failure rejects the request", async () => {
   await assert.rejects(client.createSession({ agent: "coder" }), /send failed/);
 });
 
+test("a request with no reply rejects after the timeout and clears the pending entry", async () => {
+  const socket = new FakeSocket();
+  const client = new ConnectorAcpClient({ socket, requestTimeoutMs: 10 });
+  await assert.rejects(
+    client.createSession({ agent: "coder" }),
+    /connector request timed out/,
+  );
+  const pending = (client as unknown as { pending: Map<string, unknown> }).pending;
+  assert.equal(pending.size, 0);
+});
+
 test("connection.cancel sends a cancel request", async () => {
   const socket = new FakeSocket();
   const client = new ConnectorAcpClient({ socket });
