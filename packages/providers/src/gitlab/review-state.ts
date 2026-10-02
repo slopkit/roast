@@ -164,19 +164,20 @@ export function mapDiscussionNotes(
 
     const first = visible[0];
     const meta = parseVisualCommentMeta(String(first.body || ""));
-    const roostCommentId = meta.id ? String(meta.id) : "";
+    const roastCommentId = meta.id ? String(meta.id) : "";
     const authorRoleOf = (note: Record<string, unknown>): "agent" | "reviewer" => {
       const username = String((note.author as { username?: string } | undefined)?.username || "");
       return agentUsername !== "" && username === agentUsername ? "agent" : "reviewer";
     };
 
-    if (roostCommentId) {
+    if (roastCommentId) {
       if (baselinePipelineId === undefined && typeof meta.baselinePipelineId === "number") {
         baselinePipelineId = meta.baselinePipelineId;
       }
       visible.forEach((note, index) => {
         const parsed = parseVisualCommentNote(String(note.body || ""));
         notes.push({
+          plugin: "gitlab",
           discussionId,
           noteId: String(note.id ?? ""),
           body: parsed ? parsed.comment : String(note.body || "").trim(),
@@ -184,7 +185,7 @@ export function mapDiscussionNotes(
           resolved,
           updatedAt: String(note.updated_at || note.created_at || ""),
           kind: index === 0 ? "comment" : "reply",
-          ...(index === 0 ? { roostCommentId } : {}),
+          ...(index === 0 ? { roastCommentId } : {}),
         });
       });
       continue;
@@ -193,7 +194,7 @@ export function mapDiscussionNotes(
     const parsed = parseVisualCommentNote(String(first.body || ""));
     if (parsed) {
       items.push({
-        id: String(first.id ?? discussionId),
+        id: String(discussion.id ?? first.id),
         discussionId,
         noteId: String(first.id ?? ""),
         location: parsed.location,
@@ -238,9 +239,8 @@ export async function fetchReviewState(
   }
 
   const marker = summaryNote ? parseSummaryMarker(String(summaryNote.body || "")) : null;
-  const baselineFromItems = items.find((item) => item.baselinePipelineId)?.baselinePipelineId ?? null;
   const baselinePipelineId =
-    mapped.baselinePipelineId ?? marker?.baselinePipelineId ?? baselineFromItems;
+    mapped.baselinePipelineId ?? marker?.baselinePipelineId ?? null;
 
   if (items.length === 0 && !statusLabel) {
     return {

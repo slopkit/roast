@@ -308,6 +308,7 @@ export interface SinkReceipt {
 }
 
 export interface ExternalDiscussionNote {
+  plugin: string;
   discussionId: string;
   noteId: string;
   body: string;
@@ -315,7 +316,7 @@ export interface ExternalDiscussionNote {
   resolved: boolean;
   updatedAt: string;
   kind: "comment" | "reply";
-  roostCommentId?: string;
+  roastCommentId?: string;
 }
 
 export interface ExternalCommentState {

@@ -57,6 +57,7 @@ test("maps every note and splits Roast-originated threads", () => {
   assert.equal(items.length, 0);
   assert.equal(notes.length, 2);
   assert.deepEqual(notes[0], {
+    plugin: "gitlab",
     discussionId: "d1",
     noteId: "n1",
     body: "fix",
@@ -64,10 +65,31 @@ test("maps every note and splits Roast-originated threads", () => {
     resolved: true,
     updatedAt: "2026-01-01T00:00:00Z",
     kind: "comment",
-    roostCommentId: "c1",
+    roastCommentId: "c1",
   });
   assert.equal(notes[1].kind, "reply");
   assert.equal(notes[1].authorRole, "agent");
+});
+
+test("unrelated items keep the discussion id", () => {
+  const discussions = [
+    {
+      id: "d2",
+      resolved: false,
+      notes: [
+        {
+          id: "n9",
+          body: "**Home**\n\nunrelated",
+          author: { username: "human" },
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    },
+  ];
+  const { items } = mapDiscussionNotes(discussions, "");
+  assert.equal(items.length, 1);
+  assert.equal(items[0].id, "d2");
+  assert.equal(items[0].discussionId, "d2");
 });
 
 test("blank agent username maps every note to reviewer", () => {

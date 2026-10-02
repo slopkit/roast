@@ -65,6 +65,7 @@ MCP status ─▶ pushResolution ─▶ sink.setResolution ─▶ GitLab resolve
   - New external sync shape (replaces the untyped `items` usage):
     ```ts
     export interface ExternalDiscussionNote {
+      plugin: string;
       discussionId: string;
       noteId: string;
       body: string;
@@ -72,7 +73,7 @@ MCP status ─▶ pushResolution ─▶ sink.setResolution ─▶ GitLab resolve
       resolved: boolean;
       updatedAt: string;
       kind: "comment" | "reply";
-      roostCommentId?: string;
+      roastCommentId?: string;
     }
 
     export interface ExternalCommentState {
@@ -105,7 +106,7 @@ MCP status ─▶ pushResolution ─▶ sink.setResolution ─▶ GitLab resolve
 
 - `reconcileInbound(plugins, reviewStore, review): Promise<ReviewItem[]>`
   - `stateSync.sync(review)` → `{ items, notes }`.
-  - For each `note` of `kind:"comment"` with a `roostCommentId` that resolves to a local comment in this review:
+  - For each `note` of `kind:"comment"` with a `roastCommentId` that resolves to a local comment in this review:
     - If `!local.lastSyncedAt || local.updatedAt <= local.lastSyncedAt`, apply the external body (`setCommentBody` when it differs) and resolution (`resolved` ⇒ `resolved`; otherwise `resolved` local ⇒ `submitted`).
     - `addCommentExternalRef(local.id, {plugin, kind:"discussion", id: note.discussionId})`; `setCommentLastSyncedAt(local.id, note.updatedAt)`; append a `status_changed` event.
   - For each `note` of `kind:"reply"`:

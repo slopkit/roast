@@ -25,6 +25,7 @@ test("CommentSink supports reply and setResolution", async () => {
 
 test("external sync shapes carry notes and items", () => {
   const note: ExternalDiscussionNote = {
+    plugin: "gitlab",
     discussionId: "d1",
     noteId: "n1",
     body: "done",

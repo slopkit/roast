@@ -70,16 +70,23 @@ export function discussionReceipts(
   commentIds: string[],
   discussions: Array<{ id?: unknown }>,
 ): SinkReceipt[] {
-  return commentIds.map((commentId, index) => ({
-    plugin: GITLAB_PLUGIN_ID,
-    ok: true,
-    commentId,
-    externalRef: {
+  return commentIds.map((commentId, index) => {
+    const discussionId = String(discussions[index]?.id ?? "");
+    if (!discussionId) {
+      return {
+        plugin: GITLAB_PLUGIN_ID,
+        ok: false,
+        commentId,
+        error: "missing discussion id",
+      };
+    }
+    return {
       plugin: GITLAB_PLUGIN_ID,
-      kind: "discussion",
-      id: String(discussions[index]?.id ?? ""),
-    },
-  }));
+      ok: true,
+      commentId,
+      externalRef: { plugin: GITLAB_PLUGIN_ID, kind: "discussion", id: discussionId },
+    };
+  });
 }
 
 function toReviewComment(comment: Comment): ReviewComment {
