@@ -25,6 +25,25 @@ export function ensureSampleProject(
   const configPath = sampleConfigPath(databasePath);
   const apiUrl = publicOrigin.replace(/\/$/, "");
 
+  const plugins = {
+    host: {
+      plugin: "gitlab",
+      settings: {
+        remoteUrl: SAMPLE.remoteUrl,
+        remoteProjectId: SAMPLE.remoteProjectId,
+        projectPath: SAMPLE.projectPath,
+        cursorBotUsername: "agentpol-bot",
+        automationWebhookUrl: "",
+      },
+    },
+    status: { plugin: "gitlab", settings: {} },
+    preview: { plugin: "gitlab", settings: {} },
+    files: { plugin: "gitlab", settings: {} },
+    stateSync: { plugin: "gitlab", settings: {} },
+    tokenIssuer: { plugin: "gitlab", settings: {} },
+    sinks: [{ plugin: "gitlab", settings: {} }],
+  };
+
   let project: ReturnType<ProjectStore["getByRemoteProjectId"]>;
   try {
     project = store.getByRemoteProjectId(SAMPLE.remoteProjectId);
@@ -43,6 +62,8 @@ export function ensureSampleProject(
       projectPath: SAMPLE.projectPath,
       accessToken: SAMPLE.accessToken,
       allowedOrigins: [apiUrl],
+      plugins,
+      pluginSecrets: { gitlab: { accessToken: SAMPLE.accessToken } },
     });
     project = store.get(project.id)!;
   } else {
@@ -56,6 +77,8 @@ export function ensureSampleProject(
       routeMap: {},
       automationWebhookUrl: null,
       cursorBotUsername: "agentpol-bot",
+      plugins,
+      pluginSecrets: { gitlab: { accessToken: SAMPLE.accessToken } },
     });
   }
 

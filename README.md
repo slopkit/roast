@@ -53,7 +53,7 @@ See [docs/embed.md](docs/embed.md) for the HTML script tag and CI token generati
 ```
 packages/
 ├── api/        API and static file server
-├── providers/  GitLab integration
+├── providers/  Capability plugins (ReviewProvider is a compatibility shim)
 ├── toolbar/    Embed script (toolbar.js)
 ├── admin/      Admin UI at /admin/
 ├── landing/    Marketing site at /
