@@ -36,6 +36,26 @@ function commentToWire(comment: Comment): Record<string, unknown> {
   };
 }
 
+function toNewComment(raw: unknown): NewComment {
+  const value = (raw ?? {}) as Record<string, unknown>;
+  return {
+    id: value.id ? String(value.id) : undefined,
+    pagePath: String(value.pagePath ?? "/"),
+    selector: String(value.selector ?? "body"),
+    body: String(value.comment ?? value.body ?? ""),
+    type: value.type === "text-change" ? "text-change" : "comment",
+    elementLabel: value.elementLabel ? String(value.elementLabel) : undefined,
+    elementId: value.elementId ? String(value.elementId) : undefined,
+    textSnippet: value.textSnippet ? String(value.textSnippet) : undefined,
+    outerHtml: value.outerHTML ? String(value.outerHTML) : undefined,
+    summary: value.summary ? String(value.summary) : undefined,
+    originalText: value.originalText ? String(value.originalText) : undefined,
+    proposedText: value.proposedText ? String(value.proposedText) : undefined,
+    top: typeof value.top === "number" ? value.top : undefined,
+    left: typeof value.left === "number" ? value.left : undefined,
+  };
+}
+
 function readSessionId(
   query: Record<string, string | undefined>,
   body?: Record<string, unknown>,
@@ -493,7 +513,7 @@ export function createReviewRoutes(store: ProjectStore, reviewStore: ReviewStore
       ctx.project.remoteProjectId,
       meta.mrIid,
       sessionId,
-      comments as NewComment[],
+      comments.map(toNewComment),
     );
     return jsonResponse({
       ok: true,
