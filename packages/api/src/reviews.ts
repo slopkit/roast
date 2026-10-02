@@ -20,6 +20,7 @@ interface ReviewRow {
   preview_status: string | null;
   phase: ReviewPhase;
   agent_session_id: string | null;
+  agent_status: string | null;
   baseline_pipeline_id: number | null;
   submitted_at: string | null;
   external_refs_json: string;
@@ -95,6 +96,14 @@ export interface NewEvent {
   payload?: unknown;
 }
 
+export interface SessionEvent {
+  id: string;
+  reviewId: string;
+  seq: number;
+  at: string;
+  update: unknown;
+}
+
 function newId(prefix: string): string {
   return `${prefix}-${randomBytes(8).toString("hex")}`;
 }
@@ -128,6 +137,7 @@ export class ReviewStore {
         preview_status TEXT,
         phase TEXT NOT NULL DEFAULT 'idle',
         agent_session_id TEXT,
+        agent_status TEXT,
         baseline_pipeline_id INTEGER,
         submitted_at TEXT,
         external_refs_json TEXT NOT NULL DEFAULT '[]',
@@ -189,7 +199,26 @@ export class ReviewStore {
         synced_at TEXT,
         PRIMARY KEY (owner_type, owner_id, plugin, kind)
       );
+
+      CREATE TABLE IF NOT EXISTS session_events (
+        id TEXT PRIMARY KEY,
+        review_id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        at TEXT NOT NULL,
+        update_json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS session_events_review ON session_events (review_id, seq);
     `);
+    this.ensureAgentColumns();
+  }
+
+  private ensureAgentColumns() {
+    const columns = this.db.prepare("PRAGMA table_info(reviews)").all() as unknown as Array<{
+      name: string;
+    }>;
+    if (!columns.some((column) => column.name === "agent_status")) {
+      this.db.exec("ALTER TABLE reviews ADD COLUMN agent_status TEXT");
+    }
   }
 
   upsertReview(input: {
@@ -528,6 +557,54 @@ export class ReviewStore {
     });
   }
 
+  appendSessionEvent(reviewId: string, update: unknown): SessionEvent {
+    const row = this.db
+      .prepare("SELECT COALESCE(MAX(seq), 0) AS maxSeq FROM session_events WHERE review_id = ?")
+      .get(reviewId) as { maxSeq: number };
+    const seq = Number(row.maxSeq) + 1;
+    const id = `${reviewId}:${seq}`;
+    const at = new Date().toISOString();
+    this.db
+      .prepare(
+        "INSERT INTO session_events (id, review_id, seq, at, update_json) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run(id, reviewId, seq, at, JSON.stringify(update));
+    return { id, reviewId, seq, at, update };
+  }
+
+  listSessionEvents(reviewId: string, sinceSeq = 0): SessionEvent[] {
+    const rows = this.db
+      .prepare(
+        "SELECT * FROM session_events WHERE review_id = ? AND seq > ? ORDER BY seq",
+      )
+      .all(reviewId, sinceSeq) as unknown as Array<{
+      id: string;
+      review_id: string;
+      seq: number;
+      at: string;
+      update_json: string;
+    }>;
+    return rows.map((row) => ({
+      id: row.id,
+      reviewId: row.review_id,
+      seq: row.seq,
+      at: row.at,
+      update: JSON.parse(row.update_json) as unknown,
+    }));
+  }
+
+  setReviewAgentSessionId(reviewId: string, sessionId: string): void {
+    this.db
+      .prepare("UPDATE reviews SET agent_session_id = ?, updated_at = ? WHERE id = ?")
+      .run(sessionId, new Date().toISOString(), reviewId);
+  }
+
+  setReviewAgentStatus(reviewId: string, status: string): void {
+    this.db
+      .prepare("UPDATE reviews SET agent_status = ?, updated_at = ? WHERE id = ?")
+      .run(status, new Date().toISOString(), reviewId);
+  }
+
   upsertExternalRef(
     ownerType: "review" | "comment",
     ownerId: string,
@@ -581,6 +658,7 @@ export class ReviewStore {
       previewStatus: row.preview_status,
       phase: row.phase,
       agentSessionId: row.agent_session_id,
+      agentStatus: row.agent_status ?? null,
       baselinePipelineId: row.baseline_pipeline_id,
       submittedAt: row.submitted_at,
       externalRefs: this.listExternalRefs("review", row.id),

@@ -93,3 +93,28 @@ test("external refs upsert idempotently", () => {
   assert.equal(refs.length, 1);
   assert.equal(refs[0].url, "u");
 });
+
+test("session events append with monotonic seq and list from a cursor", () => {
+  const s = store();
+  const review = s.upsertReview({ projectId: "p1", changeRequestId: "42" });
+  const a = s.appendSessionEvent(review.id, { sessionUpdate: "agent_message_chunk" });
+  const b = s.appendSessionEvent(review.id, { sessionUpdate: "tool_call", toolCallId: "t1" });
+  assert.equal(a.seq, 1);
+  assert.equal(b.seq, 2);
+  assert.equal(s.listSessionEvents(review.id).length, 2);
+  assert.equal(s.listSessionEvents(review.id, 1).length, 1);
+  assert.deepEqual(s.listSessionEvents(review.id, 1)[0].update, {
+    sessionUpdate: "tool_call",
+    toolCallId: "t1",
+  });
+});
+
+test("agent session id and status persist on the review", () => {
+  const s = store();
+  const review = s.upsertReview({ projectId: "p1", changeRequestId: "42" });
+  s.setReviewAgentSessionId(review.id, "sess-1");
+  s.setReviewAgentStatus(review.id, "running");
+  const loaded = s.getReview(review.id)!;
+  assert.equal(loaded.agentSessionId, "sess-1");
+  assert.equal(loaded.agentStatus, "running");
+});

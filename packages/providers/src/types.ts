@@ -214,6 +214,7 @@ export interface Review {
   previewStatus: string | null;
   phase: ReviewPhase;
   agentSessionId: string | null;
+  agentStatus?: string | null;
   baselinePipelineId: number | null;
   submittedAt: string | null;
   externalRefs: ExternalRef[];
