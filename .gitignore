@@ -1,6 +1,7 @@
 node_modules/
 data/
 dist/
+.superpowers/
 .env
 data/sample-config.json
 .DS_Store
