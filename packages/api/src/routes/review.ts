@@ -3,7 +3,12 @@ import {
   issueChangeRequestToken,
   isProductionBootstrapToken,
 } from "@slopkit/roast-providers";
-import type { Comment } from "@slopkit/roast-providers";
+import type {
+  Comment,
+  ResolvedPlugins,
+  Review,
+  SinkReceipt,
+} from "@slopkit/roast-providers";
 import type { ProjectStore } from "../projects.js";
 import type { NewComment, ReviewStore } from "../reviews.js";
 import {
@@ -14,7 +19,8 @@ import {
   metaFromBody,
   resolveReviewContext,
 } from "../review-auth.js";
-import { deriveTrackingPhase } from "../services/phase.js";
+import type { ReviewContext } from "../review-auth.js";
+import { derivePhase, deriveTrackingPhase } from "../services/phase.js";
 
 function commentToWire(comment: Comment): Record<string, unknown> {
   return {
@@ -69,8 +75,33 @@ function readSessionId(
   ).trim();
 }
 
-export function createReviewRoutes(store: ProjectStore, reviewStore: ReviewStore) {
+function reviewToWire(review: Review): Record<string, unknown> {
+  return {
+    id: review.id,
+    projectId: review.projectId,
+    changeRequestId: review.changeRequestId,
+    title: review.title,
+    branch: review.branch,
+    previewUrl: review.previewUrl,
+    previewStatus: review.previewStatus,
+    phase: review.phase,
+    submittedAt: review.submittedAt,
+  };
+}
+
+export interface ReviewRouteOptions {
+  resolvePlugins?: (project: ReviewContext["project"]) => ResolvedPlugins;
+}
+
+export function createReviewRoutes(
+  store: ProjectStore,
+  reviewStore: ReviewStore,
+  options: ReviewRouteOptions = {},
+) {
   const app = new Hono();
+
+  const pluginsFor = (ctx: ReviewContext) =>
+    options.resolvePlugins ? options.resolvePlugins(ctx.project) : ctx.plugins;
 
   app.post("/submit", async (c) => {
     const body = await c.req.json<{ meta?: Record<string, unknown>; comments?: unknown[] }>();
@@ -87,18 +118,71 @@ export function createReviewRoutes(store: ProjectStore, reviewStore: ReviewStore
       return jsonResponse({ error: authz.error }, authz.status);
     }
 
-    const comments = Array.isArray(body.comments) ? body.comments : [];
-    if (comments.length === 0) {
+    const rawComments = Array.isArray(body.comments) ? body.comments : [];
+    if (rawComments.length === 0) {
       return jsonResponse({ error: "No comments to submit" }, 400);
     }
 
-    try {
-      const result = await ctx.provider.submitReview(meta, comments as never);
-      return jsonResponse({ ok: true, ...result });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Submit failed";
-      return jsonResponse({ error: message }, 502);
+    const submittedAt = new Date().toISOString();
+    const review = reviewStore.upsertReview({
+      projectId: ctx.project.id,
+      changeRequestId: meta.mrIid,
+      title: meta.mrUrl,
+      branch: meta.branch || null,
+      previewUrl: meta.previewUrl || null,
+      submittedAt,
+    });
+
+    const comments = reviewStore.addComments(review.id, rawComments.map(toNewComment));
+    for (const comment of comments) {
+      reviewStore.appendEvent({
+        reviewId: review.id,
+        commentId: comment.id,
+        type: "submitted",
+        actor: "reviewer",
+        plugin: null,
+        payload: { body: comment.body },
+      });
     }
+
+    const plugins = pluginsFor(ctx);
+    const receipts: SinkReceipt[] = [];
+    for (const sink of plugins.sinks) {
+      try {
+        const result = await sink.deliver(review, comments);
+        receipts.push(...result);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Delivery failed";
+        receipts.push({ plugin: "unknown", ok: false, error: message });
+      }
+    }
+
+    for (const receipt of receipts) {
+      reviewStore.appendEvent({
+        reviewId: review.id,
+        commentId: null,
+        type: receipt.ok ? "delivered" : "delivery_failed",
+        actor: "system",
+        plugin: receipt.plugin,
+        payload: receipt,
+      });
+      if (receipt.externalRef) {
+        reviewStore.upsertExternalRef("review", review.id, receipt.externalRef);
+      }
+    }
+
+    const status = plugins.status
+      ? await plugins.status.fetch(review).catch(() => undefined)
+      : undefined;
+    const phase = derivePhase(review, comments, status);
+    reviewStore.setReviewPhase(review.id, phase);
+
+    return jsonResponse({
+      ok: true,
+      phase,
+      review: reviewToWire({ ...review, phase }),
+      receipts,
+    });
   });
 
   app.get("/status", async (c) => {
