@@ -56,6 +56,19 @@ test("reply_to_comment creates a threaded agent comment", () => {
   assert.equal(reply.authorRole, "agent");
 });
 
+test("reply_to_comment refuses to reply to an agent reply", () => {
+  const c = ctx();
+  const [parent] = c.reviewStore.addComments(c.review.id, [
+    { pagePath: "/x", selector: "h1", body: "fix" },
+  ]);
+  const first = callReviewTool("reply_to_comment", { commentId: parent.id, body: "done" }, c);
+  assert.equal(first.ok, true);
+  const replyId = (first.structured as { commentId: string }).commentId;
+  const second = callReviewTool("reply_to_comment", { commentId: replyId, body: "again" }, c);
+  assert.equal(second.ok, false);
+  assert.equal(second.text, "cannot reply to an agent reply");
+});
+
 test("set_preview_url and request_preview_reload publish their signals", () => {
   const c = ctx();
   assert.equal(callReviewTool("set_preview_url", { url: "https://p.test", status: "ready" }, c).ok, true);

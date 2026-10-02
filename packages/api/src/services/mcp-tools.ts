@@ -59,6 +59,9 @@ export function callReviewTool(
     const body = asString(args.body);
     const parent = ownComment(ctx, commentId);
     if (!parent) return { ok: false, text: `comment not found: ${commentId}` };
+    if (parent.parentCommentId !== null) {
+      return { ok: false, text: "cannot reply to an agent reply" };
+    }
     if (!body) return { ok: false, text: "body is required" };
     const [reply] = ctx.reviewStore.addComments(ctx.review.id, [
       {
