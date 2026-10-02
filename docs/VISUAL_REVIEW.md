@@ -66,6 +66,15 @@ A connector carries an ACP session for a stdio agent or for an HTTP/WS endpoint 
 
 The agent can call back into Roast through the MCP tools to mark comments, reply (threaded), set the preview URL, and request a preview reload.
 
+### GitLab discussion sync
+
+Roast and GitLab stay in step both ways. Reading a review pulls new GitLab
+replies into the local thread, applies GitLab edits, and reflects discussion
+resolution. Replying to a comment, or setting a comment's status, pushes the
+change back: a reply becomes a GitLab note, and a status becomes discussion
+resolution. Roast is canonical — a comment you have edited locally is not
+overwritten by GitLab until your change is pushed.
+
 ## Embed
 
 See [embed.md](embed.md) for script attributes and push-mode caveats.

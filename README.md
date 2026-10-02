@@ -80,6 +80,9 @@ How the agent learns about the `roast` MCP server depends on the transport:
 Tools: `set_comment_status`, `reply_to_comment`, `set_preview_url`,
 `request_preview_reload`.
 
+Comments and their GitLab discussions sync both ways; see
+[GitLab discussion sync](docs/VISUAL_REVIEW.md#gitlab-discussion-sync).
+
 ## Project layout
 
 ```
