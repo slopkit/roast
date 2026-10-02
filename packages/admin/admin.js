@@ -480,7 +480,10 @@ function acpSettingsFromForm(form) {
     settings.workdirPath = workdirPath;
   }
   if (turnTimeoutMs) {
-    settings.turnTimeoutMs = Number(turnTimeoutMs);
+    const parsedTimeout = Number(turnTimeoutMs);
+    if (Number.isFinite(parsedTimeout)) {
+      settings.turnTimeoutMs = parsedTimeout;
+    }
   }
   return settings;
 }

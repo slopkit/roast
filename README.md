@@ -50,7 +50,7 @@ See [docs/embed.md](docs/embed.md) for the HTML script tag and CI token generati
 
 ## Agent sessions (ACP)
 
-Projects can add an ACP sink so that submitting comments starts a rig agent turn. Configure it in admin → **Integrations**; it needs a rig runtime **base URL**, a runtime **token**, and the **agent** to run.
+Projects can add an ACP sink so that submitting comments starts a rig agent turn. Configure it in admin → **Integrations**; it needs a rig runtime **base URL**, a runtime **token**, and the **agent** to run. If the agent connection drops, Roast reconnects on next use; there is no background reconnect loop in 2a.
 
 ## Project layout
 

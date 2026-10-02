@@ -42,7 +42,7 @@ Roast stores canonical reviews and composes capability plugins, but the only com
 Pure transport code; no SQLite.
 
 - `types.ts` — `AcpSettings`, `AcpSessionSpec`, `AcpClient`/`AcpConnection`, and the `AcpRuntimePort`.
-- `client.ts` — `RigAcpClient`: `createSession(spec)`, `connect(sessionId)`, and a JSON-RPC connection with `prompt`, `cancel`, `onUpdate`, `onClose`. Uses `fetch` for REST and the global `WebSocket` for the ACP stream, with `?token=` auth and reconnect backoff.
+- `client.ts` — `RigAcpClient`: `createSession(spec)`, `connect(sessionId)`, and a JSON-RPC connection with `prompt`, `cancel`, `onUpdate`, `onClose`. Uses `fetch` for REST and the global `WebSocket` for the ACP stream, with `?token=` auth and a handshake timeout; reconnects on next use.
 - `prompt.ts` — `renderReviewPrompt(review, comments, settings)`; a built-in template.
 - `plugin.ts` — `acpPlugin: ReviewPluginDefinition` with a settings schema and a `commentSink`.
 
@@ -62,7 +62,7 @@ export interface AcpRuntimePort {
   - `ensureSession(review, settings)`: create a rig session if `review.agent_session_id` is unset; persist it; connect the ACP WebSocket; subscribe.
   - Update handling: append each raw update via `ReviewStore.appendSessionEvent` and publish it to the review hub.
   - `prompt`/`cancel`: send over the connection, serialized per review, with a turn timeout.
-  - Reconnect with backoff; connection state published to the hub.
+  - Reconnect on next use; connection state published to the hub.
 - `packages/api/src/services/review-hub.ts` — in-process pub/sub: `subscribe(reviewId, listener)` / `publish(reviewId, message)`.
 - `packages/api/src/routes/acp.ts`:
   - `GET /v1/reviews/:id/ws?t=<token>` — WebSocket. Backlog: all `session_events`, then live. Server sends `{type:"event", event}`, `{type:"status", state}`, `{type:"error", message}`. Client sends `{type:"prompt", text}` and `{type:"cancel"}`.
@@ -133,7 +133,7 @@ No user-editable template in 2a.
   - `persistent`: `{ kind: "persistent", name: workdirName }`.
   - `host`: `{ kind: "host", path: workdirPath }`.
   - Store `reviews.agent_session_id`; open the ACP WebSocket; subscribe.
-- Reconnect with exponential backoff; on failure set `agent_status = "error"` and publish an error.
+- Reconnect on next use: a closed connection is dropped and re-established on the next prompt, reusing `agent_session_id` (no background backoff loop in 2a); on failure set `agent_status = "error"` and publish an error.
 - On reconnect, resume live updates only; Roast does not call `session/load` to backfill missed updates in 2a (documented gap; `session_events` is the durable record).
 - `session_events` is the source of truth for the browser backlog.
 
@@ -145,7 +145,7 @@ No user-editable template in 2a.
 
 ## Testing
 
-- `packages/providers`: prompt rendering; plugin settings validation; ACP client against a fake WebSocket/REST (connect, prompt, cancel, update callback, reconnect).
+- `packages/providers`: prompt rendering; plugin settings validation; ACP client against a fake WebSocket/REST (connect, prompt, cancel, update callback, handshake timeout, reconnect on next use).
 - `packages/api`: `ReviewStore` session-event append/list ordering; `AcpRuntime` with a fake `AcpClient` (session creation, event persistence, hub publish, timeout/cancel); the review WS route (backlog + live + prompt + auth rejection).
 - Integration: submit with an ACP sink starts a turn against a fake runtime and persists events.
 
