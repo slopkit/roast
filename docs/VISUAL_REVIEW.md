@@ -62,6 +62,8 @@ A project can add an ACP sink alongside its other comment sinks. When a reviewer
 
 The review WebSocket at `/v1/reviews/:id/ws?projectId=<id>&t=<token>` streams session events and status updates. Clients send `{type:"prompt", text}` to add a follow-up turn or `{type:"cancel"}` to stop the current one. The REST equivalents are `POST /v1/reviews/:id/prompt` and `POST /v1/reviews/:id/cancel`.
 
+A connector carries an ACP session for a stdio agent or for an HTTP/WS endpoint Roast cannot reach. Prompts submitted while no connector is connected are queued and delivered when one connects.
+
 ## Embed
 
 See [embed.md](embed.md) for script attributes and push-mode caveats.

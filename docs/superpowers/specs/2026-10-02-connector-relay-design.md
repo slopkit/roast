@@ -256,11 +256,13 @@ Roast → connector:
 
 | Type | Payload |
 |---|---|
-| `createSession` | `id`, `spec: AcpSessionSpec` |
+| `createSession` | `id`, `agent`, `workdir?` |
 | `attach` | `id`, `sessionId` |
 | `prompt` | `id`, `sessionId`, `text` |
 | `cancel` | `id`, `sessionId` |
 | `close` | `id`, `sessionId` |
+
+`createSession` carries only `{ agent, workdir? }`, matching the existing `AcpClient` seam; the connector needs nothing else from the spec.
 
 Connector → Roast:
 
