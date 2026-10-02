@@ -144,6 +144,38 @@ test("updating project plugins persists config and strips secrets from response"
   assert.equal(stored.plugins?.host?.settings.accessToken, "glpat-updated");
 });
 
+test("updating plugins rejects a missing sinks array", async () => {
+  const { app, store, headers } = makeApp();
+  const project = seedProject(store);
+
+  const response = await app.request(`/projects/${project.id}/plugins`, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ plugins: {} }),
+  });
+  assert.equal(response.status, 400);
+
+  const body = (await response.json()) as { error: string };
+  assert.equal(body.error, "plugins.sinks must be an array");
+});
+
+test("updating plugins accepts a minimal sinks-only config", async () => {
+  const { app, store, headers } = makeApp();
+  const project = seedProject(store);
+
+  const response = await app.request(`/projects/${project.id}/plugins`, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ plugins: { sinks: [{ plugin: "gitlab", settings: {} }] } }),
+  });
+  assert.equal(response.status, 200);
+
+  const body = (await response.json()) as { ok: boolean; plugins: ProjectPlugins };
+  assert.equal(body.ok, true);
+  assert.equal(body.plugins.sinks.length, 1);
+  assert.equal(body.plugins.sinks[0].plugin, "gitlab");
+});
+
 test("project list never includes the access token", async () => {
   const { app, store, headers } = makeApp();
   seedProject(store);

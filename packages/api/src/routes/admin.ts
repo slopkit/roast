@@ -129,14 +129,21 @@ function gitlabOAuthRedirectUri(c: Context): string {
   return `${requestOrigin(c)}${gitlabOAuthCallbackPath()}`;
 }
 
+const GITLAB_SECRET_KEYS = Object.entries(gitlabSettingsSchema)
+  .filter(([, field]) => "secret" in field && field.secret === true)
+  .map(([key]) => key);
+
 function redactPlugins(plugins: ProjectPlugins | undefined): ProjectPlugins | undefined {
   if (!plugins) return undefined;
-  const redact = (ref: PluginRef): PluginRef => ({
-    ...ref,
-    settings: Object.fromEntries(
-      Object.entries(ref.settings).filter(([key]) => key !== "accessToken" && key !== "token"),
-    ),
-  });
+  const redact = (ref: PluginRef): PluginRef => {
+    const secretKeys = ref.plugin === gitlabPlugin.id ? GITLAB_SECRET_KEYS : ["token"];
+    return {
+      ...ref,
+      settings: Object.fromEntries(
+        Object.entries(ref.settings).filter(([key]) => !secretKeys.includes(key)),
+      ),
+    };
+  };
   return {
     ...plugins,
     host: plugins.host ? redact(plugins.host) : undefined,
@@ -145,7 +152,7 @@ function redactPlugins(plugins: ProjectPlugins | undefined): ProjectPlugins | un
     files: plugins.files ? redact(plugins.files) : undefined,
     stateSync: plugins.stateSync ? redact(plugins.stateSync) : undefined,
     tokenIssuer: plugins.tokenIssuer ? redact(plugins.tokenIssuer) : undefined,
-    sinks: plugins.sinks.map(redact),
+    sinks: (plugins.sinks ?? []).map(redact),
   };
 }
 
@@ -347,6 +354,9 @@ export function createAdminRoutes(
       plugins?: ProjectPlugins;
       secrets?: Record<string, Record<string, unknown>>;
     }>();
+    if (body.plugins && !Array.isArray(body.plugins.sinks)) {
+      return jsonResponse({ error: "plugins.sinks must be an array" }, 400);
+    }
     const updated = store.update(
       c.req.param("id"),
       { plugins: body.plugins, pluginSecrets: body.secrets },
