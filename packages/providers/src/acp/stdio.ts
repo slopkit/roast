@@ -6,7 +6,7 @@ export interface StdioChild {
   stdin: Writable;
   stdout: Readable;
   kill(signal?: NodeJS.Signals): boolean;
-  on(event: "exit", listener: (code: number | null) => void): unknown;
+  on(event: "exit" | "error", listener: (arg: number | null | Error) => void): unknown;
 }
 
 export interface StdioAcpClientOptions {
@@ -76,23 +76,28 @@ export class StdioAcpClient implements AcpClient {
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => this.onData(session, chunk));
     child.on("exit", () => {
-      session.closed = true;
-      for (const request of session.pending.values()) {
-        request.reject(new Error("ACP process exited"));
-      }
-      session.pending.clear();
-      session.handlers?.onStatus("closed");
+      this.dispose(session, new Error("ACP process exited"), "closed");
+    });
+    child.on("error", (arg) => {
+      const error = arg instanceof Error ? arg : new Error(String(arg));
+      this.dispose(session, error, "error");
     });
 
-    await this.request(session, "initialize", { protocolVersion: 1, clientCapabilities: {} });
-    const result = (await this.request(session, "session/new", {
-      cwd: this.options.cwd ?? process.cwd(),
-      mcpServers: [],
-    })) as { sessionId?: string };
-    if (!result?.sessionId) throw new Error("session/new did not return a sessionId");
-    session.sessionId = result.sessionId;
-    this.sessions.set(result.sessionId, session);
-    return { sessionId: result.sessionId };
+    try {
+      await this.request(session, "initialize", { protocolVersion: 1, clientCapabilities: {} });
+      const result = (await this.request(session, "session/new", {
+        cwd: this.options.cwd ?? process.cwd(),
+        mcpServers: [],
+      })) as { sessionId?: string };
+      if (!result?.sessionId) throw new Error("session/new did not return a sessionId");
+      session.sessionId = result.sessionId;
+      this.sessions.set(result.sessionId, session);
+      return { sessionId: result.sessionId };
+    } catch (error) {
+      if (!session.closed) session.closed = true;
+      child.kill();
+      throw error;
+    }
   }
 
   connect(
@@ -118,12 +123,26 @@ export class StdioAcpClient implements AcpClient {
         this.notify(session, "session/cancel", { sessionId });
       },
       close: () => {
-        if (!session.closed) session.child.kill();
+        if (session.closed) return;
+        this.dispose(session, new Error("ACP connection closed"), "closed");
+        session.child.kill();
       },
     });
   }
 
+  private dispose(session: Session, error: Error, status: AcpConnectionStatus): void {
+    this.sessions.delete(session.sessionId);
+    const wasClosed = session.closed;
+    session.closed = true;
+    for (const pending of session.pending.values()) pending.reject(error);
+    session.pending.clear();
+    if (!wasClosed) session.handlers?.onStatus(status);
+  }
+
   private request(session: Session, method: string, params: unknown): Promise<unknown> {
+    if (session.closed || session.child.stdin.writable === false) {
+      return Promise.reject(new Error("ACP process is not running"));
+    }
     const id = session.nextId++;
     const timeoutMs = this.options.requestTimeoutMs ?? 120_000;
     return new Promise((resolve, reject) => {
@@ -141,7 +160,11 @@ export class StdioAcpClient implements AcpClient {
           reject(error);
         },
       });
-      this.write(session, { jsonrpc: "2.0", id, method, params });
+      if (!this.write(session, { jsonrpc: "2.0", id, method, params })) {
+        session.pending.delete(id);
+        clearTimeout(timer);
+        reject(new Error("ACP process is not running"));
+      }
     });
   }
 
@@ -149,9 +172,10 @@ export class StdioAcpClient implements AcpClient {
     this.write(session, { jsonrpc: "2.0", method, params });
   }
 
-  private write(session: Session, message: unknown): void {
-    if (session.child.stdin.writable === false) return;
+  private write(session: Session, message: unknown): boolean {
+    if (session.closed || session.child.stdin.writable === false) return false;
     session.child.stdin.write(`${JSON.stringify(message)}\n`);
+    return true;
   }
 
   private onData(session: Session, chunk: string): void {
