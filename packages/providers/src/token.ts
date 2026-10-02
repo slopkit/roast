@@ -4,6 +4,7 @@ export interface TokenPayload {
   pid: string;
   mr?: string;
   scope?: string;
+  audience?: string;
   exp: number;
 }
 
@@ -61,6 +62,27 @@ export function issueChangeRequestToken(
     },
     secret,
   );
+}
+
+export function issueMcpToken(
+  secret: string,
+  projectId: string,
+  changeRequestId: string,
+  ttlSeconds = 60 * 60 * 24 * 7,
+): string {
+  return signTokenPayload(
+    {
+      pid: String(projectId),
+      mr: String(changeRequestId),
+      audience: "mcp",
+      exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+    },
+    secret,
+  );
+}
+
+export function isMcpToken(auth: TokenPayload): boolean {
+  return auth.audience === "mcp";
 }
 
 export function issueProductionBootstrapToken(
