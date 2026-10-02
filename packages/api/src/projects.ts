@@ -1,5 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
-import type { ProjectRecord, ProviderKind } from "@slopkit/roast-providers";
+import type {
+  PluginRef,
+  ProjectPlugins,
+  ProjectRecord,
+  ProviderKind,
+} from "@slopkit/roast-providers";
 import { decryptSecret, encryptSecret, generateProjectId, generateReviewSecret } from "./crypto.js";
 
 export interface ProjectInput {
@@ -12,6 +17,8 @@ export interface ProjectInput {
   routeMap?: Record<string, string>;
   automationWebhookUrl?: string | null;
   cursorBotUsername?: string;
+  plugins?: ProjectPlugins;
+  pluginSecrets?: Record<string, Record<string, unknown>>;
 }
 
 interface ProjectRow {
@@ -27,8 +34,24 @@ interface ProjectRow {
   review_secret: string;
   automation_webhook_url: string | null;
   cursor_bot_username: string;
+  plugin_config_json: string;
+  plugin_secrets_enc: string;
   created_at: string;
   updated_at: string;
+}
+
+function mergeSecrets(
+  ref: PluginRef | undefined,
+  secrets: Record<string, Record<string, unknown>>,
+): PluginRef | undefined {
+  if (!ref) {
+    return undefined;
+  }
+  const pluginSecrets = secrets[ref.plugin];
+  if (!pluginSecrets) {
+    return ref;
+  }
+  return { ...ref, settings: { ...ref.settings, ...pluginSecrets } };
 }
 
 export class ProjectStore {
@@ -59,6 +82,7 @@ export class ProjectStore {
       )
     `);
     this.ensureOwnerColumn();
+    this.ensurePluginColumns();
   }
 
   private ensureOwnerColumn() {
@@ -68,14 +92,118 @@ export class ProjectStore {
     }
   }
 
-  private rowToRecord(row: ProjectRow, includeToken = true): ProjectRecord {
+  private ensurePluginColumns() {
+    const columns = this.db.prepare("PRAGMA table_info(projects)").all() as Array<{ name: string }>;
+    if (!columns.some((column) => column.name === "plugin_config_json")) {
+      this.db.exec("ALTER TABLE projects ADD COLUMN plugin_config_json TEXT NOT NULL DEFAULT ''");
+    }
+    if (!columns.some((column) => column.name === "plugin_secrets_enc")) {
+      this.db.exec("ALTER TABLE projects ADD COLUMN plugin_secrets_enc TEXT NOT NULL DEFAULT ''");
+    }
+    this.backfillPluginConfig();
+  }
+
+  private legacyPluginConfig(row: ProjectRow): ProjectPlugins {
+    const base: PluginRef = {
+      plugin: "gitlab",
+      settings: {
+        remoteUrl: row.remote_url,
+        remoteProjectId: row.remote_project_id,
+        projectPath: row.project_path,
+        cursorBotUsername: row.cursor_bot_username,
+        automationWebhookUrl: row.automation_webhook_url ?? "",
+      },
+    };
+    return {
+      host: base,
+      status: { plugin: "gitlab", settings: {} },
+      preview: { plugin: "gitlab", settings: {} },
+      files: { plugin: "gitlab", settings: {} },
+      stateSync: { plugin: "gitlab", settings: {} },
+      tokenIssuer: { plugin: "gitlab", settings: {} },
+      sinks: [{ plugin: "gitlab", settings: {} }],
+    };
+  }
+
+  private legacyPluginsFromInput(input: ProjectInput): ProjectPlugins {
+    const base: PluginRef = {
+      plugin: "gitlab",
+      settings: {
+        remoteUrl: input.remoteUrl.replace(/\/$/, ""),
+        remoteProjectId: input.remoteProjectId,
+        projectPath: input.projectPath,
+        cursorBotUsername: input.cursorBotUsername || "agentpol-bot",
+        automationWebhookUrl: input.automationWebhookUrl ?? "",
+      },
+    };
+    return {
+      host: base,
+      status: { plugin: "gitlab", settings: {} },
+      preview: { plugin: "gitlab", settings: {} },
+      files: { plugin: "gitlab", settings: {} },
+      stateSync: { plugin: "gitlab", settings: {} },
+      tokenIssuer: { plugin: "gitlab", settings: {} },
+      sinks: [{ plugin: "gitlab", settings: {} }],
+    };
+  }
+
+  private backfillPluginConfig() {
+    const rows = this.db
+      .prepare("SELECT * FROM projects WHERE plugin_config_json = ''")
+      .all() as unknown as ProjectRow[];
+    if (rows.length === 0) {
+      return;
+    }
+    const update = this.db.prepare(
+      "UPDATE projects SET plugin_config_json = ?, plugin_secrets_enc = ? WHERE id = ?",
+    );
+    for (const row of rows) {
+      const config = JSON.stringify(this.legacyPluginConfig(row));
+      const secrets = row.access_token_enc
+        ? encryptSecret(JSON.stringify({ gitlab: { accessToken: decryptSecret(row.access_token_enc, this.encryptionKey) } }), this.encryptionKey)
+        : "";
+      update.run(config, secrets, row.id);
+    }
+  }
+
+  private pluginConfigFromRow(row: ProjectRow): ProjectPlugins {
+    return row.plugin_config_json
+      ? (JSON.parse(row.plugin_config_json) as ProjectPlugins)
+      : this.legacyPluginConfig(row);
+  }
+
+  private pluginSecretsFromRow(row: ProjectRow): Record<string, Record<string, unknown>> {
+    return row.plugin_secrets_enc
+      ? (JSON.parse(decryptSecret(row.plugin_secrets_enc, this.encryptionKey)) as Record<
+          string,
+          Record<string, unknown>
+        >)
+      : {};
+  }
+
+  private rowToRecord(row: ProjectRow, includeSecrets = true): ProjectRecord {
+    const rawConfig = this.pluginConfigFromRow(row);
+    let plugins: ProjectPlugins = rawConfig;
+    if (includeSecrets && row.plugin_secrets_enc) {
+      const secrets = this.pluginSecretsFromRow(row);
+      plugins = {
+        ...rawConfig,
+        host: mergeSecrets(rawConfig.host, secrets),
+        status: mergeSecrets(rawConfig.status, secrets),
+        preview: mergeSecrets(rawConfig.preview, secrets),
+        files: mergeSecrets(rawConfig.files, secrets),
+        stateSync: mergeSecrets(rawConfig.stateSync, secrets),
+        tokenIssuer: mergeSecrets(rawConfig.tokenIssuer, secrets),
+        sinks: rawConfig.sinks.map((ref) => mergeSecrets(ref, secrets) ?? ref),
+      };
+    }
     return {
       id: row.id,
       provider: row.provider,
       remoteUrl: row.remote_url,
       remoteProjectId: row.remote_project_id,
       projectPath: row.project_path,
-      accessToken: includeToken
+      accessToken: includeSecrets
         ? decryptSecret(row.access_token_enc, this.encryptionKey)
         : "",
       allowedOrigins: JSON.parse(row.allowed_origins_json) as string[],
@@ -83,6 +211,7 @@ export class ProjectStore {
       reviewSecret: row.review_secret,
       automationWebhookUrl: row.automation_webhook_url,
       cursorBotUsername: row.cursor_bot_username,
+      plugins,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -133,6 +262,11 @@ export class ProjectStore {
     const now = new Date().toISOString();
     const id = generateProjectId();
     const reviewSecret = generateReviewSecret();
+    const plugins = input.plugins ?? this.legacyPluginsFromInput(input);
+    const pluginSecrets = encryptSecret(
+      JSON.stringify(input.pluginSecrets ?? { gitlab: { accessToken: input.accessToken ?? "" } }),
+      this.encryptionKey,
+    );
     const record: ProjectRow = {
       id,
       owner_id: ownerId || null,
@@ -146,6 +280,8 @@ export class ProjectStore {
       review_secret: reviewSecret,
       automation_webhook_url: input.automationWebhookUrl ?? null,
       cursor_bot_username: input.cursorBotUsername || "agentpol-bot",
+      plugin_config_json: JSON.stringify(plugins),
+      plugin_secrets_enc: pluginSecrets,
       created_at: now,
       updated_at: now,
     };
@@ -156,11 +292,13 @@ export class ProjectStore {
           id, owner_id, provider, remote_url, remote_project_id, project_path,
           access_token_enc, allowed_origins_json, route_map_json,
           review_secret, automation_webhook_url, cursor_bot_username,
+          plugin_config_json, plugin_secrets_enc,
           created_at, updated_at
         ) VALUES (
           ?, ?, ?, ?, ?, ?,
           ?, ?, ?,
           ?, ?, ?,
+          ?, ?,
           ?, ?
         )`,
       )
@@ -177,6 +315,8 @@ export class ProjectStore {
         record.review_secret,
         record.automation_webhook_url,
         record.cursor_bot_username,
+        record.plugin_config_json,
+        record.plugin_secrets_enc,
         record.created_at,
         record.updated_at,
       );
@@ -190,10 +330,29 @@ export class ProjectStore {
       return null;
     }
 
+    const row = this.db.prepare("SELECT * FROM projects WHERE id = ?").get(id) as unknown as
+      | ProjectRow
+      | undefined;
+    if (!row) {
+      return null;
+    }
+
     const now = new Date().toISOString();
     const accessTokenEnc = input.accessToken
       ? encryptSecret(input.accessToken, this.encryptionKey)
       : encryptSecret(existing.accessToken, this.encryptionKey);
+
+    const plugins = input.plugins ?? this.pluginConfigFromRow(row);
+    const secrets = this.pluginSecretsFromRow(row);
+    if (input.pluginSecrets) {
+      for (const [plugin, values] of Object.entries(input.pluginSecrets)) {
+        secrets[plugin] = { ...secrets[plugin], ...values };
+      }
+    }
+    if (input.accessToken) {
+      secrets.gitlab = { ...secrets.gitlab, accessToken: input.accessToken };
+    }
+    const pluginSecretsEnc = encryptSecret(JSON.stringify(secrets), this.encryptionKey);
 
     this.db
       .prepare(
@@ -207,6 +366,8 @@ export class ProjectStore {
           route_map_json = ?,
           automation_webhook_url = ?,
           cursor_bot_username = ?,
+          plugin_config_json = ?,
+          plugin_secrets_enc = ?,
           updated_at = ?
         WHERE id = ?`,
       )
@@ -222,6 +383,8 @@ export class ProjectStore {
           ? input.automationWebhookUrl
           : existing.automationWebhookUrl,
         input.cursorBotUsername ?? existing.cursorBotUsername,
+        JSON.stringify(plugins),
+        pluginSecretsEnc,
         now,
         id,
       );
