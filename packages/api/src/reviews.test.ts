@@ -1,0 +1,70 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ReviewStore } from "./reviews.js";
+
+function store() {
+  const dir = mkdtempSync(join(tmpdir(), "roast-reviews-"));
+  return new ReviewStore(join(dir, "test.db"));
+}
+
+test("upsertReview is idempotent by project + change request", () => {
+  const s = store();
+  const first = s.upsertReview({ projectId: "p1", changeRequestId: "42", title: "One" });
+  const second = s.upsertReview({ projectId: "p1", changeRequestId: "42", title: "Two" });
+  assert.equal(first.id, second.id);
+  assert.equal(second.title, "Two");
+  assert.equal(s.listReviews("p1").length, 1);
+});
+
+test("submitted comments and drafts are separated by status and session", () => {
+  const s = store();
+  const review = s.upsertReview({ projectId: "p1", changeRequestId: "42" });
+
+  s.setDraftComments("p1", "42", "rs-1", [
+    { id: "c1", pagePath: "/", selector: "h1", body: "draft" },
+  ]);
+  assert.equal(s.listDraftComments("p1", "42", "rs-1").length, 1);
+  assert.equal(s.listComments(review.id).length, 0);
+
+  const added = s.addComments(review.id, [
+    { id: "c2", pagePath: "/", selector: "h1", body: "submitted" },
+  ]);
+  assert.equal(added.length, 1);
+  assert.equal(added[0].status, "submitted");
+  assert.equal(s.listComments(review.id).length, 1);
+
+  s.deleteDraftComments("p1", "42", "rs-1");
+  assert.equal(s.listDraftComments("p1", "42", "rs-1").length, 0);
+});
+
+test("comment status transitions and events persist", () => {
+  const s = store();
+  const review = s.upsertReview({ projectId: "p1", changeRequestId: "42" });
+  s.addComments(review.id, [{ id: "c1", pagePath: "/", selector: "h1", body: "x" }]);
+  s.updateCommentStatus("c1", "fixed");
+  assert.equal(s.listComments(review.id)[0].status, "fixed");
+
+  const event = s.appendEvent({
+    reviewId: review.id,
+    commentId: "c1",
+    type: "status_changed",
+    actor: "agent",
+    plugin: null,
+    payload: { to: "fixed" },
+  });
+  assert.equal(event.type, "status_changed");
+  assert.equal(s.listEvents(review.id).length, 1);
+});
+
+test("external refs upsert idempotently", () => {
+  const s = store();
+  const review = s.upsertReview({ projectId: "p1", changeRequestId: "42" });
+  s.upsertExternalRef("review", review.id, { plugin: "gitlab", kind: "mr", id: "42" });
+  s.upsertExternalRef("review", review.id, { plugin: "gitlab", kind: "mr", id: "42", url: "u" });
+  const refs = s.listExternalRefs("review", review.id);
+  assert.equal(refs.length, 1);
+  assert.equal(refs[0].url, "u");
+});
