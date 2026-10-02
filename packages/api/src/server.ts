@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createNodeWebSocket } from "@hono/node-ws";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { ConnectorAcpClient, HttpAcpClient } from "@slopkit/roast-providers";
+import { ConnectorAcpClient, HttpAcpClient, MCP_ENDPOINT } from "@slopkit/roast-providers";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import {
@@ -71,6 +71,7 @@ const acpRuntime = createAcpRuntime({
   projectStore: store,
   hub,
   connectors: connectorRegistry,
+  mcpUrl: `${publicOrigin}${MCP_ENDPOINT}`,
   clientFor: (settings, projectId) => {
     if (settings.transport === "connector") {
       const socket = connectorRegistry.socketFor(projectId);

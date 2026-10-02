@@ -7,6 +7,7 @@ import type {
   AcpClient,
   AcpConnection,
   AcpConnectionStatus,
+  AcpCreateSessionInput,
   AcpSessionSpec,
 } from "@slopkit/roast-providers";
 import { ReviewStore } from "../reviews.js";
@@ -29,9 +30,11 @@ function fixture() {
     async cancel() {},
     close() {},
   };
+  const createSessionInputs: AcpCreateSessionInput[] = [];
   const client: AcpClient = {
-    async createSession() {
+    async createSession(input) {
       createSessionCalls += 1;
+      createSessionInputs.push(input);
       return { sessionId: "sess-1" };
     },
     async connect(_id, handlers) {
@@ -45,7 +48,12 @@ function fixture() {
   const review = reviewStore.upsertReview({ projectId: "p1", changeRequestId: "42" });
   const runtime = createAcpRuntime({ reviewStore, hub, clientFor: () => client });
   const spec = {
-    project: { remoteUrl: "https://git/repo.git" },
+    project: {
+      id: "p1",
+      remoteUrl: "https://git/repo.git",
+      reviewSecret: "secret",
+      remoteProjectId: "9",
+    },
     review,
     settings: { baseUrl: "https://rig.test", token: "t", agent: "a" },
   } as unknown as AcpSessionSpec;
@@ -59,6 +67,9 @@ function fixture() {
     statuses,
     createSessionCalls: () => createSessionCalls,
     connectCalls: () => connectCalls,
+    runtimeWithMcp: (mcpUrl: string) =>
+      createAcpRuntime({ reviewStore, hub, clientFor: () => client, mcpUrl }),
+    lastCreateSession: () => createSessionInputs[createSessionInputs.length - 1],
   };
 }
 
@@ -75,6 +86,17 @@ test("startTurn creates a session, persists it, and streams events", async () =>
   const events = f.reviewStore.listSessionEvents(f.review.id);
   assert.equal(events.length, 1);
   assert.ok(messages.some((m) => (m as { type: string }).type === "event"));
+});
+
+test("injects the MCP endpoint and token into new sessions", async () => {
+  const f = fixture();
+  const runtime = f.runtimeWithMcp("https://roast.test/mcp");
+  await runtime.startTurn(f.spec, "go");
+  const input = f.lastCreateSession();
+  assert.equal(input.env?.ROAST_MCP_URL, "https://roast.test/mcp");
+  assert.ok(input.env?.ROAST_MCP_TOKEN);
+  assert.equal(input.env?.ROAST_REVIEW_ID, f.review.id);
+  assert.equal(input.mcpServers?.[0]?.name, "roast");
 });
 
 test("prompt without a session rejects", async () => {

@@ -1,8 +1,13 @@
 import {
   acpSinkSettings,
+  issueMcpToken,
+  MCP_ENV,
+  MCP_PROXY_ARGS,
+  MCP_PROXY_COMMAND,
   type AcpClient,
   type AcpConnection,
   type AcpConnectionStatus,
+  type AcpMcpServer,
   type AcpRuntimePort,
   type AcpSessionSpec,
   type AcpSettings,
@@ -23,6 +28,7 @@ export interface AcpRuntimeOptions {
   projectStore?: Pick<ProjectStore, "get">;
   hub: ReviewHub;
   connectors?: ConnectorSockets;
+  mcpUrl?: string;
   clientFor(settings: AcpSettings, projectId: string): AcpClient | null;
 }
 
@@ -96,10 +102,33 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
           ? new AcpOfflineError()
           : new Error("ACP client unavailable");
       }
+      const mcpEnv: Record<string, string> | undefined = options.mcpUrl
+        ? {
+            [MCP_ENV.url]: options.mcpUrl,
+            [MCP_ENV.token]: issueMcpToken(
+              spec.project.reviewSecret,
+              spec.project.remoteProjectId,
+              spec.review.changeRequestId,
+            ),
+            [MCP_ENV.reviewId]: spec.review.id,
+          }
+        : undefined;
+      const mcpServers: AcpMcpServer[] | undefined = mcpEnv
+        ? [
+            {
+              name: "roast",
+              command: MCP_PROXY_COMMAND,
+              args: MCP_PROXY_ARGS,
+              env: mcpEnv,
+            },
+          ]
+        : undefined;
       const createSession = () =>
         client.createSession({
           agent: spec.settings.agent,
           workdir: workdirFor(spec),
+          ...(mcpEnv ? { env: mcpEnv } : {}),
+          ...(mcpServers ? { mcpServers } : {}),
         });
       let sessionId = reviewStore.getReview(reviewId)?.agentSessionId ?? "";
       const reusedSession = sessionId !== "";
