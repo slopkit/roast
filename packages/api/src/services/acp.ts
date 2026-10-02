@@ -75,6 +75,7 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
   const { reviewStore, hub, clientFor } = options;
   const sessions = new Map<string, SessionState>();
   const pending = new Map<string, Promise<SessionState>>();
+  const flushing = new Set<string>();
 
   function ensureSession(spec: AcpSessionSpec): Promise<SessionState> {
     const reviewId = spec.review.id;
@@ -213,6 +214,8 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
     for (const review of reviewStore.listPendingPromptReviews(projectId)) {
       const prompt = review.pendingPrompt;
       if (!prompt) continue;
+      if (flushing.has(review.id)) continue;
+      flushing.add(review.id);
       const spec: AcpSessionSpec = { project, review, settings };
       ensureSession(spec)
         .then((state) => {
@@ -225,6 +228,9 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
             type: "error",
             message: error instanceof Error ? error.message : "ACP flush failed",
           });
+        })
+        .finally(() => {
+          flushing.delete(review.id);
         });
     }
   }

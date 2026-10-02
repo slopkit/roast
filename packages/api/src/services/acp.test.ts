@@ -307,3 +307,69 @@ test("prompt queues when an in-flight session creation is offline", async () => 
   assert.equal(reviewStore.getReview(review.id)!.agentStatus, "queued");
   assert.equal(reviewStore.getReview(review.id)!.pendingPrompt, "queued text");
 });
+
+test("overlapping connects flush a pending prompt exactly once", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "roast-acp-flush-once-"));
+  const reviewStore = new ReviewStore(join(dir, "test.db"));
+  const hub = createReviewHub();
+  let clientAvailable = false;
+  let promptCalls = 0;
+  const connectListeners: Array<(projectId: string) => void> = [];
+  const connection: AcpConnection = {
+    async prompt() {
+      promptCalls += 1;
+      return { stopReason: "end_turn" };
+    },
+    async cancel() {},
+    close() {},
+  };
+  const client: AcpClient = {
+    async createSession() {
+      return { sessionId: "sess-1" };
+    },
+    async connect(_id, handlers) {
+      handlers.onStatus("open");
+      return connection;
+    },
+  };
+  const projectStore = {
+    get: (id: string) => ({
+      id,
+      remoteUrl: "https://git/repo.git",
+      plugins: { sinks: [{ plugin: "acp", settings: { transport: "connector" } }] },
+    }),
+  } as unknown as Pick<ProjectStore, "get">;
+  const connectors: ConnectorSockets = {
+    isOnline: () => clientAvailable,
+    socketFor: () => null,
+    onConnect: (listener) => {
+      connectListeners.push(listener);
+      return () => {};
+    },
+  };
+  const review = reviewStore.upsertReview({ projectId: "p1", changeRequestId: "42" });
+  const runtime = createAcpRuntime({
+    reviewStore,
+    hub,
+    projectStore,
+    connectors,
+    clientFor: (_settings, projectId) =>
+      projectId === "p1" && clientAvailable ? client : null,
+  });
+  const spec = {
+    project: { id: "p1", remoteUrl: "https://git/repo.git" },
+    review,
+    settings: { transport: "connector" },
+  } as unknown as AcpSessionSpec;
+
+  await runtime.startTurn(spec, "once");
+  clientAvailable = true;
+  connectListeners[0]("p1");
+  connectListeners[0]("p1");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(promptCalls, 1);
+  assert.equal(reviewStore.getReview(review.id)!.pendingPrompt, null);
+  assert.equal(reviewStore.getReview(review.id)!.agentSessionId, "sess-1");
+});
