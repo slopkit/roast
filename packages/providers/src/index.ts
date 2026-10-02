@@ -34,6 +34,8 @@ export type {
   AcpConnectionStatus,
 } from "./acp/types.js";
 export { HttpAcpClient } from "./acp/client.js";
+export { StdioAcpClient } from "./acp/stdio.js";
+export type { StdioAcpClientOptions, StdioChild } from "./acp/stdio.js";
 export * from "./gitlab/status-labels.js";
 export * from "./gitlab/discovery.js";
 export * from "./token.js";
