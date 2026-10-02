@@ -34,7 +34,9 @@ function run(config: ConnectorConfig): void {
     const socket = new WebSocket(url);
     const bridge = createConnectorBridge({
       client,
-      send: (event) => socket.send(JSON.stringify(event)),
+      send: (event) => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(event));
+      },
     });
 
     socket.addEventListener("open", () => {
@@ -48,7 +50,7 @@ function run(config: ConnectorConfig): void {
       } catch {
         return;
       }
-      void bridge.handle(message);
+      void bridge.handle(message).catch(() => {});
     });
     socket.addEventListener("close", () => {
       const delay = backoffDelay(attempt);
