@@ -288,36 +288,53 @@ function integrationsBlock() {
         </fieldset>
         <fieldset class="integrations-settings">
           <legend>ACP settings</legend>
-          <label>Rig runtime URL
-            <input name="acpBaseUrl" placeholder="https://rig.example.com">
-          </label>
-          <label>Runtime token
-            <span class="field-hint">Leave blank to keep the existing token</span>
-            <input name="acpToken" type="password" autocomplete="off" placeholder="…">
-          </label>
-          <label>Agent
-            <input name="acpAgent" placeholder="coder">
-          </label>
-          <label>Workdir mode
-            <select name="acpWorkdirMode">
-              <option value="">Default (clone)</option>
-              <option value="clone">clone</option>
-              <option value="persistent">persistent</option>
-              <option value="host">host</option>
+          <label>Transport
+            <select name="acpTransport">
+              <option value="http">HTTP/WS (direct)</option>
+              <option value="connector">Connector (outbound)</option>
             </select>
           </label>
-          <label>Repository URL
-            <input name="acpRepoUrl" placeholder="https://…">
-          </label>
-          <label>Persistent workdir
-            <input name="acpWorkdirName" placeholder="my-workdir">
-          </label>
-          <label>Host workdir path
-            <input name="acpWorkdirPath" placeholder="/workspace/repo">
-          </label>
-          <label>Turn timeout (ms)
-            <input name="acpTurnTimeoutMs" type="number" min="0" placeholder="180000">
-          </label>
+          <div data-acp-http>
+            <label>ACP HTTP/WS URL
+              <input name="acpBaseUrl" placeholder="https://acp.example.com">
+            </label>
+            <label>Runtime token
+              <span class="field-hint">Leave blank to keep the existing token</span>
+              <input name="acpToken" type="password" autocomplete="off" placeholder="…">
+            </label>
+            <label>Agent
+              <input name="acpAgent" placeholder="coder">
+            </label>
+            <label>Workdir mode
+              <select name="acpWorkdirMode">
+                <option value="">Default (clone)</option>
+                <option value="clone">clone</option>
+                <option value="persistent">persistent</option>
+                <option value="host">host</option>
+              </select>
+            </label>
+            <label>Repository URL
+              <input name="acpRepoUrl" placeholder="https://…">
+            </label>
+            <label>Persistent workdir
+              <input name="acpWorkdirName" placeholder="my-workdir">
+            </label>
+            <label>Host workdir path
+              <input name="acpWorkdirPath" placeholder="/workspace/repo">
+            </label>
+            <label>Turn timeout (ms)
+              <input name="acpTurnTimeoutMs" type="number" min="0" placeholder="180000">
+            </label>
+          </div>
+          <div data-acp-connector class="hidden">
+            <label>Connector token
+              <span class="field-hint">Generate a token, then start the connector with it</span>
+              <div style="display:flex;gap:.5rem;align-items:center;">
+                <input name="acpConnectorToken" readonly placeholder="Not generated">
+                <vk-button id="generate-connector-token" type="button">Generate</vk-button>
+              </div>
+            </label>
+          </div>
         </fieldset>
       </div>
     </details>
@@ -358,6 +375,11 @@ function applyPluginsToForm(form, plugins) {
   setField("acpWorkdirName", acp.workdirName);
   setField("acpWorkdirPath", acp.workdirPath);
   setField("acpTurnTimeoutMs", acp.turnTimeoutMs);
+  const acpTransport = form.querySelector('[name="acpTransport"]');
+  if (acpTransport) {
+    acpTransport.value = acp.transport || "http";
+  }
+  toggleAcpTransport(form);
   const workdirMode = form.querySelector('[name="acpWorkdirMode"]');
   if (workdirMode) {
     workdirMode.value = acp.workdirMode || "";
@@ -453,7 +475,11 @@ function pluginPayloadFromForm(form, fallback = {}) {
 
 function acpSettingsFromForm(form) {
   const read = (name) => String(form.querySelector(`[name="${name}"]`)?.value || "").trim();
-  const settings = {};
+  const transport = form.querySelector('[name="acpTransport"]')?.value || "http";
+  const settings = { transport };
+  if (transport === "connector") {
+    return settings;
+  }
   const baseUrl = read("acpBaseUrl");
   const agent = read("acpAgent");
   const repoUrl = read("acpRepoUrl");
@@ -486,6 +512,32 @@ function acpSettingsFromForm(form) {
     }
   }
   return settings;
+}
+
+function toggleAcpTransport(form) {
+  const transport = form.querySelector('[name="acpTransport"]')?.value || "http";
+  form.querySelector("[data-acp-http]")?.classList.toggle("hidden", transport === "connector");
+  form.querySelector("[data-acp-connector]")?.classList.toggle("hidden", transport !== "connector");
+}
+
+function wireAcpConnector(form, projectId) {
+  const select = form.querySelector('[name="acpTransport"]');
+  select?.addEventListener("change", () => toggleAcpTransport(form));
+  toggleAcpTransport(form);
+  form.querySelector("#generate-connector-token")?.addEventListener("click", async (event) => {
+    event.preventDefault();
+    const input = form.querySelector('[name="acpConnectorToken"]');
+    if (!projectId) {
+      if (input) input.value = "Save the project first, then generate";
+      return;
+    }
+    try {
+      const { token } = await api(`/projects/${projectId}/connector-token`, { method: "POST" });
+      if (input) input.value = token;
+    } catch (error) {
+      if (input) input.value = error.message;
+    }
+  });
 }
 
 function projectPickerField({ isEdit, project = null, disabled = true, placeholder = "Choose a project…" }) {
@@ -1145,6 +1197,7 @@ function openProjectModal(root, project = null) {
   submitBtn.textContent = project ? "Save changes" : "Create project";
   form.innerHTML = projectFormFields(project);
   wireGitlabProjectForm(form);
+  wireAcpConnector(form, project?.id || null);
   form.classList.remove("hidden");
   footer.classList.remove("hidden");
   submitBtn.variant = "primary";
