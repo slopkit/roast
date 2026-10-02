@@ -15,6 +15,7 @@ import {
 } from "./routes/acp.js";
 import { createAdminRoutes } from "./routes/admin.js";
 import { authorizeConnector, isConnectorHello } from "./routes/connector.js";
+import { createMcpRoutes } from "./routes/mcp.js";
 import { createOpenRoutes } from "./routes/open.js";
 import { createReviewRoutes } from "./routes/review.js";
 import { getBearerToken, jsonResponse } from "./review-auth.js";
@@ -99,6 +100,8 @@ app.use(
 );
 
 app.get("/health", (c) => c.json({ ok: true, service: "slopkit-roast" }));
+
+app.route("/", createMcpRoutes({ store, reviewStore, hub }));
 
 app.route("/v1", createReviewRoutes(store, reviewStore, { runtime: acpRuntime }));
 app.route("/v1", createAcpRoutes(acpDeps));
