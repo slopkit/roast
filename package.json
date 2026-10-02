@@ -12,10 +12,14 @@
   "scripts": {
     "dev": "tsx watch --env-file=.env packages/api/src/server.ts",
     "build": "npm run build -w @slopkit/roast-providers && npm run build -w @slopkit/roast-api",
-    "test": "exit 0",
+    "test": "npm run build -w @slopkit/roast-providers && node --import tsx --test \"packages/**/src/**/*.test.ts\"",
+    "test:watch": "npm run build -w @slopkit/roast-providers && node --import tsx --test --watch \"packages/**/src/**/*.test.ts\"",
     "start": "npm run start -w @slopkit/roast-api",
     "generate-token": "node scripts/generate-token.mjs",
     "sample:seed": "tsx scripts/seed-sample.ts",
     "sample": "npm run sample:seed && npm run dev"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.3"
   }
 }
