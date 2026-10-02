@@ -215,3 +215,95 @@ test("offline connector queues the prompt and flushes it on connect", async () =
   assert.equal(reviewStore.getReview(review.id)!.pendingPrompt, null);
   assert.equal(reviewStore.getReview(review.id)!.agentSessionId, "sess-1");
 });
+
+test("a failed flush keeps the pending prompt for the next connect", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "roast-acp-flush-retry-"));
+  const reviewStore = new ReviewStore(join(dir, "test.db"));
+  const hub = createReviewHub();
+  let clientAvailable = false;
+  let connectListener: ((projectId: string) => void) | null = null;
+  const connection: AcpConnection = {
+    async prompt() {
+      return { stopReason: "end_turn" };
+    },
+    async cancel() {},
+    close() {},
+  };
+  const client: AcpClient = {
+    async createSession() {
+      return { sessionId: "sess-1" };
+    },
+    async connect(_id, handlers) {
+      handlers.onStatus("open");
+      return connection;
+    },
+  };
+  const projectStore = {
+    get: (id: string) => ({
+      id,
+      remoteUrl: "https://git/repo.git",
+      plugins: { sinks: [{ plugin: "acp", settings: { transport: "connector" } }] },
+    }),
+  } as unknown as Pick<ProjectStore, "get">;
+  const connectors: ConnectorSockets = {
+    isOnline: () => clientAvailable,
+    socketFor: () => null,
+    onConnect: (listener) => {
+      connectListener = listener;
+      return () => {};
+    },
+  };
+  const review = reviewStore.upsertReview({ projectId: "p1", changeRequestId: "42" });
+  const runtime = createAcpRuntime({
+    reviewStore,
+    hub,
+    projectStore,
+    connectors,
+    clientFor: (_settings, projectId) =>
+      projectId === "p1" && clientAvailable ? client : null,
+  });
+  const spec = {
+    project: { id: "p1", remoteUrl: "https://git/repo.git" },
+    review,
+    settings: { transport: "connector" },
+  } as unknown as AcpSessionSpec;
+
+  await runtime.startTurn(spec, "retry me");
+  assert.equal(reviewStore.getReview(review.id)!.agentStatus, "queued");
+  assert.equal(reviewStore.getReview(review.id)!.pendingPrompt, "retry me");
+
+  connectListener!("p1");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(reviewStore.getReview(review.id)!.agentStatus, "queued");
+  assert.equal(reviewStore.getReview(review.id)!.pendingPrompt, "retry me");
+
+  clientAvailable = true;
+  connectListener!("p1");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(reviewStore.getReview(review.id)!.pendingPrompt, null);
+  assert.equal(reviewStore.getReview(review.id)!.agentSessionId, "sess-1");
+});
+
+test("prompt queues when an in-flight session creation is offline", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "roast-acp-prompt-offline-"));
+  const reviewStore = new ReviewStore(join(dir, "test.db"));
+  const hub = createReviewHub();
+  const review = reviewStore.upsertReview({ projectId: "p1", changeRequestId: "42" });
+  const runtime = createAcpRuntime({
+    reviewStore,
+    hub,
+    clientFor: () => null,
+  });
+  const spec = {
+    project: { id: "p1", remoteUrl: "https://git/repo.git" },
+    review,
+    settings: { transport: "connector" },
+  } as unknown as AcpSessionSpec;
+
+  const started = runtime.startTurn(spec, "first");
+  const queued = runtime.prompt(review.id, "queued text");
+  await Promise.all([started, queued]);
+
+  assert.equal(reviewStore.getReview(review.id)!.agentStatus, "queued");
+  assert.equal(reviewStore.getReview(review.id)!.pendingPrompt, "queued text");
+});

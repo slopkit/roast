@@ -213,12 +213,14 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
     for (const review of reviewStore.listPendingPromptReviews(projectId)) {
       const prompt = review.pendingPrompt;
       if (!prompt) continue;
-      reviewStore.setReviewPendingPrompt(review.id, null);
       const spec: AcpSessionSpec = { project, review, settings };
       ensureSession(spec)
-        .then((state) => enqueueTurn(state, prompt))
+        .then((state) => {
+          reviewStore.setReviewPendingPrompt(review.id, null);
+          enqueueTurn(state, prompt);
+        })
         .catch((error: unknown) => {
-          reviewStore.setReviewAgentStatus(review.id, "error");
+          reviewStore.setReviewAgentStatus(review.id, "queued");
           hub.publish(review.id, {
             type: "error",
             message: error instanceof Error ? error.message : "ACP flush failed",
@@ -248,7 +250,15 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
       if (!state) {
         const inFlight = pending.get(reviewId);
         if (!inFlight) throw new Error("No ACP session for review");
-        state = await inFlight;
+        try {
+          state = await inFlight;
+        } catch (error) {
+          if (error instanceof AcpOfflineError) {
+            queuePending(reviewId, text);
+            return { accepted: true };
+          }
+          throw error;
+        }
       }
       if (!state.connected) {
         try {
