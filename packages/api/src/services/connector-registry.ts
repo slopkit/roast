@@ -29,13 +29,15 @@ export function createConnectorRegistry(): ConnectorRegistry {
     register(projectId, raw) {
       const existing = entries.get(projectId);
       if (existing) {
-        existing.raw.close(4000, "replaced by a new connector");
         entries.delete(projectId);
+        existing.raw.close(4000, "replaced by a new connector");
+        for (const listener of existing.closeListeners) listener();
       }
       const messageListeners = new Set<(message: ConnectorMessage) => void>();
       const closeListeners = new Set<(error?: Error) => void>();
       const client: ConnectorSocket = {
         send(message) {
+          if (entries.get(projectId)?.raw !== raw) return;
           raw.send(JSON.stringify(message));
         },
         onMessage(listener) {

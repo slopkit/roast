@@ -5,11 +5,13 @@ import { createConnectorRegistry, type LiveSocket } from "./connector-registry.j
 class FakeRaw implements LiveSocket {
   sent: string[] = [];
   closed = false;
+  closeCode?: number;
   send(data: string) {
     this.sent.push(data);
   }
-  close() {
+  close(code?: number) {
     this.closed = true;
+    this.closeCode = code;
   }
 }
 
@@ -34,4 +36,32 @@ test("registers, routes messages, and unregisters a connector socket", () => {
 
   registry.handleClose("p1", raw);
   assert.equal(registry.isOnline("p1"), false);
+});
+
+test("replacing a connector closes and notifies the previous socket exactly once", () => {
+  const registry = createConnectorRegistry();
+  const firstRaw = new FakeRaw();
+  const first = registry.register("p1", firstRaw);
+  const closes: Array<Error | undefined> = [];
+  first.onClose((error) => closes.push(error));
+
+  const secondRaw = new FakeRaw();
+  const second = registry.register("p1", secondRaw);
+
+  assert.equal(firstRaw.closed, true);
+  assert.equal(firstRaw.closeCode, 4000);
+  assert.equal(closes.length, 1);
+  assert.equal(first.isOpen(), false);
+  assert.equal(registry.socketFor("p1"), second);
+  assert.equal(registry.isOnline("p1"), true);
+
+  first.send({ type: "hello", v: 1 });
+  assert.deepEqual(firstRaw.sent, []);
+
+  registry.handleClose("p1", firstRaw);
+  assert.equal(closes.length, 1);
+  assert.equal(registry.isOnline("p1"), true);
+
+  second.send({ type: "hello", v: 1 });
+  assert.deepEqual(JSON.parse(secondRaw.sent[0]), { type: "hello", v: 1 });
 });
