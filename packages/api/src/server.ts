@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createNodeWebSocket } from "@hono/node-ws";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { HttpAcpClient } from "@slopkit/roast-providers";
+import { ConnectorAcpClient, HttpAcpClient } from "@slopkit/roast-providers";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import {
@@ -14,6 +14,7 @@ import {
   reviewWsOpen,
 } from "./routes/acp.js";
 import { createAdminRoutes } from "./routes/admin.js";
+import { authorizeConnector, isConnectorHello } from "./routes/connector.js";
 import { createOpenRoutes } from "./routes/open.js";
 import { createReviewRoutes } from "./routes/review.js";
 import { getBearerToken, jsonResponse } from "./review-auth.js";
@@ -22,6 +23,7 @@ import { ensureSampleProject, sampleConfigPath } from "./ensure-sample.js";
 import { formatGitLabOAuthStartupLog } from "./gitlab-oauth.js";
 import { ProjectStore } from "./projects.js";
 import { createAcpRuntime } from "./services/acp.js";
+import { createConnectorRegistry } from "./services/connector-registry.js";
 import { createReviewHub } from "./services/review-hub.js";
 import { UserStore } from "./users.js";
 
@@ -62,13 +64,19 @@ const userStore = new UserStore(databasePath);
 ensureSampleProject(store, { databasePath, publicOrigin });
 
 const hub = createReviewHub();
+const connectorRegistry = createConnectorRegistry();
 const acpRuntime = createAcpRuntime({
   reviewStore,
+  projectStore: store,
   hub,
-  clientFor: (settings) => new HttpAcpClient({
-    baseUrl: settings.baseUrl ?? "",
-    token: settings.token ?? "",
-  }),
+  connectors: connectorRegistry,
+  clientFor: (settings, projectId) => {
+    if (settings.transport === "connector") {
+      const socket = connectorRegistry.socketFor(projectId);
+      return socket ? new ConnectorAcpClient({ socket }) : null;
+    }
+    return new HttpAcpClient({ baseUrl: settings.baseUrl ?? "", token: settings.token ?? "" });
+  },
 });
 
 const app = new Hono();
@@ -121,6 +129,41 @@ app.get(
       onClose() {
         unsubscribe?.();
         unsubscribe = null;
+      },
+    };
+  }),
+);
+
+app.get(
+  "/v1/connector/ws",
+  async (c, next) => {
+    const auth = authorizeConnector(
+      store,
+      c.req.query("projectId") || "",
+      c.req.query("token") || "",
+    );
+    if (!auth.ok) return jsonResponse({ error: auth.error }, auth.status);
+    await next();
+  },
+  upgradeWebSocket((c) => {
+    const projectId = c.req.query("projectId") || "";
+    let registered = false;
+    return {
+      onMessage(event, ws) {
+        const raw = String(event.data);
+        if (!registered) {
+          if (!isConnectorHello(raw)) {
+            ws.close(4002, "protocol version mismatch");
+            return;
+          }
+          connectorRegistry.register(projectId, ws);
+          registered = true;
+          return;
+        }
+        connectorRegistry.handleMessage(projectId, ws, raw);
+      },
+      onClose(_event, ws) {
+        if (registered) connectorRegistry.handleClose(projectId, ws);
       },
     };
   }),
