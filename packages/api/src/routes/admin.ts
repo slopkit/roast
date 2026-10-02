@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
-import { createProvider, issueChangeRequestToken, listAccessibleGitLabProjects, normalizeGitLabUrl } from "@slopkit/roast-providers";
+import { createProvider, gitlabPlugin, gitlabSettingsSchema, issueChangeRequestToken, listAccessibleGitLabProjects, normalizeGitLabUrl } from "@slopkit/roast-providers";
+import type { PluginRef, ProjectPlugins } from "@slopkit/roast-providers";
 import {
   adminSessionMiddleware,
   clearAdminSessionCookie,
@@ -126,6 +127,26 @@ function gitlabOAuthCallbackPath() {
 
 function gitlabOAuthRedirectUri(c: Context): string {
   return `${requestOrigin(c)}${gitlabOAuthCallbackPath()}`;
+}
+
+function redactPlugins(plugins: ProjectPlugins | undefined): ProjectPlugins | undefined {
+  if (!plugins) return undefined;
+  const redact = (ref: PluginRef): PluginRef => ({
+    ...ref,
+    settings: Object.fromEntries(
+      Object.entries(ref.settings).filter(([key]) => key !== "accessToken" && key !== "token"),
+    ),
+  });
+  return {
+    ...plugins,
+    host: plugins.host ? redact(plugins.host) : undefined,
+    status: plugins.status ? redact(plugins.status) : undefined,
+    preview: plugins.preview ? redact(plugins.preview) : undefined,
+    files: plugins.files ? redact(plugins.files) : undefined,
+    stateSync: plugins.stateSync ? redact(plugins.stateSync) : undefined,
+    tokenIssuer: plugins.tokenIssuer ? redact(plugins.tokenIssuer) : undefined,
+    sinks: plugins.sinks.map(redact),
+  };
 }
 
 export function createAdminRoutes(
@@ -297,6 +318,45 @@ export function createAdminRoutes(
   });
 
   app.use("/*", adminSessionMiddleware());
+
+  app.get("/plugin-catalog", (c) => {
+    return jsonResponse({
+      ok: true,
+      plugins: [
+        {
+          id: gitlabPlugin.id,
+          capabilities: gitlabPlugin.capabilities,
+          settingsSchema: gitlabSettingsSchema,
+        },
+      ],
+    });
+  });
+
+  app.get("/projects/:id/plugins", (c) => {
+    const userId = sessionUserIdFromContext(c)!;
+    const project = store.get(c.req.param("id"), userId);
+    if (!project) {
+      return jsonResponse({ error: "Project not found" }, 404);
+    }
+    return jsonResponse({ ok: true, plugins: redactPlugins(project.plugins) });
+  });
+
+  app.put("/projects/:id/plugins", async (c) => {
+    const userId = sessionUserIdFromContext(c)!;
+    const body = await c.req.json<{
+      plugins?: ProjectPlugins;
+      secrets?: Record<string, Record<string, unknown>>;
+    }>();
+    const updated = store.update(
+      c.req.param("id"),
+      { plugins: body.plugins, pluginSecrets: body.secrets },
+      userId,
+    );
+    if (!updated) {
+      return jsonResponse({ error: "Project not found" }, 404);
+    }
+    return jsonResponse({ ok: true, plugins: redactPlugins(updated.plugins) });
+  });
 
   app.get("/projects", (c) => {
     const userId = sessionUserIdFromContext(c)!;

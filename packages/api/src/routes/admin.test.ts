@@ -1,0 +1,155 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createAdminRoutes } from "./admin.js";
+import { createAdminSession, SESSION_COOKIE } from "../admin-auth.js";
+import { ProjectStore } from "../projects.js";
+import { UserStore } from "../users.js";
+import type { ProjectPlugins } from "@slopkit/roast-providers";
+
+const KEY = "test-encryption-key";
+const OWNER = "user-1";
+
+function makeStores() {
+  const dir = mkdtempSync(join(tmpdir(), "roast-admin-"));
+  const store = new ProjectStore(join(dir, "projects.db"), KEY);
+  const userStore = new UserStore(join(dir, "users.db"));
+  return { store, userStore };
+}
+
+function makeApp() {
+  const { store, userStore } = makeStores();
+  const app = createAdminRoutes(store, userStore);
+  const session = createAdminSession(OWNER);
+  return { app, store, headers: { Cookie: `${SESSION_COOKIE}=${session}` } };
+}
+
+function seedProject(store: ProjectStore) {
+  return store.create(
+    {
+      provider: "gitlab",
+      remoteUrl: "https://gitlab.example.com",
+      remoteProjectId: "291",
+      projectPath: "group/site",
+      accessToken: "glpat-secret",
+      plugins: {
+        host: {
+          plugin: "gitlab",
+          settings: {
+            remoteUrl: "https://gitlab.example.com",
+            remoteProjectId: "291",
+            projectPath: "group/site",
+          },
+        },
+        sinks: [{ plugin: "gitlab", settings: {} }],
+      },
+    },
+    OWNER,
+  );
+}
+
+test("plugin catalog exposes gitlab capabilities and settings schema", async () => {
+  const { app, headers } = makeApp();
+  const response = await app.request("/plugin-catalog", { headers });
+  assert.equal(response.status, 200);
+
+  const body = (await response.json()) as {
+    ok: boolean;
+    plugins: Array<{ id: string; capabilities: string[]; settingsSchema: Record<string, unknown> }>;
+  };
+  assert.equal(body.ok, true);
+  assert.equal(body.plugins.length, 1);
+  assert.equal(body.plugins[0].id, "gitlab");
+  assert.ok(body.plugins[0].capabilities.includes("changeRequestHost"));
+  assert.ok(body.plugins[0].capabilities.includes("commentSink"));
+  assert.equal(
+    (body.plugins[0].settingsSchema.accessToken as { secret?: boolean }).secret,
+    true,
+  );
+});
+
+test("plugin catalog requires an admin session", async () => {
+  const { app } = makeApp();
+  const response = await app.request("/plugin-catalog");
+  assert.equal(response.status, 401);
+});
+
+test("project plugins response redacts the access token", async () => {
+  const { app, store, headers } = makeApp();
+  const project = seedProject(store);
+
+  const response = await app.request(`/projects/${project.id}/plugins`, { headers });
+  assert.equal(response.status, 200);
+
+  const body = (await response.json()) as { ok: boolean; plugins: ProjectPlugins };
+  assert.equal(body.ok, true);
+  assert.equal(body.plugins.host?.plugin, "gitlab");
+  assert.equal(body.plugins.host?.settings.accessToken, undefined);
+  assert.equal(body.plugins.sinks.length, 1);
+  assert.equal(body.plugins.sinks[0].settings.accessToken, undefined);
+});
+
+test("project plugins are only visible to the owning admin", async () => {
+  const { app, store } = makeApp();
+  const project = seedProject(store);
+  const otherSession = createAdminSession("user-2");
+
+  const response = await app.request(`/projects/${project.id}/plugins`, {
+    headers: { Cookie: `${SESSION_COOKIE}=${otherSession}` },
+  });
+  assert.equal(response.status, 404);
+});
+
+test("updating project plugins persists config and strips secrets from response", async () => {
+  const { app, store, headers } = makeApp();
+  const project = seedProject(store);
+
+  const plugins: ProjectPlugins = {
+    host: {
+      plugin: "gitlab",
+      settings: {
+        remoteUrl: "https://gitlab.example.com",
+        remoteProjectId: "291",
+        projectPath: "group/site",
+        cursorBotUsername: "new-agent",
+      },
+    },
+    tokenIssuer: { plugin: "gitlab", settings: {} },
+    sinks: [{ plugin: "gitlab", settings: {} }],
+  };
+
+  const response = await app.request(`/projects/${project.id}/plugins`, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      plugins,
+      secrets: { gitlab: { accessToken: "glpat-updated" } },
+    }),
+  });
+  assert.equal(response.status, 200);
+
+  const body = (await response.json()) as { ok: boolean; plugins: ProjectPlugins };
+  assert.equal(body.plugins.host?.settings.cursorBotUsername, "new-agent");
+  assert.equal(body.plugins.host?.settings.accessToken, undefined);
+  assert.equal(body.plugins.tokenIssuer?.plugin, "gitlab");
+
+  const persisted = await app.request(`/projects/${project.id}/plugins`, { headers });
+  const persistedBody = (await persisted.json()) as { plugins: ProjectPlugins };
+  assert.equal(persistedBody.plugins.host?.settings.cursorBotUsername, "new-agent");
+  assert.equal(persistedBody.plugins.host?.settings.accessToken, undefined);
+
+  const stored = store.get(project.id)!;
+  assert.equal(stored.plugins?.host?.settings.accessToken, "glpat-updated");
+});
+
+test("project list never includes the access token", async () => {
+  const { app, store, headers } = makeApp();
+  seedProject(store);
+  const response = await app.request("/projects", { headers });
+  const text = await response.text();
+  assert.equal(response.status, 200);
+  assert.equal(text.includes("accessToken"), false);
+  assert.equal(text.includes("glpat-secret"), false);
+});

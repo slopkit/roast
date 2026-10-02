@@ -204,6 +204,183 @@ function gitlabHost(remoteUrl) {
   }
 }
 
+let pluginCatalog = [];
+
+const PLUGIN_ROLES = [
+  { key: "host", label: "Change request host" },
+  { key: "status", label: "Status source" },
+  { key: "preview", label: "Preview source" },
+  { key: "files", label: "File source" },
+  { key: "stateSync", label: "State sync" },
+  { key: "tokenIssuer", label: "Token issuer" },
+  { key: "sinks", label: "Comment sink" },
+];
+
+async function fetchPluginCatalog() {
+  if (pluginCatalog.length > 0) {
+    return pluginCatalog;
+  }
+  try {
+    const data = await api("/plugin-catalog");
+    pluginCatalog = data.plugins || [];
+  } catch {
+    pluginCatalog = [];
+  }
+  return pluginCatalog;
+}
+
+function pluginOptionsHtml() {
+  return pluginCatalog
+    .map((plugin) => `<option value="${escapeHtml(plugin.id)}">${escapeHtml(plugin.id)}</option>`)
+    .join("");
+}
+
+function populatePluginSelects(form) {
+  form.querySelectorAll("[data-plugin-role]").forEach((select) => {
+    const current = select.value;
+    select.innerHTML = pluginOptionsHtml();
+    if (current && pluginCatalog.some((plugin) => plugin.id === current)) {
+      select.value = current;
+    }
+  });
+}
+
+function integrationsBlock() {
+  const roleFields = PLUGIN_ROLES.map(
+    (role) => `
+      <label>${escapeHtml(role.label)}
+        <select name="plugin-${role.key}" data-plugin-role="${role.key}">
+          ${pluginOptionsHtml()}
+        </select>
+      </label>
+    `,
+  ).join("");
+
+  return `
+    <details class="integrations">
+      <summary>Integrations</summary>
+      <div class="integrations-body">
+        <p class="auth-section-desc">Map each review capability to a plugin. GitLab is the only plugin available today.</p>
+        <div class="integrations-roles">
+          ${roleFields}
+        </div>
+        <fieldset class="integrations-settings">
+          <legend>GitLab settings</legend>
+          <label>GitLab URL
+            <input name="gitlabRemoteUrl" placeholder="${escapeHtml(defaultGitlabUrl)}">
+          </label>
+          <label>Project ID
+            <input name="gitlabRemoteProjectId" placeholder="291">
+          </label>
+          <label>Project path
+            <input name="gitlabProjectPath" placeholder="group/site">
+          </label>
+          <label>Access token
+            <span class="field-hint">Leave blank to keep the existing token</span>
+            <input name="gitlabAccessToken" type="password" autocomplete="off" placeholder="glpat-…">
+          </label>
+          <label>Agent username
+            <input name="gitlabCursorBotUsername" placeholder="agentpol-bot">
+          </label>
+          <label>Automation webhook
+            <input name="gitlabAutomationWebhookUrl" placeholder="https://…">
+          </label>
+        </fieldset>
+      </div>
+    </details>
+  `;
+}
+
+function applyPluginsToForm(form, plugins) {
+  if (!plugins) {
+    return;
+  }
+  for (const role of PLUGIN_ROLES) {
+    const select = form.querySelector(`[data-plugin-role="${role.key}"]`);
+    if (!select) {
+      continue;
+    }
+    const ref = role.key === "sinks" ? plugins.sinks?.[0] : plugins[role.key];
+    if (ref?.plugin) {
+      select.value = ref.plugin;
+    }
+  }
+  const settings = plugins.host?.settings || {};
+  const setField = (name, value) => {
+    const input = form.querySelector(`[name="${name}"]`);
+    if (input) {
+      input.value = value ?? "";
+    }
+  };
+  setField("gitlabRemoteUrl", settings.remoteUrl);
+  setField("gitlabRemoteProjectId", settings.remoteProjectId);
+  setField("gitlabProjectPath", settings.projectPath);
+  setField("gitlabCursorBotUsername", settings.cursorBotUsername);
+  setField("gitlabAutomationWebhookUrl", settings.automationWebhookUrl);
+}
+
+async function loadProjectPlugins(form, projectId) {
+  await fetchPluginCatalog();
+  populatePluginSelects(form);
+  try {
+    const { plugins } = await api(`/projects/${projectId}/plugins`);
+    applyPluginsToForm(form, plugins);
+  } catch {
+    // keep the catalog defaults if the project has no saved config
+  }
+}
+
+function gitlabSettingsFromForm(form, fallback = {}) {
+  const read = (name) => String(form.querySelector(`[name="${name}"]`)?.value || "").trim();
+  const settings = {};
+  const remoteUrl = read("gitlabRemoteUrl") || fallback.remoteUrl || "";
+  const remoteProjectId = read("gitlabRemoteProjectId") || fallback.remoteProjectId || "";
+  const projectPath = read("gitlabProjectPath") || fallback.projectPath || "";
+  const cursorBotUsername = read("gitlabCursorBotUsername");
+  const automationWebhookUrl = read("gitlabAutomationWebhookUrl");
+  if (remoteUrl) {
+    settings.remoteUrl = normalizeGitLabUrl(remoteUrl);
+  }
+  if (remoteProjectId) {
+    settings.remoteProjectId = remoteProjectId;
+  }
+  if (projectPath) {
+    settings.projectPath = projectPath;
+  }
+  if (cursorBotUsername) {
+    settings.cursorBotUsername = cursorBotUsername;
+  }
+  if (automationWebhookUrl) {
+    settings.automationWebhookUrl = automationWebhookUrl;
+  }
+  return settings;
+}
+
+function hasPluginSelection(form) {
+  return Boolean(form.querySelector('[data-plugin-role="host"]')?.value);
+}
+
+function pluginPayloadFromForm(form, fallback = {}) {
+  const plugins = { sinks: [] };
+  for (const role of PLUGIN_ROLES) {
+    const select = form.querySelector(`[data-plugin-role="${role.key}"]`);
+    const plugin = select?.value || "";
+    if (!plugin) {
+      continue;
+    }
+    const settings = plugin === "gitlab" ? gitlabSettingsFromForm(form, fallback) : {};
+    const ref = { plugin, settings };
+    if (role.key === "sinks") {
+      plugins.sinks.push(ref);
+    } else {
+      plugins[role.key] = ref;
+    }
+  }
+  const accessToken = String(form.querySelector('[name="gitlabAccessToken"]')?.value || "").trim();
+  const secrets = accessToken ? { gitlab: { accessToken } } : undefined;
+  return { plugins, secrets };
+}
+
 function projectPickerField({ isEdit, project = null, disabled = true, placeholder = "Choose a project…" }) {
   const options = project
     ? [{ value: String(project.remoteProjectId), label: project.projectPath }]
@@ -280,6 +457,7 @@ function projectFormFields(project = null) {
         <vk-button type="button" id="load-gitlab-projects" variant="secondary">Reload projects</vk-button>
       </div>
       ${projectPickerField({ isEdit: true, project, disabled: false })}
+      ${integrationsBlock()}
       <vk-callout id="form-error" variant="danger" class="hidden"></vk-callout>
       <div id="created-secret"></div>
     `;
@@ -343,6 +521,7 @@ function projectFormFields(project = null) {
     }
 
     ${projectPickerField({ isEdit: false, disabled: true })}
+    ${integrationsBlock()}
     <vk-callout id="form-error" variant="danger" class="hidden"></vk-callout>
     <div id="created-secret"></div>
   `;
@@ -648,6 +827,7 @@ function renderProjects(root, user) {
     }
   });
   loadProjects(root);
+  fetchPluginCatalog();
 
   if (root._gitlabOAuthReturn) {
     root._gitlabOAuthReturn = false;
@@ -862,6 +1042,12 @@ function openProjectModal(root, project = null) {
   footer.classList.remove("hidden");
   submitBtn.variant = "primary";
 
+  if (project) {
+    loadProjectPlugins(form, project.id);
+  } else if (pluginCatalog.length === 0) {
+    fetchPluginCatalog().then(() => populatePluginSelects(form));
+  }
+
   const existingHandler = form._submitHandler;
   if (existingHandler) {
     form.removeEventListener("submit", existingHandler);
@@ -886,6 +1072,15 @@ function openProjectModal(root, project = null) {
       const result = project
         ? await api(`/projects/${project.id}`, { method: "PUT", body: JSON.stringify(payload) })
         : await api("/projects", { method: "POST", body: JSON.stringify(payload) });
+
+      const savedId = result.project?.id;
+      if (savedId && hasPluginSelection(form)) {
+        const { plugins, secrets } = pluginPayloadFromForm(form, payload);
+        await api(`/projects/${savedId}/plugins`, {
+          method: "PUT",
+          body: JSON.stringify(secrets ? { plugins, secrets } : { plugins }),
+        });
+      }
 
       await loadProjects(root);
 
