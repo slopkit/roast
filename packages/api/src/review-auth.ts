@@ -1,6 +1,5 @@
 import type { Context } from "hono";
 import {
-  createProvider,
   isProductionBootstrapToken,
   resolveProjectPlugins,
   tokenMatchesProject,
@@ -13,7 +12,6 @@ import type { ProjectStore } from "./projects.js";
 
 export interface ReviewContext {
   project: NonNullable<ReturnType<ProjectStore["get"]>>;
-  provider: ReturnType<typeof createProvider>;
   plugins: ResolvedPlugins;
   auth: TokenPayload;
 }
@@ -44,7 +42,6 @@ export function resolveReviewContext(
 
   return {
     project,
-    provider: createProvider(project),
     plugins: resolveProjectPlugins(project),
     auth,
   };

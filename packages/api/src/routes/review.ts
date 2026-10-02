@@ -1,9 +1,5 @@
 import { Hono } from "hono";
-import {
-  issueChangeRequestToken,
-  isProductionBootstrapToken,
-  pickStatusLabel,
-} from "@slopkit/roast-providers";
+import { isProductionBootstrapToken, pickStatusLabel } from "@slopkit/roast-providers";
 import type {
   Comment,
   ResolvedPlugins,
@@ -21,7 +17,7 @@ import {
   resolveReviewContext,
 } from "../review-auth.js";
 import type { ReviewContext } from "../review-auth.js";
-import { derivePhase, deriveTrackingPhase } from "../services/phase.js";
+import { derivePhase } from "../services/phase.js";
 
 function commentToWire(comment: Comment): Record<string, unknown> {
   return {
@@ -104,6 +100,50 @@ export function createReviewRoutes(
 
   const pluginsFor = (ctx: ReviewContext) =>
     options.resolvePlugins ? options.resolvePlugins(ctx.project) : ctx.plugins;
+
+  function requireHost(plugins: ResolvedPlugins): Response | null {
+    if (!plugins.host) {
+      return jsonResponse({ error: "No change request host configured" }, 409);
+    }
+    return null;
+  }
+
+  async function handleDecision(
+    ctx: ReviewContext,
+    meta: ReturnType<typeof metaFromBody>,
+    isMerge: boolean,
+  ): Promise<Response> {
+    const plugins = pluginsFor(ctx);
+    const missing = requireHost(plugins);
+    if (missing) return missing;
+    const review = reviewStore.upsertReview({
+      projectId: ctx.project.id,
+      changeRequestId: meta.mrIid,
+      branch: meta.branch || null,
+    });
+    try {
+      if (isMerge) {
+        const current = await plugins.status!.fetch(review);
+        if (!current.approvedByAgent) {
+          return jsonResponse({ error: "Change request must be approved before merging" }, 409);
+        }
+        await plugins.host!.merge(review);
+      } else {
+        await plugins.host!.approve(review);
+      }
+      const hostStatus = plugins.status
+        ? await plugins.status.fetch(review).catch(() => undefined)
+        : undefined;
+      const comments = reviewStore.listComments(review.id);
+      const phase = derivePhase(review, comments, hostStatus);
+      reviewStore.setReviewPhase(review.id, phase);
+      return jsonResponse({ ok: true, phase, review: reviewToWire({ ...review, phase }) });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : isMerge ? "Merge failed" : "Approve failed";
+      return jsonResponse({ error: message }, 502);
+    }
+  }
 
   app.post("/submit", async (c) => {
     const body = await c.req.json<{ meta?: Record<string, unknown>; comments?: unknown[] }>();
@@ -328,18 +368,7 @@ export function createReviewRoutes(
       return jsonResponse({ error: authz.error }, authz.status);
     }
 
-    try {
-      const approval = await ctx.provider.approve(meta);
-      const status = await ctx.provider.fetchStatus(meta);
-      const review = await ctx.provider.fetchReviewState(meta, status.mr.labels);
-      const preview = await ctx.provider.fetchPreviewInfo(meta);
-      const baselinePipelineId = Number(review.baselinePipelineId || 0) || 0;
-      const phase = deriveTrackingPhase(status, { ...meta, baselinePipelineId: String(baselinePipelineId) }, review);
-      return jsonResponse({ ok: true, approval, phase, review, preview, ...status });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Approve failed";
-      return jsonResponse({ error: message }, 502);
-    }
+    return handleDecision(ctx, meta, false);
   });
 
   app.post("/merge", async (c) => {
@@ -357,26 +386,7 @@ export function createReviewRoutes(
       return jsonResponse({ error: authz.error }, authz.status);
     }
 
-    try {
-      const status = await ctx.provider.fetchStatus(meta);
-      if (!status.mr.approvedByCursor) {
-        return jsonResponse({ error: "Change request must be approved before merging" }, 409);
-      }
-      const merged = await ctx.provider.merge(meta);
-      const mergedStatus = await ctx.provider.fetchStatus(meta);
-      const review = await ctx.provider.fetchReviewState(meta, mergedStatus.mr.labels);
-      const preview = await ctx.provider.fetchPreviewInfo(meta);
-      const baselinePipelineId = Number(review.baselinePipelineId || 0) || 0;
-      const phase = deriveTrackingPhase(
-        mergedStatus,
-        { ...meta, baselinePipelineId: String(baselinePipelineId) },
-        review,
-      );
-      return jsonResponse({ ok: true, merged, phase, review, preview, ...mergedStatus });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Merge failed";
-      return jsonResponse({ error: message }, 502);
-    }
+    return handleDecision(ctx, meta, true);
   });
 
   app.post("/create-change-request", async (c) => {
@@ -398,8 +408,11 @@ export function createReviewRoutes(
     }
 
     const meta = metaFromBody(ctx.project, metaRaw);
+    const plugins = pluginsFor(ctx);
+    const missing = requireHost(plugins);
+    if (missing) return missing;
     try {
-      const created = await ctx.provider.createChangeRequest(meta, {
+      const created = await plugins.host!.create({
         title: body.title,
         pagePath: body.pagePath || meta.pagePath,
       });
@@ -434,8 +447,11 @@ export function createReviewRoutes(
     }
 
     const meta = metaFromBody(ctx.project, metaRaw);
+    const plugins = pluginsFor(ctx);
+    const missing = requireHost(plugins);
+    if (missing) return missing;
     try {
-      const created = await ctx.provider.createChangeRequest(meta, {
+      const created = await plugins.host!.create({
         title: body.title,
         pagePath: body.pagePath || meta.pagePath,
       });
@@ -475,32 +491,34 @@ export function createReviewRoutes(
       return jsonResponse({ error: "changeRequestId is required" }, 400);
     }
 
-    const meta = metaFromBody(ctx.project, {
-      projectId: ctx.project.remoteProjectId,
-      mrIid: changeRequestId,
-      gitlabUrl: body.gitlabUrl || body.remoteUrl,
+    const plugins = pluginsFor(ctx);
+    const review = reviewStore.upsertReview({
+      projectId: ctx.project.id,
+      changeRequestId,
     });
-
-    try {
-      const preview = await ctx.provider.fetchPreviewInfo(meta);
-      return jsonResponse({
-        ok: true,
-        token: issueChangeRequestToken(
-          ctx.project.reviewSecret,
-          ctx.project.remoteProjectId,
-          changeRequestId,
-        ),
-        branch: preview.branch,
-        title: preview.title,
-        mrUrl: preview.mrUrl,
-        previewUrl: preview.previewUrl,
-        previewStatus: preview.status,
-        deployed: preview.deployed,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Issue token failed";
-      return jsonResponse({ error: message }, 502);
+    const preview = plugins.preview
+      ? await plugins.preview.resolve(review)
+      : {
+          branch: review.branch ?? "",
+          title: review.title,
+          mrUrl: "",
+          previewUrl: review.previewUrl,
+          status: review.previewStatus,
+          deployed: false,
+        };
+    if (!plugins.tokenIssuer) {
+      return jsonResponse({ error: "No change request host configured" }, 409);
     }
+    return jsonResponse({
+      ok: true,
+      token: plugins.tokenIssuer.issue(review),
+      branch: preview.branch,
+      title: preview.title,
+      mrUrl: preview.mrUrl,
+      previewUrl: preview.previewUrl,
+      previewStatus: preview.status,
+      deployed: preview.deployed,
+    });
   });
 
   app.post("/review-link", async (c) => {
@@ -530,11 +548,15 @@ export function createReviewRoutes(
       );
     }
 
-    const token = issueChangeRequestToken(
-      ctx.project.reviewSecret,
-      ctx.project.remoteProjectId,
-      mrIid,
-    );
+    const plugins = pluginsFor(ctx);
+    if (!plugins.tokenIssuer) {
+      return jsonResponse({ error: "No change request host configured" }, 409);
+    }
+    const review = reviewStore.upsertReview({
+      projectId: ctx.project.id,
+      changeRequestId: mrIid,
+    });
+    const token = plugins.tokenIssuer.issue(review);
     const origin = new URL(c.req.url).origin;
     const linkParams = new URLSearchParams({ t: token });
     if (body.pagePath) {
@@ -567,19 +589,23 @@ export function createReviewRoutes(
       return jsonResponse({ error: "Token does not match change request" }, 403);
     }
 
-    const meta = metaFromBody(ctx.project, {
-      projectId: c.req.query("projectId") || ctx.auth.pid,
-      mrIid: changeRequestId,
-      gitlabUrl: c.req.query("gitlabUrl") || c.req.query("remoteUrl"),
+    const plugins = pluginsFor(ctx);
+    const review = reviewStore.upsertReview({
+      projectId: ctx.project.id,
+      changeRequestId,
     });
-
-    try {
-      const preview = await ctx.provider.fetchPreviewInfo(meta);
-      return jsonResponse({ ok: true, ...preview });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Preview URL lookup failed";
-      return jsonResponse({ error: message }, 502);
-    }
+    const preview = plugins.preview
+      ? await plugins.preview.resolve(review)
+      : {
+          previewUrl: review.previewUrl,
+          status: review.previewStatus,
+          deployed: false,
+          mrUrl: "",
+          branch: review.branch ?? "",
+          title: review.title,
+          state: "",
+        };
+    return jsonResponse({ ok: true, ...preview });
   });
 
   app.get("/change-requests", async (c) => {
@@ -589,13 +615,11 @@ export function createReviewRoutes(
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
 
-    try {
-      const items = await ctx.provider.listChangeRequests();
-      return jsonResponse({ ok: true, items });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "List change requests failed";
-      return jsonResponse({ error: message }, 502);
-    }
+    const plugins = pluginsFor(ctx);
+    const missing = requireHost(plugins);
+    if (missing) return missing;
+    const items = await plugins.host!.list();
+    return jsonResponse({ ok: true, items });
   });
 
   app.get("/mrs", async (c) => {
@@ -605,13 +629,11 @@ export function createReviewRoutes(
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
 
-    try {
-      const items = await ctx.provider.listChangeRequests();
-      return jsonResponse({ ok: true, items });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "List MRs failed";
-      return jsonResponse({ error: message }, 502);
-    }
+    const plugins = pluginsFor(ctx);
+    const missing = requireHost(plugins);
+    if (missing) return missing;
+    const items = await plugins.host!.list();
+    return jsonResponse({ ok: true, items });
   });
 
   app.get("/drafts", async (c) => {
@@ -739,17 +761,44 @@ export function createReviewRoutes(
     }
 
     const item = body.item ?? {};
-    try {
-      const result = await ctx.provider.removeComment(meta, {
-        id: String(item.id || ""),
-        discussionId: String(item.discussionId || ""),
-        resolved: Boolean(item.resolved),
-      });
-      return jsonResponse({ ok: true, ...result });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Remove comment failed";
-      return jsonResponse({ error: message }, 502);
+    const comment = reviewStore.getComment(String(item.id || ""));
+    if (!comment) {
+      return jsonResponse({ error: "Comment not found" }, 404);
     }
+    reviewStore.resolveComment(comment.id);
+    const plugins = pluginsFor(ctx);
+    for (const sink of plugins.sinks) {
+      await sink.remove(reviewStore.getReview(comment.reviewId)!, comment).catch(() => undefined);
+    }
+    return jsonResponse({ ok: true });
+  });
+
+  app.get("/reviews", (c) => {
+    const projectId = c.req.query("projectId") || "";
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    if ("error" in ctx) {
+      return jsonResponse({ error: ctx.error }, ctx.status);
+    }
+    const reviews = reviewStore.listReviews(ctx.project.id).map(reviewToWire);
+    return jsonResponse({ ok: true, reviews });
+  });
+
+  app.get("/reviews/:id", (c) => {
+    const projectId = c.req.query("projectId") || "";
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c));
+    if ("error" in ctx) {
+      return jsonResponse({ error: ctx.error }, ctx.status);
+    }
+    const review = reviewStore.getReview(c.req.param("id"));
+    if (!review || review.projectId !== ctx.project.id) {
+      return jsonResponse({ error: "Review not found" }, 404);
+    }
+    return jsonResponse({
+      ok: true,
+      review: reviewToWire(review),
+      comments: reviewStore.listComments(review.id).map(commentToWire),
+      events: reviewStore.listEvents(review.id),
+    });
   });
 
   return app;

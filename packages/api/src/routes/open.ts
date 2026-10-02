@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { readFileSync } from "node:fs";
+import type { PreviewInfo, Review } from "@slopkit/roast-providers";
 import type { ProjectStore } from "../projects.js";
 import { SAMPLE_REMOTE_PROJECT_ID, sampleConfigPath } from "../ensure-sample.js";
 import { publicOriginFromRequest } from "../request-origin.js";
@@ -7,9 +8,27 @@ import { appendReviewDeepLink, encodeReviewDeepLink, type ReviewDeepLinkConfig }
 import {
   authorizeChangeRequest,
   getBearerToken,
-  metaFromBody,
   resolveReviewContext,
 } from "../review-auth.js";
+
+function previewReview(projectId: string, changeRequestId: string): Review {
+  return {
+    id: "",
+    projectId,
+    changeRequestId,
+    title: "",
+    branch: null,
+    previewUrl: null,
+    previewStatus: null,
+    phase: "idle",
+    agentSessionId: null,
+    baselinePipelineId: null,
+    submittedAt: null,
+    externalRefs: [],
+    createdAt: "",
+    updatedAt: "",
+  };
+}
 
 function readSampleConfig(databasePath: string): { remoteProjectId?: string } | null {
   try {
@@ -186,12 +205,6 @@ export function createOpenRoutes(store: ProjectStore, databasePath: string) {
       return c.text(authz.error, authz.status as 403);
     }
 
-    const meta = metaFromBody(ctx.project, {
-      projectId: ctx.project.remoteProjectId,
-      mrIid,
-      gitlabUrl: ctx.project.remoteUrl,
-    });
-
     const deepLink: ReviewDeepLinkConfig = {
       apiUrl: origin,
       projectId: ctx.project.remoteProjectId,
@@ -210,9 +223,14 @@ export function createOpenRoutes(store: ProjectStore, databasePath: string) {
       return c.redirect(`${origin}/sample${encodeReviewDeepLink(deepLink)}`, 302);
     }
 
-    let preview;
+    const previewSource = ctx.plugins.preview;
+    if (!previewSource) {
+      return c.text("No preview source configured", 409);
+    }
+
+    let preview: PreviewInfo;
     try {
-      preview = await ctx.provider.fetchPreviewInfo(meta);
+      preview = await previewSource.resolve(previewReview(ctx.project.id, mrIid));
       if (preview.branch) {
         deepLink.branch = preview.branch;
       }
