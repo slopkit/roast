@@ -39,3 +39,7 @@ export function generateReviewSecret(): string {
 export function generateProjectId(): string {
   return randomBytes(8).toString("hex");
 }
+
+export function generateConnectorToken(): string {
+  return randomBytes(32).toString("base64url");
+}

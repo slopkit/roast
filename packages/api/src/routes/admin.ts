@@ -15,6 +15,7 @@ import {
 import type { ProjectStore } from "../projects.js";
 import { jsonResponse } from "../review-auth.js";
 import type { UserStore } from "../users.js";
+import { generateConnectorToken } from "../crypto.js";
 import { buildReviewOpenPath } from "../review-link.js";
 import { publicOriginFromRequest } from "../request-origin.js";
 import {
@@ -148,9 +149,10 @@ function secretKeysFor(pluginId: string): string[] {
     .map(([key]) => key);
 }
 
-function requiredNonSecretKeysFor(pluginId: string): string[] {
-  const schema = settingsSchemaFor(pluginId);
+function requiredNonSecretKeysFor(ref: PluginRef): string[] {
+  const schema = settingsSchemaFor(ref.plugin);
   if (!schema) return [];
+  if (ref.plugin === acpPlugin.id && ref.settings.transport === "connector") return [];
   return Object.entries(schema)
     .filter(([, field]) => field.required === true && field.secret !== true)
     .map(([key]) => key);
@@ -193,7 +195,7 @@ function validatePluginRef(
   if (!getPluginDefinition(ref.plugin)) {
     return `Unknown plugin "${ref.plugin}" for ${role}`;
   }
-  for (const key of requiredNonSecretKeysFor(ref.plugin)) {
+  for (const key of requiredNonSecretKeysFor(ref)) {
     const configured = String(ref.settings[key] ?? "");
     const fallback =
       ref.plugin === gitlabPlugin.id
@@ -638,6 +640,26 @@ export function createAdminRoutes(
       return jsonResponse({ error: "Project not found" }, 404);
     }
     return jsonResponse({ ok: true, reviewSecret: secret });
+  });
+
+  app.post("/projects/:id/connector-token", (c) => {
+    const userId = sessionUserIdFromContext(c)!;
+    const project = store.get(c.req.param("id"), userId);
+    if (!project) {
+      return jsonResponse({ error: "Project not found" }, 404);
+    }
+    const token = generateConnectorToken();
+    store.setConnectorToken(project.id, token);
+    return jsonResponse({ ok: true, token });
+  });
+
+  app.get("/projects/:id/connector", (c) => {
+    const userId = sessionUserIdFromContext(c)!;
+    const project = store.get(c.req.param("id"), userId);
+    if (!project) {
+      return jsonResponse({ error: "Project not found" }, 404);
+    }
+    return jsonResponse({ ok: true, configured: Boolean(store.getConnectorToken(project.id)) });
   });
 
   app.get("/projects/:id/secret", (c) => {

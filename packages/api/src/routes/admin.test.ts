@@ -340,6 +340,21 @@ test("updating plugins accepts the ACP payload the admin UI sends", async () => 
   assert.equal(stored.plugins?.sinks[0].settings.turnTimeoutMs, 180000);
 });
 
+test("mints a connector token and reports it as configured", async () => {
+  const { app, store, headers } = makeApp();
+  const project = seedProject(store);
+  const minted = await app.request(`/projects/${project.id}/connector-token`, {
+    method: "POST",
+    headers,
+  });
+  assert.equal(minted.status, 200);
+  const body = (await minted.json()) as { ok: boolean; token: string };
+  assert.ok(body.token.length > 20);
+
+  const state = await app.request(`/projects/${project.id}/connector`, { headers });
+  assert.deepEqual(await state.json(), { ok: true, configured: true });
+});
+
 test("project list never includes the access token", async () => {
   const { app, store, headers } = makeApp();
   seedProject(store);

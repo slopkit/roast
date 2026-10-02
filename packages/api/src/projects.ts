@@ -455,4 +455,27 @@ export class ProjectStore {
       .run(reviewSecret, new Date().toISOString(), id);
     return reviewSecret;
   }
+
+  getConnectorToken(id: string): string | null {
+    const row = this.db.prepare("SELECT * FROM projects WHERE id = ?").get(id) as
+      | ProjectRow
+      | undefined;
+    if (!row || !row.plugin_secrets_enc) return null;
+    const secrets = this.pluginSecretsFromRow(row);
+    const token = secrets.connector?.token;
+    return typeof token === "string" ? token : null;
+  }
+
+  setConnectorToken(id: string, token: string): boolean {
+    const row = this.db.prepare("SELECT * FROM projects WHERE id = ?").get(id) as
+      | ProjectRow
+      | undefined;
+    if (!row) return false;
+    const secrets = this.pluginSecretsFromRow(row);
+    secrets.connector = { ...secrets.connector, token };
+    this.db
+      .prepare("UPDATE projects SET plugin_secrets_enc = ?, updated_at = ? WHERE id = ?")
+      .run(encryptSecret(JSON.stringify(secrets), this.encryptionKey), new Date().toISOString(), id);
+    return true;
+  }
 }
