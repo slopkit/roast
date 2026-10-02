@@ -160,8 +160,7 @@ Responsibilities:
 
 1. Parse configuration (flags, optionally a config file). Required: Roast URL,
    `projectId`, `token`, and exactly one local target.
-2. Open the outbound WebSocket to Roast with the project and token; verify the
-   negotiated protocol version.
+2. Open the outbound WebSocket to Roast with the project and token.
 3. An `AcpClient` for the local target:
    - stdio mode: construct a `StdioAcpClient` for the configured command.
    - http mode: construct an `HttpAcpClient` against the configured HTTP/WS ACP
@@ -170,9 +169,9 @@ Responsibilities:
    (`createSession`, `attach`, `prompt`, `cancel`, `close`), call the local
    `AcpClient`, reply with `result`, and forward local `update`/`status` events
    upstream.
-5. Reconnect with exponential backoff and jitter on disconnect; re-verify the
-   protocol version on each connect. In-flight requests that were answered by a
-   dropped socket fail; the runtime's next use re-establishes the session.
+5. Reconnect with exponential backoff and jitter on disconnect. In-flight
+   requests that were answered by a dropped socket fail; the runtime's next use
+   re-establishes the session.
 
 Config shape (flags shown; a config file may set the same fields):
 
@@ -249,8 +248,8 @@ is a separate project secret minted by the admin route.
 
 ## Connector protocol
 
-Versioned. The connector sends `{type:"hello", v: 1}` on connect; Roast replies
-`{type:"hello", v: 1}` or closes on a mismatch.
+Versioned. The connector sends `{type:"hello", v: 1}` on connect; Roast enforces
+the version (closes on a mismatch) before registering the socket.
 
 Roast → connector:
 

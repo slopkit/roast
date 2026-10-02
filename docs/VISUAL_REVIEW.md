@@ -58,7 +58,7 @@ Legacy aliases `/v1/mrs/*` remain for existing website pipelines.
 
 ## Agent sessions (ACP)
 
-A project can add an ACP sink alongside its other comment sinks. When a reviewer submits comments, the ACP plugin starts a rig agent turn with a rendered review prompt, and the agent session is tracked per review.
+A project can add an ACP sink alongside its other comment sinks. When a reviewer submits comments, the ACP plugin starts an agent turn over Roast's native HTTP/WS ACP transport with a rendered review prompt, and the agent session is tracked per review.
 
 The review WebSocket at `/v1/reviews/:id/ws?projectId=<id>&t=<token>` streams session events and status updates. Clients send `{type:"prompt", text}` to add a follow-up turn or `{type:"cancel"}` to stop the current one. The REST equivalents are `POST /v1/reviews/:id/prompt` and `POST /v1/reviews/:id/cancel`.
 
