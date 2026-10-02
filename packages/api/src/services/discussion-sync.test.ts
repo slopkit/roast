@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import type { ResolvedPlugins } from "@slopkit/roast-providers";
+import { ReviewStore } from "../reviews.js";
+import { reconcileInbound } from "./discussion-sync.js";
+
+function pluginsWithNotes(notes: unknown[], replyCalls: unknown[]): ResolvedPlugins {
+  const sink = {
+    async deliver() {
+      return [];
+    },
+    async reply(_r: unknown, _p: unknown, reply: unknown) {
+      replyCalls.push(reply);
+      return { plugin: "gitlab", ok: true, externalRef: { plugin: "gitlab", kind: "note", id: "n-new" } };
+    },
+    async setResolution() {},
+    async remove() {},
+  };
+  return {
+    sinks: [sink],
+    stateSync: { async sync() { return { items: [], notes }; } },
+  } as unknown as ResolvedPlugins;
+}
+
+test("reconcileInbound imports a reply once and applies resolution", async () => {
+  const store = new ReviewStore(":memory:");
+  const review = store.upsertReview({ projectId: "p1", changeRequestId: "42" });
+  const [parent] = store.addComments(review.id, [
+    { pagePath: "/", selector: "body", body: "fix" },
+  ]);
+  store.addCommentExternalRef(parent.id, { plugin: "gitlab", kind: "discussion", id: "d1" });
+  store.setCommentLastSyncedAt(parent.id, "2026-01-01T00:00:00Z");
+
+  const notes = [
+    {
+      discussionId: "d1",
+      noteId: "n1",
+      body: "fix",
+      authorRole: "reviewer",
+      resolved: true,
+      updatedAt: "2026-01-02T00:00:00Z",
+      kind: "comment",
+      roostCommentId: parent.id,
+    },
+    {
+      discussionId: "d1",
+      noteId: "n2",
+      body: "done",
+      authorRole: "agent",
+      resolved: true,
+      updatedAt: "2026-01-02T00:00:00Z",
+      kind: "reply",
+    },
+  ];
+  const plugins = pluginsWithNotes(notes, []);
+
+  await reconcileInbound(plugins, store, review);
+  assert.equal(store.getComment(parent.id)!.status, "resolved");
+
+  const replies = store.listComments(review.id).filter((c) => c.parentCommentId === parent.id);
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0].body, "done");
+  assert.equal(replies[0].authorRole, "agent");
+
+  await reconcileInbound(plugins, store, review);
+  assert.equal(
+    store.listComments(review.id).filter((c) => c.parentCommentId === parent.id).length,
+    1,
+  );
+});
+
+test("reconcileInbound skips a locally modified comment", async () => {
+  const store = new ReviewStore(":memory:");
+  const review = store.upsertReview({ projectId: "p1", changeRequestId: "43" });
+  const [comment] = store.addComments(review.id, [
+    { pagePath: "/", selector: "body", body: "local edit" },
+  ]);
+  store.addCommentExternalRef(comment.id, { plugin: "gitlab", kind: "discussion", id: "d9" });
+  store.setCommentLastSyncedAt(comment.id, "2026-01-01T00:00:00Z");
+  store.setCommentBody(comment.id, "local newer");
+
+  const plugins = pluginsWithNotes(
+    [
+      {
+        discussionId: "d9",
+        noteId: "n9",
+        body: "external older",
+        authorRole: "reviewer",
+        resolved: false,
+        updatedAt: "2026-01-02T00:00:00Z",
+        kind: "comment",
+        roostCommentId: comment.id,
+      },
+    ],
+    [],
+  );
+  await reconcileInbound(plugins, store, review);
+  assert.equal(store.getComment(comment.id)!.body, "local newer");
+});
