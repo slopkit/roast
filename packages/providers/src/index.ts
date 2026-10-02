@@ -36,6 +36,17 @@ export type {
 export { HttpAcpClient } from "./acp/client.js";
 export { StdioAcpClient } from "./acp/stdio.js";
 export type { StdioAcpClientOptions, StdioChild } from "./acp/stdio.js";
+export {
+  CONNECTOR_PROTOCOL_VERSION,
+  ConnectorAcpClient,
+} from "./acp/connector-protocol.js";
+export type {
+  ConnectorRequest,
+  ConnectorEvent,
+  ConnectorHello,
+  ConnectorMessage,
+  ConnectorSocket,
+} from "./acp/connector-protocol.js";
 export * from "./gitlab/status-labels.js";
 export * from "./gitlab/discovery.js";
 export * from "./token.js";
