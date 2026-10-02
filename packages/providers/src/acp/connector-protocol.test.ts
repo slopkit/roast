@@ -169,3 +169,20 @@ test("connection.close is best-effort when the socket is offline", async () => {
   assert.equal(socket.sent.length, 0);
 });
 
+test("createSession forwards env and mcpServers", async () => {
+  const socket = new FakeSocket();
+  const client = new ConnectorAcpClient({ socket });
+  const created = client.createSession({
+    agent: "coder",
+    env: { ROAST_MCP_TOKEN: "tok" },
+    mcpServers: [{ name: "roast", command: "npx", args: ["-y", "@slopkit/roast-mcp"] }],
+  });
+  const request = socket.sent.at(-1) as { id: string; env?: unknown; mcpServers?: unknown };
+  assert.deepEqual(request.env, { ROAST_MCP_TOKEN: "tok" });
+  assert.deepEqual(request.mcpServers, [
+    { name: "roast", command: "npx", args: ["-y", "@slopkit/roast-mcp"] },
+  ]);
+  socket.receive({ type: "result", id: request.id, ok: true, result: { sessionId: "s1" } });
+  await created;
+});
+

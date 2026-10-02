@@ -1,6 +1,11 @@
 import { spawn as nodeSpawn } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
-import type { AcpClient, AcpConnection, AcpConnectionStatus } from "./types.js";
+import type {
+  AcpClient,
+  AcpConnection,
+  AcpConnectionStatus,
+  AcpCreateSessionInput,
+} from "./types.js";
 
 export interface StdioChild {
   stdin: Writable;
@@ -48,10 +53,7 @@ export class StdioAcpClient implements AcpClient {
     this.options = options;
   }
 
-  async createSession(_input: {
-    agent: string;
-    workdir?: Record<string, unknown>;
-  }): Promise<{ sessionId: string }> {
+  async createSession(input: AcpCreateSessionInput): Promise<{ sessionId: string }> {
     const spawnFn =
       this.options.spawn ??
       ((command, args, options) =>
@@ -62,7 +64,7 @@ export class StdioAcpClient implements AcpClient {
         }) as unknown as StdioChild);
     const child = spawnFn(this.options.command, this.options.args ?? [], {
       cwd: this.options.cwd,
-      env: { ...process.env, ...this.options.env },
+      env: { ...process.env, ...this.options.env, ...input.env },
     });
     const session: Session = {
       child,
@@ -87,7 +89,7 @@ export class StdioAcpClient implements AcpClient {
       await this.request(session, "initialize", { protocolVersion: 1, clientCapabilities: {} });
       const result = (await this.request(session, "session/new", {
         cwd: this.options.cwd ?? process.cwd(),
-        mcpServers: [],
+        mcpServers: input.mcpServers ?? [],
       })) as { sessionId?: string };
       if (!result?.sessionId) throw new Error("session/new did not return a sessionId");
       session.sessionId = result.sessionId;

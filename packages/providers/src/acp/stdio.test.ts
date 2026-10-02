@@ -139,6 +139,34 @@ test("close is idempotent and removes the session", async () => {
   );
 });
 
+test("createSession sends mcpServers and spawns with env", async () => {
+  const seenSpawns: Array<{ env?: NodeJS.ProcessEnv }> = [];
+  const child = new FakeChild((method, params) => {
+    if (method === "initialize") return { protocolVersion: 1 };
+    if (method === "session/new") {
+      seenSpawns.push({ env: undefined });
+      assert.deepEqual((params as { mcpServers: unknown }).mcpServers, [
+        { name: "roast", command: "npx" },
+      ]);
+      return { sessionId: "s1" };
+    }
+    return {};
+  });
+  const client = new StdioAcpClient({
+    command: "my-agent",
+    spawn: (_command, _args, options) => {
+      seenSpawns[0] = { env: options.env };
+      return child;
+    },
+  });
+  await client.createSession({
+    agent: "my-agent",
+    env: { ROAST_MCP_TOKEN: "tok" },
+    mcpServers: [{ name: "roast", command: "npx" }],
+  });
+  assert.equal(seenSpawns[0].env?.ROAST_MCP_TOKEN, "tok");
+});
+
 test("child error rejects pending requests, reports error status, and removes the session", async () => {
   const child = new FakeChild(agentReplies);
   const client = new StdioAcpClient({ command: "my-agent", spawn: () => child });

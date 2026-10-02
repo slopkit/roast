@@ -34,11 +34,22 @@ export interface AcpConnection {
   close(): void;
 }
 
+export interface AcpMcpServer {
+  name: string;
+  command: string;
+  args?: string[];
+  env?: Record<string, string>;
+}
+
+export interface AcpCreateSessionInput {
+  agent: string;
+  workdir?: Record<string, unknown>;
+  env?: Record<string, string>;
+  mcpServers?: AcpMcpServer[];
+}
+
 export interface AcpClient {
-  createSession(input: {
-    agent: string;
-    workdir?: Record<string, unknown>;
-  }): Promise<{ sessionId: string }>;
+  createSession(input: AcpCreateSessionInput): Promise<{ sessionId: string }>;
   connect(
     sessionId: string,
     handlers: {

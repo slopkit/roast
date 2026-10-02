@@ -27,6 +27,8 @@ export function createConnectorBridge(options: ConnectorBridgeOptions): Connecto
         const { sessionId } = await options.client.createSession({
           agent: message.agent,
           ...(message.workdir ? { workdir: message.workdir } : {}),
+          ...(message.env ? { env: message.env } : {}),
+          ...(message.mcpServers ? { mcpServers: message.mcpServers } : {}),
         });
         options.send({ type: "result", id: message.id, ok: true, result: { sessionId } });
       } catch (error) {

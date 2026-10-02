@@ -2,6 +2,7 @@ import type {
   AcpClient,
   AcpConnection,
   AcpConnectionStatus,
+  AcpCreateSessionInput,
 } from "./types.js";
 
 export interface HttpAcpClientOptions {
@@ -34,17 +35,18 @@ export class HttpAcpClient implements AcpClient {
     this.handshakeTimeoutMs = options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
   }
 
-  async createSession(input: {
-    agent: string;
-    workdir?: Record<string, unknown>;
-  }): Promise<{ sessionId: string }> {
+  async createSession(input: AcpCreateSessionInput): Promise<{ sessionId: string }> {
     const response = await this.fetchFn(`${this.baseUrl}/v1/sessions`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${this.token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        agent: input.agent,
+        ...(input.workdir ? { workdir: input.workdir } : {}),
+        ...(input.env ? { env: input.env } : {}),
+      }),
     });
     if (!response.ok) {
       throw new Error(`create session failed: ${response.status} ${await response.text()}`);

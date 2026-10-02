@@ -32,6 +32,8 @@ export type {
   AcpClient,
   AcpConnection,
   AcpConnectionStatus,
+  AcpMcpServer,
+  AcpCreateSessionInput,
 } from "./acp/types.js";
 export { HttpAcpClient } from "./acp/client.js";
 export { StdioAcpClient } from "./acp/stdio.js";

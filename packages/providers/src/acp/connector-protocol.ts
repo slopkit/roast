@@ -1,9 +1,22 @@
-import type { AcpClient, AcpConnection, AcpConnectionStatus } from "./types.js";
+import type {
+  AcpClient,
+  AcpConnection,
+  AcpConnectionStatus,
+  AcpCreateSessionInput,
+  AcpMcpServer,
+} from "./types.js";
 
 export const CONNECTOR_PROTOCOL_VERSION = 1;
 
 export type ConnectorRequest =
-  | { type: "createSession"; id: string; agent: string; workdir?: Record<string, unknown> }
+  | {
+      type: "createSession";
+      id: string;
+      agent: string;
+      workdir?: Record<string, unknown>;
+      env?: Record<string, string>;
+      mcpServers?: AcpMcpServer[];
+    }
   | { type: "attach"; id: string; sessionId: string }
   | { type: "prompt"; id: string; sessionId: string; text: string }
   | { type: "cancel"; id: string; sessionId: string }
@@ -48,15 +61,14 @@ export class ConnectorAcpClient implements AcpClient {
     options.socket.onClose(() => this.closeAll());
   }
 
-  async createSession(input: {
-    agent: string;
-    workdir?: Record<string, unknown>;
-  }): Promise<{ sessionId: string }> {
+  async createSession(input: AcpCreateSessionInput): Promise<{ sessionId: string }> {
     const result = (await this.request({
       type: "createSession",
       id: this.id(),
       agent: input.agent,
       ...(input.workdir ? { workdir: input.workdir } : {}),
+      ...(input.env ? { env: input.env } : {}),
+      ...(input.mcpServers ? { mcpServers: input.mcpServers } : {}),
     })) as { sessionId?: string };
     if (!result?.sessionId) throw new Error("connector createSession returned no sessionId");
     return { sessionId: result.sessionId };
