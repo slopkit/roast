@@ -42,6 +42,7 @@ const comment: Comment = {
   reviewId: "r1",
   projectId: "p1",
   sessionId: null,
+  parentCommentId: null,
   status: "submitted",
   type: "comment",
   pagePath: "/",

@@ -34,6 +34,7 @@ interface CommentRow {
   review_id: string;
   project_id: string;
   session_id: string | null;
+  parent_comment_id: string | null;
   status: CommentStatus;
   type: "comment" | "text-change";
   page_path: string;
@@ -73,6 +74,7 @@ export interface NewComment {
   selector: string;
   body: string;
   type?: "comment" | "text-change";
+  parentCommentId?: string;
   elementLabel?: string;
   elementId?: string;
   textSnippet?: string;
@@ -223,6 +225,12 @@ export class ReviewStore {
     if (!columns.some((column) => column.name === "pending_prompt")) {
       this.db.exec("ALTER TABLE reviews ADD COLUMN pending_prompt TEXT");
     }
+    const commentColumns = this.db.prepare("PRAGMA table_info(comments)").all() as unknown as Array<{
+      name: string;
+    }>;
+    if (!commentColumns.some((column) => column.name === "parent_comment_id")) {
+      this.db.exec("ALTER TABLE comments ADD COLUMN parent_comment_id TEXT");
+    }
   }
 
   upsertReview(input: {
@@ -320,15 +328,16 @@ export class ReviewStore {
     const now = new Date().toISOString();
     const insert = this.db.prepare(
       `INSERT INTO comments (
-         id, review_id, project_id, session_id, status, type, page_path, selector,
+         id, review_id, project_id, session_id, parent_comment_id, status, type, page_path, selector,
          element_label, element_id, text_snippet, outer_html, body, summary,
          original_text, proposed_text, top, left, author_id, author_name, author_role,
          external_refs_json, created_at, updated_at
-       ) VALUES (?, ?, ?, NULL, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ) VALUES (?, ?, ?, NULL, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          review_id = excluded.review_id,
          project_id = excluded.project_id,
          session_id = excluded.session_id,
+         parent_comment_id = excluded.parent_comment_id,
          type = excluded.type,
          page_path = excluded.page_path,
          selector = excluded.selector,
@@ -359,6 +368,7 @@ export class ReviewStore {
           id,
           review.id,
           review.projectId,
+          comment.parentCommentId ?? null,
           comment.type ?? "comment",
           comment.pagePath,
           comment.selector,
@@ -609,6 +619,31 @@ export class ReviewStore {
       .run(status, new Date().toISOString(), reviewId);
   }
 
+  setReviewPreview(reviewId: string, previewUrl: string | null, previewStatus?: string | null): void {
+    this.db
+      .prepare(
+        `UPDATE reviews SET preview_url = ?, preview_status = COALESCE(?, preview_status), updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(previewUrl, previewStatus ?? null, new Date().toISOString(), reviewId);
+  }
+
+  listCommentThreads(reviewId: string): Array<{ parent: Comment; replies: Comment[] }> {
+    const comments = this.listComments(reviewId);
+    const byParent = new Map<string, Comment[]>();
+    const parents: Comment[] = [];
+    for (const comment of comments) {
+      if (comment.parentCommentId) {
+        const list = byParent.get(comment.parentCommentId) ?? [];
+        list.push(comment);
+        byParent.set(comment.parentCommentId, list);
+      } else {
+        parents.push(comment);
+      }
+    }
+    return parents.map((parent) => ({ parent, replies: byParent.get(parent.id) ?? [] }));
+  }
+
   setReviewPendingPrompt(reviewId: string, text: string | null): void {
     this.db
       .prepare("UPDATE reviews SET pending_prompt = ?, updated_at = ? WHERE id = ?")
@@ -693,6 +728,7 @@ export class ReviewStore {
       reviewId: row.review_id,
       projectId: row.project_id,
       sessionId: row.session_id,
+      parentCommentId: row.parent_comment_id ?? null,
       status: row.status,
       type: row.type,
       pagePath: row.page_path,

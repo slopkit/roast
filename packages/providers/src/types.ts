@@ -37,6 +37,7 @@ export interface ReviewComment {
   type: "comment" | "text-change";
   pagePath: string;
   selector: string;
+  parentCommentId?: string;
   elementLabel?: string;
   elementId?: string;
   textSnippet?: string;
@@ -230,6 +231,7 @@ export interface Comment {
   reviewId: string;
   projectId: string;
   sessionId: string | null;
+  parentCommentId: string | null;
   status: CommentStatus;
   type: "comment" | "text-change";
   pagePath: string;

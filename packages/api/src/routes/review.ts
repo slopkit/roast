@@ -31,6 +31,8 @@ function commentToWire(comment: WireCommentInput): Record<string, unknown> {
     type: comment.type,
     pagePath: comment.pagePath,
     selector: comment.selector,
+    parentCommentId: comment.parentCommentId ?? null,
+    authorRole: comment.authorRole,
     elementLabel: comment.elementLabel,
     elementId: comment.elementId,
     textSnippet: comment.textSnippet,

@@ -132,3 +132,35 @@ test("stores, lists, and clears a pending prompt", () => {
   assert.equal(store.getReview(review.id)?.pendingPrompt, null);
   assert.deepEqual(store.listPendingPromptReviews("p1"), []);
 });
+
+test("stores replies against a parent and groups threads", () => {
+  const store = new ReviewStore(":memory:");
+  const review = store.upsertReview({ projectId: "p1", changeRequestId: "7" });
+  const [parent] = store.addComments(review.id, [
+    { pagePath: "/", selector: "body", body: "please fix" },
+  ]);
+  const [reply] = store.addComments(review.id, [
+    {
+      pagePath: "/",
+      selector: "body",
+      body: "done",
+      parentCommentId: parent.id,
+      authorRole: "agent",
+    },
+  ]);
+  assert.equal(store.getComment(reply.id)?.parentCommentId, parent.id);
+
+  const threads = store.listCommentThreads(review.id);
+  assert.equal(threads.length, 1);
+  assert.equal(threads[0].parent.id, parent.id);
+  assert.deepEqual(threads[0].replies.map((r) => r.id), [reply.id]);
+});
+
+test("records a preview url on the review", () => {
+  const store = new ReviewStore(":memory:");
+  const review = store.upsertReview({ projectId: "p1", changeRequestId: "8" });
+  store.setReviewPreview(review.id, "https://preview.test", "ready");
+  const updated = store.getReview(review.id)!;
+  assert.equal(updated.previewUrl, "https://preview.test");
+  assert.equal(updated.previewStatus, "ready");
+});

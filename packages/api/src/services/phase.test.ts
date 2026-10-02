@@ -26,6 +26,7 @@ function comment(status: Comment["status"]): Comment {
     reviewId: review.id,
     projectId: "p1",
     sessionId: null,
+    parentCommentId: null,
     status,
     type: "comment",
     pagePath: "/",
