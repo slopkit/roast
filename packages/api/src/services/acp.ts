@@ -2,6 +2,7 @@ import {
   acpSinkSettings,
   type AcpClient,
   type AcpConnection,
+  type AcpConnectionStatus,
   type AcpRuntimePort,
   type AcpSessionSpec,
   type AcpSettings,
@@ -95,23 +96,26 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
           ? new AcpOfflineError()
           : new Error("ACP client unavailable");
       }
-      let sessionId = reviewStore.getReview(reviewId)?.agentSessionId ?? "";
-      if (!sessionId) {
-        const created = await client.createSession({
+      const createSession = () =>
+        client.createSession({
           agent: spec.settings.agent,
           workdir: workdirFor(spec),
         });
+      let sessionId = reviewStore.getReview(reviewId)?.agentSessionId ?? "";
+      const reusedSession = sessionId !== "";
+      if (!sessionId) {
+        const created = await createSession();
         sessionId = created.sessionId;
         reviewStore.setReviewAgentSessionId(reviewId, sessionId);
       }
       let connected = true;
       let stateRef: SessionState | null = null;
-      const connection = await client.connect(sessionId, {
-        onUpdate(update) {
+      const handlers = {
+        onUpdate(update: unknown) {
           const event = reviewStore.appendSessionEvent(reviewId, update);
           hub.publish(reviewId, { type: "event", event });
         },
-        onStatus(status) {
+        onStatus(status: AcpConnectionStatus) {
           const state = status === "open" ? "idle" : status;
           reviewStore.setReviewAgentStatus(reviewId, state);
           hub.publish(reviewId, { type: "status", state });
@@ -119,7 +123,21 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
           else if (status === "closed" || status === "error") connected = false;
           if (stateRef) stateRef.connected = connected;
         },
-      });
+      };
+      let connection: AcpConnection;
+      if (reusedSession && spec.settings.transport === "connector") {
+        try {
+          connection = await client.connect(sessionId, handlers);
+        } catch {
+          reviewStore.setReviewAgentSessionId(reviewId, "");
+          const created = await createSession();
+          sessionId = created.sessionId;
+          reviewStore.setReviewAgentSessionId(reviewId, sessionId);
+          connection = await client.connect(sessionId, handlers);
+        }
+      } else {
+        connection = await client.connect(sessionId, handlers);
+      }
       const state: SessionState = {
         reviewId,
         sessionId,

@@ -154,6 +154,52 @@ test("cancel settles a stuck turn as idle and unblocks the queue", async () => {
   assert.ok(!messages.some((m) => (m as { type: string }).type === "error"));
 });
 
+test("a stale connector session id is cleared and replaced on attach failure", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "roast-acp-stale-"));
+  const reviewStore = new ReviewStore(join(dir, "test.db"));
+  const hub = createReviewHub();
+  let createSessionCalls = 0;
+  let promptCalls = 0;
+  const connectIds: string[] = [];
+  const connection: AcpConnection = {
+    async prompt() {
+      promptCalls += 1;
+      return { stopReason: "end_turn" };
+    },
+    async cancel() {},
+    close() {},
+  };
+  const client: AcpClient = {
+    async createSession() {
+      createSessionCalls += 1;
+      return { sessionId: "sess-new" };
+    },
+    async connect(id, handlers) {
+      connectIds.push(id);
+      if (id === "stale") throw new Error("unknown session");
+      handlers.onStatus("open");
+      return connection;
+    },
+  };
+  const review = reviewStore.upsertReview({ projectId: "p1", changeRequestId: "42" });
+  reviewStore.setReviewAgentSessionId(review.id, "stale");
+  const runtime = createAcpRuntime({ reviewStore, hub, clientFor: () => client });
+  const spec = {
+    project: { id: "p1", remoteUrl: "https://git/repo.git" },
+    review,
+    settings: { transport: "connector" },
+  } as unknown as AcpSessionSpec;
+
+  const { sessionId } = await runtime.startTurn(spec, "please fix");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(sessionId, "sess-new");
+  assert.equal(reviewStore.getReview(review.id)!.agentSessionId, "sess-new");
+  assert.equal(createSessionCalls, 1);
+  assert.deepEqual(connectIds, ["stale", "sess-new"]);
+  assert.equal(promptCalls, 1);
+});
+
 test("offline connector queues the prompt and flushes it on connect", async () => {
   const dir = mkdtempSync(join(tmpdir(), "roast-acp-offline-"));
   const reviewStore = new ReviewStore(join(dir, "test.db"));
