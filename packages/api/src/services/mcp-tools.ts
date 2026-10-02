@@ -60,7 +60,10 @@ export async function callReviewTool(
       payload: { status },
     });
     ctx.hub.publish(ctx.review.id, { type: "comment", commentId });
-    await pushResolution(ctx.plugins, ctx.reviewStore, ctx.review, { ...comment, status });
+    await Promise.race([
+      pushResolution(ctx.plugins, ctx.reviewStore, ctx.review, { ...comment, status }),
+      new Promise((resolve) => setTimeout(resolve, 10_000).unref()),
+    ]);
     return { ok: true, text: `${commentId} → ${status}`, structured: { commentId, status } };
   }
 
@@ -91,7 +94,10 @@ export async function callReviewTool(
       payload: { parentCommentId: parent.id },
     });
     ctx.hub.publish(ctx.review.id, { type: "comment", commentId: reply.id });
-    await pushReply(ctx.plugins, ctx.reviewStore, ctx.review, parent, reply);
+    await Promise.race([
+      pushReply(ctx.plugins, ctx.reviewStore, ctx.review, parent, reply),
+      new Promise((resolve) => setTimeout(resolve, 10_000).unref()),
+    ]);
     return { ok: true, text: `replied to ${parent.id}`, structured: { commentId: reply.id } };
   }
 
