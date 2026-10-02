@@ -22,9 +22,14 @@ type SessionState = {
   reviewId: string;
   sessionId: string;
   settings: AcpSettings;
+  spec: AcpSessionSpec;
   connection: AcpConnection;
   queue: Promise<unknown>;
   turnTimer: ReturnType<typeof setTimeout> | null;
+  connected: boolean;
+  outstanding: number;
+  cancelRequested: boolean;
+  cancelTurn: (() => void) | null;
 };
 
 function workdirFor(spec: AcpSessionSpec): Record<string, unknown> | undefined {
@@ -54,60 +59,86 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
   const pending = new Map<string, Promise<SessionState>>();
 
   function ensureSession(spec: AcpSessionSpec): Promise<SessionState> {
-    const existing = sessions.get(spec.review.id);
-    if (existing) return Promise.resolve(existing);
-    const inFlight = pending.get(spec.review.id);
+    const reviewId = spec.review.id;
+    const existing = sessions.get(reviewId);
+    if (existing && existing.connected) return Promise.resolve(existing);
+    if (existing) {
+      existing.connection.close();
+      sessions.delete(reviewId);
+    }
+    const inFlight = pending.get(reviewId);
     if (inFlight) return inFlight;
 
     const creation = (async (): Promise<SessionState> => {
       const client = clientFor(spec.settings);
-      let sessionId = spec.review.agentSessionId ?? "";
+      let sessionId = reviewStore.getReview(reviewId)?.agentSessionId ?? "";
       if (!sessionId) {
         const created = await client.createSession({
           agent: spec.settings.agent,
           workdir: workdirFor(spec),
         });
         sessionId = created.sessionId;
-        reviewStore.setReviewAgentSessionId(spec.review.id, sessionId);
+        reviewStore.setReviewAgentSessionId(reviewId, sessionId);
       }
+      let connected = true;
+      let stateRef: SessionState | null = null;
       const connection = await client.connect(sessionId, {
         onUpdate(update) {
-          const event = reviewStore.appendSessionEvent(spec.review.id, update);
-          hub.publish(spec.review.id, { type: "event", event });
+          const event = reviewStore.appendSessionEvent(reviewId, update);
+          hub.publish(reviewId, { type: "event", event });
         },
         onStatus(status) {
           const state = status === "open" ? "idle" : status;
-          reviewStore.setReviewAgentStatus(spec.review.id, state);
-          hub.publish(spec.review.id, { type: "status", state });
+          reviewStore.setReviewAgentStatus(reviewId, state);
+          hub.publish(reviewId, { type: "status", state });
+          if (status === "open") connected = true;
+          else if (status === "closed" || status === "error") connected = false;
+          if (stateRef) stateRef.connected = connected;
         },
       });
       const state: SessionState = {
-        reviewId: spec.review.id,
+        reviewId,
         sessionId,
         settings: spec.settings,
+        spec,
         connection,
         queue: Promise.resolve(),
         turnTimer: null,
+        connected,
+        outstanding: 0,
+        cancelRequested: false,
+        cancelTurn: null,
       };
-      sessions.set(spec.review.id, state);
+      stateRef = state;
+      sessions.set(reviewId, state);
       return state;
     })();
 
     const settled = creation.finally(() => {
-      pending.delete(spec.review.id);
+      pending.delete(reviewId);
     });
-    pending.set(spec.review.id, settled);
+    pending.set(reviewId, settled);
     return settled;
   }
 
   function enqueueTurn(state: SessionState, prompt: string): void {
+    state.outstanding += 1;
     state.queue = state.queue.then(async () => {
       reviewStore.setReviewAgentStatus(state.reviewId, "running");
       hub.publish(state.reviewId, { type: "status", state: "running" });
       const timeoutMs = state.settings.turnTimeoutMs ?? 600_000;
+      let cancelTurn!: () => void;
+      const cancelled = new Promise<"cancelled">((resolve) => {
+        cancelTurn = () => resolve("cancelled");
+      });
+      state.cancelTurn = cancelTurn;
+      const cancelQueued = state.cancelRequested;
+      state.cancelRequested = false;
+      if (cancelQueued) cancelTurn();
       try {
-        await Promise.race([
-          state.connection.prompt(prompt),
+        const result = await Promise.race([
+          state.connection.prompt(prompt).then(() => "prompt" as const),
+          cancelled,
           new Promise<never>((_, reject) => {
             state.turnTimer = setTimeout(
               () => reject(new Error("ACP turn timed out")),
@@ -115,8 +146,10 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
             );
           }),
         ]);
-        reviewStore.setReviewAgentStatus(state.reviewId, "idle");
-        hub.publish(state.reviewId, { type: "status", state: "idle" });
+        if (result !== "cancelled") {
+          reviewStore.setReviewAgentStatus(state.reviewId, "idle");
+          hub.publish(state.reviewId, { type: "status", state: "idle" });
+        }
       } catch (error) {
         await state.connection.cancel().catch(() => undefined);
         reviewStore.setReviewAgentStatus(state.reviewId, "error");
@@ -129,6 +162,8 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
           clearTimeout(state.turnTimer);
           state.turnTimer = null;
         }
+        state.cancelTurn = null;
+        state.outstanding -= 1;
       }
     });
   }
@@ -140,18 +175,32 @@ export function createAcpRuntime(options: AcpRuntimeOptions): AcpRuntime {
       return { sessionId: state.sessionId };
     },
     async prompt(reviewId, text) {
-      const state = sessions.get(reviewId);
-      if (!state) throw new Error("No ACP session for review");
+      let state = sessions.get(reviewId);
+      if (!state) {
+        const inFlight = pending.get(reviewId);
+        if (!inFlight) throw new Error("No ACP session for review");
+        state = await inFlight;
+      }
+      if (!state.connected) {
+        state = await ensureSession(state.spec);
+      }
       enqueueTurn(state, text);
       return { accepted: true };
     },
     async cancel(reviewId) {
       const state = sessions.get(reviewId);
       if (!state) return;
+      if (state.cancelTurn) {
+        state.cancelTurn();
+      } else if (state.outstanding > 0) {
+        state.cancelRequested = true;
+      }
       if (state.turnTimer) {
         clearTimeout(state.turnTimer);
         state.turnTimer = null;
       }
+      reviewStore.setReviewAgentStatus(reviewId, "idle");
+      hub.publish(reviewId, { type: "status", state: "idle" });
       await state.connection.cancel().catch(() => undefined);
     },
     closeAll() {
