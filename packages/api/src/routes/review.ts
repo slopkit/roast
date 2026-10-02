@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import {
   issueChangeRequestToken,
   isProductionBootstrapToken,
+  pickStatusLabel,
 } from "@slopkit/roast-providers";
 import type {
   Comment,
@@ -217,12 +218,21 @@ export function createReviewRoutes(
       return jsonResponse({ error: authz.error }, authz.status);
     }
 
-    const review = reviewStore.upsertReview({
-      projectId: ctx.project.id,
-      changeRequestId: meta.mrIid,
-      branch: meta.branch || null,
-      previewUrl: meta.previewUrl || null,
-    });
+    let review = reviewStore.getReviewByChangeRequest(ctx.project.id, meta.mrIid);
+    if (!review) {
+      review = reviewStore.upsertReview({
+        projectId: ctx.project.id,
+        changeRequestId: meta.mrIid,
+      });
+    }
+    if ((meta.branch && !review.branch) || (meta.previewUrl && !review.previewUrl)) {
+      review = reviewStore.upsertReview({
+        projectId: ctx.project.id,
+        changeRequestId: meta.mrIid,
+        ...(meta.branch && !review.branch ? { branch: meta.branch } : {}),
+        ...(meta.previewUrl && !review.previewUrl ? { previewUrl: meta.previewUrl } : {}),
+      });
+    }
 
     const plugins = pluginsFor(ctx);
     const hostStatus = plugins.status
@@ -249,6 +259,9 @@ export function createReviewRoutes(
     const phase = derivePhase(review, comments, hostStatus);
     reviewStore.setReviewPhase(review.id, phase);
 
+    const active = review.submittedAt !== null;
+    const statusLabel = hostStatus ? pickStatusLabel(hostStatus.labels) : null;
+
     const preview = plugins.preview
       ? await plugins.preview.resolve(review).catch(() => ({
           previewUrl: review.previewUrl,
@@ -272,8 +285,16 @@ export function createReviewRoutes(
     return jsonResponse({
       ok: true,
       phase,
-      review: { ...reviewToWire({ ...review, phase }), items: comments.map(commentToWire) },
+      review: {
+        ...reviewToWire({ ...review, phase }),
+        items: comments.map(commentToWire),
+        active,
+        statusLabel,
+      },
       preview,
+      projectId: meta.projectId,
+      mrIid: meta.mrIid,
+      changeRequestId: meta.mrIid,
       ...(hostStatus
         ? {
             mr: {

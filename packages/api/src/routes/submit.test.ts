@@ -145,7 +145,44 @@ test("status derives phase from local comments with no host", async () => {
     { headers: { Authorization: `Bearer ${token}` } },
   );
   assert.equal(status.status, 200);
-  const body = (await status.json()) as { phase: string; review: { items: unknown[] } };
+  const body = (await status.json()) as {
+    phase: string;
+    projectId: string;
+    changeRequestId: string;
+    review: { items: unknown[]; active: boolean };
+  };
   assert.equal(body.phase, "awaiting_changes");
   assert.equal(body.review.items.length, 1);
+  assert.equal(body.review.active, true);
+  assert.equal(body.projectId, "291");
+  assert.equal(body.changeRequestId, "42");
+});
+
+test("status preserves stored branch and preview url", async () => {
+  const reviewStore = new ReviewStore(":memory:");
+  reviewStore.upsertReview({
+    projectId: "p1",
+    changeRequestId: "42",
+    branch: "feat/x",
+    previewUrl: "https://prev.example.com",
+  });
+  const app = new Hono();
+  app.route(
+    "/v1",
+    createReviewRoutes(fakeStore(), reviewStore, {
+      resolvePlugins: () => ({ sinks: [] }),
+    }),
+  );
+
+  const token = issueChangeRequestToken("secret", "291", "42");
+  const status = await app.request(
+    "/v1/status?projectId=291&mrIid=42",
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  assert.equal(status.status, 200);
+  const body = (await status.json()) as {
+    review: { branch: string | null; previewUrl: string | null };
+  };
+  assert.equal(body.review.branch, "feat/x");
+  assert.equal(body.review.previewUrl, "https://prev.example.com");
 });
