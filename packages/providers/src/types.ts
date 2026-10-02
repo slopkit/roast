@@ -71,6 +71,7 @@ export interface ReviewState {
   statusLabel: string | null;
   summaryNoteId: number | null;
   items: ReviewItem[];
+  notes?: ExternalDiscussionNote[];
 }
 
 export interface ChangeRequestSummary {
@@ -232,6 +233,7 @@ export interface Comment {
   projectId: string;
   sessionId: string | null;
   parentCommentId: string | null;
+  lastSyncedAt: string | null;
   status: CommentStatus;
   type: "comment" | "text-change";
   pagePath: string;
@@ -299,13 +301,26 @@ export interface HostStatus {
 
 export interface SinkReceipt {
   plugin: string;
+  commentId?: string;
   ok: boolean;
   externalRef?: ExternalRef;
   error?: string;
 }
 
+export interface ExternalDiscussionNote {
+  discussionId: string;
+  noteId: string;
+  body: string;
+  authorRole: "agent" | "reviewer";
+  resolved: boolean;
+  updatedAt: string;
+  kind: "comment" | "reply";
+  roostCommentId?: string;
+}
+
 export interface ExternalCommentState {
-  items: unknown[];
+  items: ReviewItem[];
+  notes: ExternalDiscussionNote[];
 }
 
 export interface ChangeRequestHost {
@@ -332,6 +347,8 @@ export interface FileSource {
 
 export interface CommentSink {
   deliver(review: Review, comments: Comment[]): Promise<SinkReceipt[]>;
+  reply(review: Review, parent: Comment, reply: Comment): Promise<SinkReceipt | null>;
+  setResolution(review: Review, comment: Comment, resolved: boolean): Promise<void>;
   remove(review: Review, comment: Comment): Promise<void>;
 }
 

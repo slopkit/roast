@@ -165,6 +165,8 @@ export const gitlabPlugin: ReviewPluginDefinition = {
           } satisfies SinkReceipt,
         ];
       },
+      reply: async () => null,
+      setResolution: async () => {},
       remove: async (review, comment) => {
         const ref = comment.externalRefs.find((r) => r.plugin === GITLAB_PLUGIN_ID);
         if (!ref) {
@@ -181,7 +183,7 @@ export const gitlabPlugin: ReviewPluginDefinition = {
     const stateSync: StateSync = {
       sync: async (review): Promise<ExternalCommentState> => {
         const state = await provider.fetchReviewState(meta(review));
-        return { items: state.items };
+        return { items: state.items, notes: state.notes ?? [] };
       },
     };
 

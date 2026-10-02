@@ -27,6 +27,7 @@ function comment(status: Comment["status"]): Comment {
     projectId: "p1",
     sessionId: null,
     parentCommentId: null,
+    lastSyncedAt: null,
     status,
     type: "comment",
     pagePath: "/",

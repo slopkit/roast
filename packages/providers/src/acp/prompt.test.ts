@@ -27,6 +27,7 @@ const comment: Comment = {
   projectId: "p1",
   sessionId: null,
   parentCommentId: null,
+  lastSyncedAt: null,
   status: "submitted",
   type: "comment",
   pagePath: "/",

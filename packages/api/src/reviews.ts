@@ -729,6 +729,7 @@ export class ReviewStore {
       projectId: row.project_id,
       sessionId: row.session_id,
       parentCommentId: row.parent_comment_id ?? null,
+      lastSyncedAt: null,
       status: row.status,
       type: row.type,
       pagePath: row.page_path,

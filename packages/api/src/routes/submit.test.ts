@@ -40,6 +40,8 @@ test("submit persists canonical comments and calls sinks", async () => {
             delivered.push(comments);
             return [{ plugin: "fake", ok: true }];
           },
+          reply: async () => null,
+          setResolution: async () => {},
           remove: async () => {},
         },
       ],
@@ -125,6 +127,7 @@ test("status merges synced external items into review items", async () => {
                 createdAt: "2026-01-01T00:00:00.000Z",
               },
             ],
+            notes: [],
           }),
         },
       }),

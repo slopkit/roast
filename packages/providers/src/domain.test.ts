@@ -36,6 +36,7 @@ test("domain types compose a host-less plugin set", () => {
     projectId: "p1",
     sessionId: null,
     parentCommentId: null,
+    lastSyncedAt: null,
     status: "submitted",
     type: "comment",
     pagePath: "/",

@@ -57,7 +57,12 @@ export const acpPlugin: ReviewPluginDefinition = {
     const commentSink: CommentSink = {
       async deliver(review, comments) {
         if (!context.runtime) {
-          return [{ plugin: ACP_PLUGIN_ID, ok: false, error: "ACP runtime unavailable" }];
+          return comments.map((comment) => ({
+            plugin: ACP_PLUGIN_ID,
+            ok: false,
+            commentId: comment.id,
+            error: "ACP runtime unavailable",
+          }));
         }
         const spec: AcpSessionSpec = {
           project: context.project,
@@ -69,23 +74,25 @@ export const acpPlugin: ReviewPluginDefinition = {
         });
         try {
           const { sessionId } = await context.runtime.startTurn(spec, prompt);
-          return [
-            {
-              plugin: ACP_PLUGIN_ID,
-              ok: true,
-              externalRef: { plugin: ACP_PLUGIN_ID, kind: "session", id: sessionId },
-            },
-          ];
+          return comments.map((comment) => ({
+            plugin: ACP_PLUGIN_ID,
+            ok: true,
+            commentId: comment.id,
+            externalRef: { plugin: ACP_PLUGIN_ID, kind: "session", id: sessionId },
+          }));
         } catch (error) {
-          return [
-            {
-              plugin: ACP_PLUGIN_ID,
-              ok: false,
-              error: error instanceof Error ? error.message : "ACP start failed",
-            },
-          ];
+          return comments.map((comment) => ({
+            plugin: ACP_PLUGIN_ID,
+            ok: false,
+            commentId: comment.id,
+            error: error instanceof Error ? error.message : "ACP start failed",
+          }));
         }
       },
+      async reply() {
+        return null;
+      },
+      async setResolution() {},
       async remove() {},
     };
     return { id: ACP_PLUGIN_ID, commentSink };
