@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { isProductionBootstrapToken, pickStatusLabel } from "@slopkit/roast-providers";
 import type {
   Comment,
+  HostStatus,
   ResolvedPlugins,
   Review,
   SinkReceipt,
@@ -72,6 +73,19 @@ function readSessionId(
   ).trim();
 }
 
+function hostStatusToWire(status: HostStatus): Record<string, unknown> {
+  return {
+    state: status.state,
+    sha: status.sha,
+    approved: status.approved,
+    approvedByCursor: status.approvedByAgent,
+    approvers: status.approvers,
+    cursorBotUsername: status.agentUsername,
+    webUrl: status.webUrl,
+    labels: status.labels,
+  };
+}
+
 function reviewToWire(review: Review): Record<string, unknown> {
   return {
     id: review.id,
@@ -116,28 +130,66 @@ export function createReviewRoutes(
     const plugins = pluginsFor(ctx);
     const missing = requireHost(plugins);
     if (missing) return missing;
-    const review = reviewStore.upsertReview({
-      projectId: ctx.project.id,
-      changeRequestId: meta.mrIid,
-      branch: meta.branch || null,
-    });
+
+    let review =
+      reviewStore.getReviewByChangeRequest(ctx.project.id, meta.mrIid) ??
+      reviewStore.upsertReview({
+        projectId: ctx.project.id,
+        changeRequestId: meta.mrIid,
+      });
+
+    const fill: { branch?: string; previewUrl?: string } = {};
+    if (meta.branch && !review.branch) {
+      fill.branch = meta.branch;
+    }
+    if (meta.previewUrl && !review.previewUrl) {
+      fill.previewUrl = meta.previewUrl;
+    }
+    if (fill.branch !== undefined || fill.previewUrl !== undefined) {
+      review = reviewStore.upsertReview({
+        projectId: ctx.project.id,
+        changeRequestId: meta.mrIid,
+        ...fill,
+      });
+    }
+
     try {
+      let decisionResult: unknown;
+      let hostStatus: HostStatus | undefined;
       if (isMerge) {
-        const current = await plugins.status!.fetch(review);
-        if (!current.approvedByAgent) {
+        hostStatus = await plugins.status!.fetch(review);
+        if (!hostStatus.approvedByAgent) {
           return jsonResponse({ error: "Change request must be approved before merging" }, 409);
         }
-        await plugins.host!.merge(review);
+        decisionResult = await plugins.host!.merge(review);
       } else {
-        await plugins.host!.approve(review);
+        decisionResult = await plugins.host!.approve(review);
       }
-      const hostStatus = plugins.status
-        ? await plugins.status.fetch(review).catch(() => undefined)
+      if (!hostStatus) {
+        hostStatus = plugins.status
+          ? await plugins.status.fetch(review).catch(() => undefined)
+          : undefined;
+      }
+      const preview = plugins.preview
+        ? await plugins.preview.resolve(review).catch(() => undefined)
         : undefined;
       const comments = reviewStore.listComments(review.id);
       const phase = derivePhase(review, comments, hostStatus);
       reviewStore.setReviewPhase(review.id, phase);
-      return jsonResponse({ ok: true, phase, review: reviewToWire({ ...review, phase }) });
+      const decisionKey = isMerge ? "merged" : "approval";
+      return jsonResponse({
+        ok: true,
+        phase,
+        review: reviewToWire({ ...review, phase }),
+        ...(preview ? { preview } : {}),
+        [decisionKey]: decisionResult,
+        ...(hostStatus
+          ? {
+              mr: hostStatusToWire(hostStatus),
+              pipeline: hostStatus.pipeline,
+            }
+          : {}),
+      });
     } catch (error) {
       const message =
         error instanceof Error ? error.message : isMerge ? "Merge failed" : "Approve failed";
@@ -337,16 +389,7 @@ export function createReviewRoutes(
       changeRequestId: meta.mrIid,
       ...(hostStatus
         ? {
-            mr: {
-              state: hostStatus.state,
-              sha: hostStatus.sha,
-              approved: hostStatus.approved,
-              approvedByCursor: hostStatus.approvedByAgent,
-              approvers: hostStatus.approvers,
-              cursorBotUsername: hostStatus.agentUsername,
-              webUrl: hostStatus.webUrl,
-              labels: hostStatus.labels,
-            },
+            mr: hostStatusToWire(hostStatus),
             pipeline: hostStatus.pipeline,
           }
         : {}),
@@ -492,26 +535,20 @@ export function createReviewRoutes(
     }
 
     const plugins = pluginsFor(ctx);
-    const review = reviewStore.upsertReview({
-      projectId: ctx.project.id,
-      changeRequestId,
-    });
-    const preview = plugins.preview
-      ? await plugins.preview.resolve(review)
-      : {
-          branch: review.branch ?? "",
-          title: review.title,
-          mrUrl: "",
-          previewUrl: review.previewUrl,
-          status: review.previewStatus,
-          deployed: false,
-        };
-    if (!plugins.tokenIssuer) {
+    const { tokenIssuer, preview: previewSource } = plugins;
+    if (!tokenIssuer || !previewSource) {
       return jsonResponse({ error: "No change request host configured" }, 409);
     }
+    const review =
+      reviewStore.getReviewByChangeRequest(ctx.project.id, changeRequestId) ??
+      reviewStore.upsertReview({
+        projectId: ctx.project.id,
+        changeRequestId,
+      });
+    const preview = await previewSource.resolve(review);
     return jsonResponse({
       ok: true,
-      token: plugins.tokenIssuer.issue(review),
+      token: tokenIssuer.issue(review),
       branch: preview.branch,
       title: preview.title,
       mrUrl: preview.mrUrl,
@@ -590,22 +627,21 @@ export function createReviewRoutes(
     }
 
     const plugins = pluginsFor(ctx);
-    const review = reviewStore.upsertReview({
-      projectId: ctx.project.id,
-      changeRequestId,
+    const review = reviewStore.getReviewByChangeRequest(ctx.project.id, changeRequestId);
+    if (plugins.preview && review) {
+      const preview = await plugins.preview.resolve(review);
+      return jsonResponse({ ok: true, ...preview });
+    }
+    return jsonResponse({
+      ok: true,
+      previewUrl: review?.previewUrl ?? null,
+      status: review?.previewStatus ?? null,
+      deployed: false,
+      mrUrl: "",
+      branch: review?.branch ?? "",
+      title: review?.title ?? "",
+      state: "",
     });
-    const preview = plugins.preview
-      ? await plugins.preview.resolve(review)
-      : {
-          previewUrl: review.previewUrl,
-          status: review.previewStatus,
-          deployed: false,
-          mrUrl: "",
-          branch: review.branch ?? "",
-          title: review.title,
-          state: "",
-        };
-    return jsonResponse({ ok: true, ...preview });
   });
 
   app.get("/change-requests", async (c) => {
@@ -767,8 +803,19 @@ export function createReviewRoutes(
     }
     reviewStore.resolveComment(comment.id);
     const plugins = pluginsFor(ctx);
+    const refs = item.discussionId
+      ? [
+          ...comment.externalRefs,
+          {
+            plugin: comment.externalRefs[0]?.plugin ?? "gitlab",
+            kind: "discussion",
+            id: String(item.discussionId),
+          },
+        ]
+      : comment.externalRefs;
+    const target = { ...comment, externalRefs: refs };
     for (const sink of plugins.sinks) {
-      await sink.remove(reviewStore.getReview(comment.reviewId)!, comment).catch(() => undefined);
+      await sink.remove(reviewStore.getReview(comment.reviewId)!, target).catch(() => undefined);
     }
     return jsonResponse({ ok: true });
   });
