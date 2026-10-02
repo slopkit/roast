@@ -111,12 +111,12 @@ app.get(
     let unsubscribe: (() => void) | null = null;
     return {
       onOpen(_event, ws) {
-        for (const event of reviewStore.listSessionEvents(reviewId)) {
-          ws.send(JSON.stringify({ type: "event", event }));
-        }
         unsubscribe = hub.subscribe(reviewId, (message) => {
           ws.send(JSON.stringify(message));
         });
+        for (const event of reviewStore.listSessionEvents(reviewId)) {
+          ws.send(JSON.stringify({ type: "event", event }));
+        }
       },
       onMessage(event, ws) {
         handleReviewWsMessage(
