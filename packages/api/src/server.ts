@@ -143,10 +143,11 @@ app.get(
       c.req.query("token") || "",
     );
     if (!auth.ok) return jsonResponse({ error: auth.error }, auth.status);
+    c.set("connectorProjectId", auth.projectId);
     await next();
   },
   upgradeWebSocket((c) => {
-    const projectId = c.req.query("projectId") || "";
+    const projectId = String(c.get("connectorProjectId") ?? c.req.query("projectId") ?? "");
     let registered = false;
     return {
       onMessage(event, ws) {
