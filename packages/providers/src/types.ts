@@ -1,3 +1,5 @@
+import type { AcpRuntimePort } from "./acp/types.js";
+
 export type ProviderKind = "gitlab" | "github" | "bitbucket";
 
 export interface ProjectRecord {
@@ -351,6 +353,7 @@ export interface ReviewPlugin {
 export interface PluginContext {
   project: ProjectRecord;
   settings: Record<string, unknown>;
+  runtime?: AcpRuntimePort;
 }
 
 export interface ReviewPluginDefinition {

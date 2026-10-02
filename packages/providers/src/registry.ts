@@ -7,6 +7,7 @@ import type {
   ReviewPluginDefinition,
 } from "./types.js";
 import { UnknownProviderError } from "./types.js";
+import type { AcpRuntimePort } from "./acp/types.js";
 import { gitlabPlugin } from "./gitlab/plugin.js";
 
 class UnknownPluginError extends UnknownProviderError {
@@ -39,10 +40,15 @@ function pluginsFor(project: ProjectRecord): ProjectPlugins {
   return project.plugins ?? { sinks: [] };
 }
 
-export function resolveProjectPlugins(project: ProjectRecord): ResolvedPlugins {
+export function resolveProjectPlugins(
+  project: ProjectRecord,
+  runtime?: AcpRuntimePort,
+): ResolvedPlugins {
   const plugins = pluginsFor(project);
   const build = (ref?: { plugin: string; settings: Record<string, unknown> }) =>
-    ref ? createPlugin(ref.plugin, { project, settings: ref.settings }) : undefined;
+    ref
+      ? createPlugin(ref.plugin, { project, settings: ref.settings, runtime })
+      : undefined;
 
   const host = build(plugins.host);
   const status = build(plugins.status);
