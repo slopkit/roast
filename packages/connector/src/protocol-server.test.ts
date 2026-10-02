@@ -43,3 +43,37 @@ test("bridges createSession, attach, prompt, and cancel to the local client", as
   assert.equal(prompted, "fix it");
   assert.equal(cancelled, true);
 });
+
+test("forwards env and mcpServers to the local client", async () => {
+  const events: ConnectorEvent[] = [];
+  const inputs: unknown[] = [];
+  const client: AcpClient = {
+    async createSession(input) {
+      inputs.push(input);
+      return { sessionId: "s1" };
+    },
+    async connect() {
+      throw new Error("not used");
+    },
+  };
+  const bridge = createConnectorBridge({ client, send: (event) => events.push(event) });
+
+  await bridge.handle({
+    type: "createSession",
+    id: "1",
+    agent: "coder",
+    env: { ROAST_MCP_TOKEN: "tok" },
+    mcpServers: [{ name: "roast", command: "npx", args: ["-y", "@slopkit/roast-mcp"] }],
+  });
+
+  assert.deepEqual(inputs, [
+    {
+      agent: "coder",
+      env: { ROAST_MCP_TOKEN: "tok" },
+      mcpServers: [{ name: "roast", command: "npx", args: ["-y", "@slopkit/roast-mcp"] }],
+    },
+  ]);
+  assert.deepEqual(events, [
+    { type: "result", id: "1", ok: true, result: { sessionId: "s1" } },
+  ]);
+});

@@ -71,6 +71,28 @@ test("createSession posts agent and workdir and returns the session id", async (
   });
 });
 
+test("createSession sends env but not mcpServers", async () => {
+  const calls: Array<{ url: string; body: unknown }> = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    calls.push({ url: String(url), body: JSON.parse(String(init.body)) });
+    return new Response(JSON.stringify({ id: "sess-1" }), { status: 201 });
+  }) as unknown as typeof fetch;
+  const client = new HttpAcpClient({
+    baseUrl: "https://rig.test",
+    token: "tok",
+    fetch: fetchImpl,
+    WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+  });
+  await client.createSession({
+    agent: "deepwriter",
+    env: { ROAST_MCP_TOKEN: "tok" },
+    mcpServers: [{ name: "roast", command: "npx" }],
+  });
+  const body = calls[0].body as Record<string, unknown>;
+  assert.deepEqual(body.env, { ROAST_MCP_TOKEN: "tok" });
+  assert.equal("mcpServers" in body, false);
+});
+
 test("connect streams updates and resolves prompt", async () => {
   const client = new HttpAcpClient({
     baseUrl: "https://rig.test",
