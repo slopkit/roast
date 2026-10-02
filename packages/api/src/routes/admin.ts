@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
-import { createProvider, getPluginDefinition, gitlabPlugin, gitlabSettingsSchema, issueChangeRequestToken, listAccessibleGitLabProjects, normalizeGitLabUrl } from "@slopkit/roast-providers";
+import { acpPlugin, acpSettingsSchema, createProvider, getPluginDefinition, gitlabPlugin, gitlabSettingsSchema, issueChangeRequestToken, listAccessibleGitLabProjects, normalizeGitLabUrl } from "@slopkit/roast-providers";
 import type { PluginRef, ProjectPlugins } from "@slopkit/roast-providers";
 import {
   adminSessionMiddleware,
@@ -129,14 +129,37 @@ function gitlabOAuthRedirectUri(c: Context): string {
   return `${requestOrigin(c)}${gitlabOAuthCallbackPath()}`;
 }
 
-const GITLAB_SECRET_KEYS = Object.entries(gitlabSettingsSchema)
-  .filter(([, field]) => "secret" in field && field.secret === true)
-  .map(([key]) => key);
+interface SettingsField {
+  required?: boolean;
+  secret?: boolean;
+}
+
+function settingsSchemaFor(pluginId: string): Record<string, SettingsField> | undefined {
+  if (pluginId === gitlabPlugin.id) return gitlabSettingsSchema;
+  if (pluginId === acpPlugin.id) return acpSettingsSchema;
+  return undefined;
+}
+
+function secretKeysFor(pluginId: string): string[] {
+  const schema = settingsSchemaFor(pluginId);
+  if (!schema) return [];
+  return Object.entries(schema)
+    .filter(([, field]) => field.secret === true)
+    .map(([key]) => key);
+}
+
+function requiredNonSecretKeysFor(pluginId: string): string[] {
+  const schema = settingsSchemaFor(pluginId);
+  if (!schema) return [];
+  return Object.entries(schema)
+    .filter(([, field]) => field.required === true && field.secret !== true)
+    .map(([key]) => key);
+}
 
 function redactPlugins(plugins: ProjectPlugins | undefined): ProjectPlugins | undefined {
   if (!plugins) return undefined;
   const redact = (ref: PluginRef): PluginRef => {
-    const secretKeys = ref.plugin === gitlabPlugin.id ? GITLAB_SECRET_KEYS : ["token"];
+    const secretKeys = secretKeysFor(ref.plugin);
     return {
       ...ref,
       settings: Object.fromEntries(
@@ -156,10 +179,6 @@ function redactPlugins(plugins: ProjectPlugins | undefined): ProjectPlugins | un
   };
 }
 
-const GITLAB_REQUIRED_SETTINGS = Object.entries(gitlabSettingsSchema)
-  .filter(([, field]) => field.required && !("secret" in field && field.secret === true))
-  .map(([key]) => key);
-
 interface PluginBaseSettings {
   remoteUrl: string;
   remoteProjectId: string;
@@ -174,13 +193,14 @@ function validatePluginRef(
   if (!getPluginDefinition(ref.plugin)) {
     return `Unknown plugin "${ref.plugin}" for ${role}`;
   }
-  if (ref.plugin === gitlabPlugin.id) {
-    for (const key of GITLAB_REQUIRED_SETTINGS) {
-      const configured = String(ref.settings[key] ?? "");
-      const fallback = String(base[key as keyof PluginBaseSettings] ?? "");
-      if (!configured && !fallback) {
-        return `Missing required setting "${key}" for ${role}`;
-      }
+  for (const key of requiredNonSecretKeysFor(ref.plugin)) {
+    const configured = String(ref.settings[key] ?? "");
+    const fallback =
+      ref.plugin === gitlabPlugin.id
+        ? String(base[key as keyof PluginBaseSettings] ?? "")
+        : "";
+    if (!configured && !fallback) {
+      return `Missing required setting "${key}" for ${role}`;
     }
   }
   return null;
@@ -364,6 +384,11 @@ export function createAdminRoutes(
           id: gitlabPlugin.id,
           capabilities: gitlabPlugin.capabilities,
           settingsSchema: gitlabSettingsSchema,
+        },
+        {
+          id: acpPlugin.id,
+          capabilities: acpPlugin.capabilities,
+          settingsSchema: acpSettingsSchema,
         },
       ],
     });

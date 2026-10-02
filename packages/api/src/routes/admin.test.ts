@@ -60,14 +60,33 @@ test("plugin catalog exposes gitlab capabilities and settings schema", async () 
     plugins: Array<{ id: string; capabilities: string[]; settingsSchema: Record<string, unknown> }>;
   };
   assert.equal(body.ok, true);
-  assert.equal(body.plugins.length, 1);
-  assert.equal(body.plugins[0].id, "gitlab");
-  assert.ok(body.plugins[0].capabilities.includes("changeRequestHost"));
-  assert.ok(body.plugins[0].capabilities.includes("commentSink"));
+  const gitlab = body.plugins.find((plugin) => plugin.id === "gitlab");
+  assert.ok(gitlab);
+  assert.ok(gitlab.capabilities.includes("changeRequestHost"));
+  assert.ok(gitlab.capabilities.includes("commentSink"));
   assert.equal(
-    (body.plugins[0].settingsSchema.accessToken as { secret?: boolean }).secret,
+    (gitlab.settingsSchema.accessToken as { secret?: boolean }).secret,
     true,
   );
+});
+
+test("plugin catalog includes ACP", async () => {
+  const { app, headers } = makeApp();
+  const response = await app.request("/plugin-catalog", { headers });
+  assert.equal(response.status, 200);
+
+  const body = (await response.json()) as {
+    ok: boolean;
+    plugins: Array<{
+      id: string;
+      capabilities: string[];
+      settingsSchema: Record<string, { secret?: boolean }>;
+    }>;
+  };
+  const acp = body.plugins.find((plugin) => plugin.id === "acp");
+  assert.ok(acp);
+  assert.ok(acp.capabilities.includes("commentSink"));
+  assert.equal(acp.settingsSchema.token.secret, true);
 });
 
 test("plugin catalog requires an admin session", async () => {
@@ -191,6 +210,73 @@ test("updating plugins accepts a minimal sinks-only config", async () => {
   assert.equal(body.ok, true);
   assert.equal(body.plugins.sinks.length, 1);
   assert.equal(body.plugins.sinks[0].plugin, "gitlab");
+});
+
+test("project plugins response redacts the ACP token", async () => {
+  const { app, store, headers } = makeApp();
+  const project = seedProject(store);
+
+  const plugins: ProjectPlugins = {
+    sinks: [
+      {
+        plugin: "acp",
+        settings: { baseUrl: "https://rig.example.com", agent: "coder", token: "acp-secret" },
+      },
+    ],
+  };
+
+  const response = await app.request(`/projects/${project.id}/plugins`, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ plugins }),
+  });
+  assert.equal(response.status, 200);
+
+  const body = (await response.json()) as { ok: boolean; plugins: ProjectPlugins };
+  assert.equal(body.plugins.sinks[0].settings.token, undefined);
+  assert.equal(body.plugins.sinks[0].settings.baseUrl, "https://rig.example.com");
+
+  const stored = store.get(project.id)!;
+  assert.equal(stored.plugins?.sinks[0].settings.token, "acp-secret");
+});
+
+test("updating plugins rejects an ACP sink missing required settings", async () => {
+  const { app, store, headers } = makeApp();
+  const project = seedProject(store);
+
+  const response = await app.request(`/projects/${project.id}/plugins`, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      plugins: { sinks: [{ plugin: "acp", settings: { baseUrl: "https://rig.example.com" } }] },
+    }),
+  });
+  assert.equal(response.status, 400);
+
+  const body = (await response.json()) as { error: string };
+  assert.match(body.error, /agent/);
+});
+
+test("updating plugins accepts a redacted ACP config without a token", async () => {
+  const { app, store, headers } = makeApp();
+  const project = seedProject(store);
+
+  const response = await app.request(`/projects/${project.id}/plugins`, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      plugins: {
+        sinks: [
+          { plugin: "acp", settings: { baseUrl: "https://rig.example.com", agent: "coder" } },
+        ],
+      },
+    }),
+  });
+  assert.equal(response.status, 200);
+
+  const body = (await response.json()) as { ok: boolean; plugins: ProjectPlugins };
+  assert.equal(body.ok, true);
+  assert.equal(body.plugins.sinks[0].plugin, "acp");
 });
 
 test("project list never includes the access token", async () => {
