@@ -48,6 +48,10 @@ Admin setup and project onboarding: [docs/admin-setup.md](docs/admin-setup.md).
 
 See [docs/embed.md](docs/embed.md) for the HTML script tag and CI token generation.
 
+## Agent sessions (ACP)
+
+Projects can add an ACP sink so that submitting comments starts a rig agent turn. Configure it in admin → **Integrations**; it needs a rig runtime **base URL**, a runtime **token**, and the **agent** to run.
+
 ## Project layout
 
 ```

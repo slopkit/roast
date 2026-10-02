@@ -44,7 +44,7 @@ npm run generate-token -- \
 
 ## API surface
 
-Reviews and comments are stored in Roast as the source of truth. GitLab is one plugin among several, resolved per capability for host, status, preview, files, state sync, token issuance, and comment sinks; ACP, agent harnesses, and GitHub are planned. Routes stay stable while the plugin behind a capability can change.
+Reviews and comments are stored in Roast as the source of truth. GitLab is one plugin among several, resolved per capability for host, status, preview, files, state sync, token issuance, and comment sinks; agent harnesses and GitHub are planned. Routes stay stable while the plugin behind a capability can change.
 
 | Route | Purpose |
 |---|---|
@@ -55,6 +55,12 @@ Reviews and comments are stored in Roast as the source of truth. GitLab is one p
 | `POST /v1/merge` | Merge MR |
 
 Legacy aliases `/v1/mrs/*` remain for existing website pipelines.
+
+## Agent sessions (ACP)
+
+A project can add an ACP sink alongside its other comment sinks. When a reviewer submits comments, the ACP plugin starts a rig agent turn with a rendered review prompt, and the agent session is tracked per review.
+
+The review WebSocket at `/v1/reviews/:id/ws?projectId=<id>&t=<token>` streams session events and status updates. Clients send `{type:"prompt", text}` to add a follow-up turn or `{type:"cancel"}` to stop the current one. The REST equivalents are `POST /v1/reviews/:id/prompt` and `POST /v1/reviews/:id/cancel`.
 
 ## Embed
 
