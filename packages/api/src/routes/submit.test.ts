@@ -67,3 +67,54 @@ test("submit persists canonical comments and calls sinks", async () => {
   assert.equal(delivered.length, 1);
   assert.equal(reviewStore.listComments(body.review.id).length, 1);
 });
+
+test("submit returns the submit-time baseline pipeline id", async () => {
+  const reviewStore = new ReviewStore(":memory:");
+  const app = new Hono();
+  const routes = createReviewRoutes(fakeStore(), reviewStore, {
+    resolvePlugins: () => ({
+      sinks: [],
+      status: {
+        fetch: async () => ({
+          state: "opened",
+          sha: "abc",
+          approved: false,
+          approvedByAgent: false,
+          approvers: [],
+          agentUsername: "agentpol-bot",
+          webUrl: "",
+          labels: [],
+          pipeline: {
+            id: 7,
+            status: "success",
+            webUrl: "",
+            sha: "abc",
+            createdAt: "2026-01-01T00:00:00.000Z",
+            totalJobs: 0,
+            finishedJobs: 0,
+            runningJob: null,
+          },
+        }),
+      },
+    }),
+  });
+  app.route("/v1", routes);
+
+  const token = issueChangeRequestToken("secret", "291", "42");
+  const response = await app.request("/v1/submit", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      meta: { projectId: "291", mrIid: "42" },
+      comments: [{ id: "c1", pagePath: "/", selector: "h1", comment: "fix" }],
+    }),
+  });
+
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as {
+    baselinePipelineId: number | null;
+    review: { baselinePipelineId: number | null };
+  };
+  assert.equal(body.baselinePipelineId, 7);
+  assert.equal(body.review.baselinePipelineId, 7);
+});

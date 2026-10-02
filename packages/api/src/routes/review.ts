@@ -85,6 +85,7 @@ function reviewToWire(review: Review): Record<string, unknown> {
     previewUrl: review.previewUrl,
     previewStatus: review.previewStatus,
     phase: review.phase,
+    baselinePipelineId: review.baselinePipelineId,
     submittedAt: review.submittedAt,
   };
 }
@@ -124,7 +125,7 @@ export function createReviewRoutes(
     }
 
     const submittedAt = new Date().toISOString();
-    const review = reviewStore.upsertReview({
+    let review = reviewStore.upsertReview({
       projectId: ctx.project.id,
       changeRequestId: meta.mrIid,
       title: meta.mrUrl,
@@ -174,12 +175,23 @@ export function createReviewRoutes(
     const status = plugins.status
       ? await plugins.status.fetch(review).catch(() => undefined)
       : undefined;
+    const baselinePipelineId = review.baselinePipelineId ?? status?.pipeline?.id ?? null;
+    if (baselinePipelineId !== null && baselinePipelineId !== review.baselinePipelineId) {
+      reviewStore.upsertReview({
+        projectId: ctx.project.id,
+        changeRequestId: meta.mrIid,
+        baselinePipelineId,
+      });
+      review = { ...review, baselinePipelineId };
+    }
+
     const phase = derivePhase(review, comments, status);
     reviewStore.setReviewPhase(review.id, phase);
 
     return jsonResponse({
       ok: true,
       phase,
+      baselinePipelineId,
       review: reviewToWire({ ...review, phase }),
       receipts,
     });
