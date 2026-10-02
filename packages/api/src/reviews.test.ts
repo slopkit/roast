@@ -59,6 +59,31 @@ test("comment status transitions and events persist", () => {
   assert.equal(s.listEvents(review.id).length, 1);
 });
 
+test("deleteDraftComments is scoped to its change request", () => {
+  const s = store();
+  s.setDraftComments("p1", "42", "rs-1", [
+    { id: "c1", pagePath: "/", selector: "h1", body: "a" },
+  ]);
+  s.setDraftComments("p1", "43", "rs-1", [
+    { id: "c2", pagePath: "/", selector: "h1", body: "b" },
+  ]);
+  s.deleteDraftComments("p1", "42", "rs-1");
+  assert.equal(s.listDraftComments("p1", "43", "rs-1").length, 1);
+});
+
+test("review external refs are populated from the refs table", () => {
+  const s = store();
+  const review = s.upsertReview({ projectId: "p1", changeRequestId: "42" });
+  s.upsertExternalRef("review", review.id, {
+    plugin: "gitlab",
+    kind: "discussion",
+    id: "d1",
+  });
+  const loaded = s.getReview(review.id)!;
+  assert.equal(loaded.externalRefs.length, 1);
+  assert.equal(loaded.externalRefs[0].id, "d1");
+});
+
 test("external refs upsert idempotently", () => {
   const s = store();
   const review = s.upsertReview({ projectId: "p1", changeRequestId: "42" });

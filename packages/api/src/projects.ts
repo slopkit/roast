@@ -159,9 +159,22 @@ export class ProjectStore {
     );
     for (const row of rows) {
       const config = JSON.stringify(this.legacyPluginConfig(row));
-      const secrets = row.access_token_enc
-        ? encryptSecret(JSON.stringify({ gitlab: { accessToken: decryptSecret(row.access_token_enc, this.encryptionKey) } }), this.encryptionKey)
-        : "";
+      let secrets = "";
+      if (row.access_token_enc) {
+        try {
+          secrets = encryptSecret(
+            JSON.stringify({
+              gitlab: { accessToken: decryptSecret(row.access_token_enc, this.encryptionKey) },
+            }),
+            this.encryptionKey,
+          );
+        } catch {
+          console.warn(
+            `Failed to decrypt access token for project ${row.id}; writing empty plugin secrets`,
+          );
+          secrets = "";
+        }
+      }
       update.run(config, secrets, row.id);
     }
   }

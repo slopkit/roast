@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProjectStore } from "./projects.js";
@@ -52,6 +53,25 @@ test("backfills GitLab plugin config from legacy columns", () => {
   assert.equal(loaded.plugins?.host?.settings.remoteProjectId, "292");
   assert.equal(loaded.plugins?.host?.settings.accessToken, "glpat-legacy");
   assert.equal(loaded.plugins?.sinks.length, 1);
+});
+
+test("backfill survives an undecryptable legacy token", () => {
+  const dir = mkdtempSync(join(tmpdir(), "roast-projects-key-"));
+  const dbPath = join(dir, "test.db");
+  const first = new ProjectStore(dbPath, "key-a");
+  const created = first.create({
+    provider: "gitlab",
+    remoteUrl: "https://gitlab.example.com",
+    remoteProjectId: "294",
+    projectPath: "group/legacy",
+    accessToken: "glpat-legacy",
+  });
+
+  const raw = new DatabaseSync(dbPath);
+  raw.prepare("UPDATE projects SET plugin_config_json = '' WHERE id = ?").run(created.id);
+  raw.close();
+
+  assert.doesNotThrow(() => new ProjectStore(dbPath, "key-b"));
 });
 
 test("update mirrors legacy host fields into plugin settings", () => {

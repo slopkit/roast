@@ -5,6 +5,7 @@ import type {
   HostStatus,
   ResolvedPlugins,
   Review,
+  ReviewItem,
   SinkReceipt,
 } from "@slopkit/roast-providers";
 import type { ProjectStore } from "../projects.js";
@@ -20,7 +21,10 @@ import {
 import type { ReviewContext } from "../review-auth.js";
 import { derivePhase } from "../services/phase.js";
 
-function commentToWire(comment: Comment): Record<string, unknown> {
+type WireCommentInput = Comment & { location?: string };
+
+function commentToWire(comment: WireCommentInput): Record<string, unknown> {
+  const discussionId = comment.externalRefs.find((ref) => ref.kind === "discussion")?.id;
   return {
     id: comment.id,
     type: comment.type,
@@ -37,6 +41,25 @@ function commentToWire(comment: Comment): Record<string, unknown> {
     originalText: comment.originalText,
     proposedText: comment.proposedText,
     status: comment.status,
+    ...(discussionId ? { discussionId } : {}),
+    ...(comment.location ? { location: comment.location } : {}),
+  };
+}
+
+function externalItemToWire(item: ReviewItem): Record<string, unknown> {
+  return {
+    id: item.id,
+    type: "comment",
+    pagePath: item.pagePath,
+    selector: item.selector,
+    elementLabel: item.location || item.selector,
+    comment: item.comment,
+    location: item.location,
+    discussionId: item.discussionId,
+    noteId: item.noteId,
+    resolved: item.resolved,
+    status: item.resolved ? "resolved" : "submitted",
+    createdAt: item.createdAt,
   };
 }
 
@@ -153,11 +176,16 @@ export function createReviewRoutes(
       });
     }
 
+    if (isMerge && !plugins.status) {
+      return jsonResponse({ error: "No change request host configured" }, 409);
+    }
+    const statusSource = plugins.status;
+
     try {
       let decisionResult: unknown;
       let hostStatus: HostStatus | undefined;
       if (isMerge) {
-        hostStatus = await plugins.status!.fetch(review);
+        hostStatus = await statusSource!.fetch(review);
         if (!hostStatus.approvedByAgent) {
           return jsonResponse({ error: "Change request must be approved before merging" }, 409);
         }
@@ -166,8 +194,8 @@ export function createReviewRoutes(
         decisionResult = await plugins.host!.approve(review);
       }
       if (!hostStatus) {
-        hostStatus = plugins.status
-          ? await plugins.status.fetch(review).catch(() => undefined)
+        hostStatus = statusSource
+          ? await statusSource.fetch(review).catch(() => undefined)
           : undefined;
       }
       const preview = plugins.preview
@@ -222,8 +250,8 @@ export function createReviewRoutes(
       projectId: ctx.project.id,
       changeRequestId: meta.mrIid,
       title: meta.mrUrl,
-      branch: meta.branch || null,
-      previewUrl: meta.previewUrl || null,
+      ...(meta.branch ? { branch: meta.branch } : {}),
+      ...(meta.previewUrl ? { previewUrl: meta.previewUrl } : {}),
       submittedAt,
     });
 
@@ -331,16 +359,17 @@ export function createReviewRoutes(
       ? await plugins.status.fetch(review).catch(() => undefined)
       : undefined;
 
+    let syncedItems: ReviewItem[] = [];
     if (plugins.stateSync) {
       const synced = await plugins.stateSync.sync(review).catch(() => undefined);
       if (synced) {
-        for (const item of synced.items) {
-          const ref = item as { discussionId?: string; noteId?: string };
-          if (ref.discussionId) {
+        syncedItems = synced.items as ReviewItem[];
+        for (const item of syncedItems) {
+          if (item.discussionId) {
             reviewStore.upsertExternalRef("review", review.id, {
               plugin: "gitlab",
               kind: "discussion",
-              id: String(ref.discussionId),
+              id: String(item.discussionId),
             });
           }
         }
@@ -374,12 +403,17 @@ export function createReviewRoutes(
           state: hostStatus?.state ?? "",
         };
 
+    const items = [
+      ...comments.map(commentToWire),
+      ...syncedItems.map(externalItemToWire),
+    ];
+
     return jsonResponse({
       ok: true,
       phase,
       review: {
         ...reviewToWire({ ...review, phase }),
-        items: comments.map(commentToWire),
+        items,
         active,
         statusLabel,
       },
@@ -698,7 +732,7 @@ export function createReviewRoutes(
     }
 
     const comments = reviewStore.listDraftComments(
-      ctx.project.remoteProjectId,
+      ctx.project.id,
       mrIid || String(ctx.auth.mr || ""),
       sessionId,
     );
@@ -737,7 +771,7 @@ export function createReviewRoutes(
 
     const comments = Array.isArray(body.comments) ? body.comments : [];
     const saved = reviewStore.setDraftComments(
-      ctx.project.remoteProjectId,
+      ctx.project.id,
       meta.mrIid,
       sessionId,
       comments.map(toNewComment),
@@ -773,7 +807,7 @@ export function createReviewRoutes(
 
     if (sessionId) {
       reviewStore.deleteDraftComments(
-        ctx.project.remoteProjectId,
+        ctx.project.id,
         mrIid || String(ctx.auth.mr || ""),
         sessionId,
       );

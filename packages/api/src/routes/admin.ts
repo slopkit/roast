@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
-import { createProvider, gitlabPlugin, gitlabSettingsSchema, issueChangeRequestToken, listAccessibleGitLabProjects, normalizeGitLabUrl } from "@slopkit/roast-providers";
+import { createProvider, getPluginDefinition, gitlabPlugin, gitlabSettingsSchema, issueChangeRequestToken, listAccessibleGitLabProjects, normalizeGitLabUrl } from "@slopkit/roast-providers";
 import type { PluginRef, ProjectPlugins } from "@slopkit/roast-providers";
 import {
   adminSessionMiddleware,
@@ -154,6 +154,36 @@ function redactPlugins(plugins: ProjectPlugins | undefined): ProjectPlugins | un
     tokenIssuer: plugins.tokenIssuer ? redact(plugins.tokenIssuer) : undefined,
     sinks: (plugins.sinks ?? []).map(redact),
   };
+}
+
+const GITLAB_REQUIRED_SETTINGS = Object.entries(gitlabSettingsSchema)
+  .filter(([, field]) => field.required && !("secret" in field && field.secret === true))
+  .map(([key]) => key);
+
+interface PluginBaseSettings {
+  remoteUrl: string;
+  remoteProjectId: string;
+  projectPath: string;
+}
+
+function validatePluginRef(
+  role: string,
+  ref: PluginRef,
+  base: PluginBaseSettings,
+): string | null {
+  if (!getPluginDefinition(ref.plugin)) {
+    return `Unknown plugin "${ref.plugin}" for ${role}`;
+  }
+  if (ref.plugin === gitlabPlugin.id) {
+    for (const key of GITLAB_REQUIRED_SETTINGS) {
+      const configured = String(ref.settings[key] ?? "");
+      const fallback = String(base[key as keyof PluginBaseSettings] ?? "");
+      if (!configured && !fallback) {
+        return `Missing required setting "${key}" for ${role}`;
+      }
+    }
+  }
+  return null;
 }
 
 export function createAdminRoutes(
@@ -356,6 +386,38 @@ export function createAdminRoutes(
     }>();
     if (body.plugins && !Array.isArray(body.plugins.sinks)) {
       return jsonResponse({ error: "plugins.sinks must be an array" }, 400);
+    }
+    const project = store.get(c.req.param("id"), userId);
+    if (!project) {
+      return jsonResponse({ error: "Project not found" }, 404);
+    }
+    if (body.plugins) {
+      const base: PluginBaseSettings = {
+        remoteUrl: project.remoteUrl,
+        remoteProjectId: project.remoteProjectId,
+        projectPath: project.projectPath,
+      };
+      const roles: Array<[string, PluginRef | undefined]> = [
+        ["host", body.plugins.host],
+        ["status", body.plugins.status],
+        ["preview", body.plugins.preview],
+        ["files", body.plugins.files],
+        ["stateSync", body.plugins.stateSync],
+        ["tokenIssuer", body.plugins.tokenIssuer],
+      ];
+      for (const [role, ref] of roles) {
+        if (!ref) continue;
+        const message = validatePluginRef(role, ref, base);
+        if (message) {
+          return jsonResponse({ error: message }, 400);
+        }
+      }
+      for (const [index, ref] of body.plugins.sinks.entries()) {
+        const message = validatePluginRef(`sinks[${index}]`, ref, base);
+        if (message) {
+          return jsonResponse({ error: message }, 400);
+        }
+      }
     }
     const updated = store.update(
       c.req.param("id"),

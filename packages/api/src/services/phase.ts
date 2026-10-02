@@ -47,11 +47,12 @@ export function derivePhase(
     return "awaiting_approval";
   }
 
-  const active = meaningful.some(
-    (comment) => comment.status === "submitted" || comment.status === "in_progress",
-  );
-  if (active) {
-    return "awaiting_changes";
+  const active = review.submittedAt !== null || meaningful.length > 0;
+  if (!active && !statusLabel) {
+    return "idle";
+  }
+  if (active && !statusLabel) {
+    return "awaiting_approval";
   }
 
   const baselineId = review.baselinePipelineId ?? 0;

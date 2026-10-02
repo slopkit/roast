@@ -71,3 +71,30 @@ test("drafts round-trip toolbar wire shape", async () => {
   assert.equal(body.comments.length, 1);
   assert.equal(body.comments[0].comment, "draft body");
 });
+
+test("draft-created review appears in the project review list", async () => {
+  const reviewStore = store();
+  const app = new Hono();
+  app.route("/v1", createReviewRoutes(fakeStore(), reviewStore));
+
+  const token = issueChangeRequestToken("secret", "291", "42");
+  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+
+  const put = await app.request("/v1/drafts", {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({
+      meta: { projectId: "291", mrIid: "42" },
+      sessionId: "rs-1",
+      comments: [{ id: "c1", pagePath: "/", selector: "h1", comment: "draft" }],
+    }),
+  });
+  assert.equal(put.status, 200);
+
+  const list = await app.request("/v1/reviews?projectId=291", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(list.status, 200);
+  const body = (await list.json()) as { reviews: unknown[] };
+  assert.equal(body.reviews.length, 1);
+});

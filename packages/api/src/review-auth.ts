@@ -40,9 +40,16 @@ export function resolveReviewContext(
     return { error: "Unauthorized", status: 401 };
   }
 
+  let plugins: ResolvedPlugins;
+  try {
+    plugins = resolveProjectPlugins(project);
+  } catch {
+    return { error: "Invalid plugin configuration", status: 500 };
+  }
+
   return {
     project,
-    plugins: resolveProjectPlugins(project),
+    plugins,
     auth,
   };
 }

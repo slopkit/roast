@@ -75,3 +75,14 @@ test("host: agent approval wins", () => {
     "approved",
   );
 });
+
+test("host: no label and no comments is idle", () => {
+  assert.equal(derivePhase(review, [], host({ labels: [] })), "idle");
+});
+
+test("host: no label and one submitted comment awaits approval", () => {
+  assert.equal(
+    derivePhase(review, [comment("submitted")], host({ labels: [] })),
+    "awaiting_approval",
+  );
+});

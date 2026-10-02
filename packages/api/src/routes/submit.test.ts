@@ -68,6 +68,82 @@ test("submit persists canonical comments and calls sinks", async () => {
   assert.equal(reviewStore.listComments(body.review.id).length, 1);
 });
 
+test("submit is idempotent for a repeated comment id", async () => {
+  const reviewStore = new ReviewStore(":memory:");
+  const app = new Hono();
+  app.route(
+    "/v1",
+    createReviewRoutes(fakeStore(), reviewStore, {
+      resolvePlugins: () => ({ sinks: [] }),
+    }),
+  );
+
+  const token = issueChangeRequestToken("secret", "291", "42");
+  const payload = {
+    meta: { projectId: "291", mrIid: "42" },
+    comments: [{ id: "c1", pagePath: "/", selector: "h1", comment: "fix" }],
+  };
+
+  const first = await app.request("/v1/submit", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  assert.equal(first.status, 200);
+  const firstBody = (await first.json()) as { review: { id: string } };
+
+  const second = await app.request("/v1/submit", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  assert.equal(second.status, 200);
+
+  assert.equal(reviewStore.listComments(firstBody.review.id).length, 1);
+});
+
+test("status merges synced external items into review items", async () => {
+  const reviewStore = new ReviewStore(":memory:");
+  const app = new Hono();
+  app.route(
+    "/v1",
+    createReviewRoutes(fakeStore(), reviewStore, {
+      resolvePlugins: () => ({
+        sinks: [],
+        stateSync: {
+          sync: async () => ({
+            items: [
+              {
+                id: "ext-1",
+                discussionId: "d1",
+                noteId: "n1",
+                location: "Home — h1",
+                comment: "from gitlab",
+                selector: "h1",
+                pagePath: "/",
+                resolved: false,
+                createdAt: "2026-01-01T00:00:00.000Z",
+              },
+            ],
+          }),
+        },
+      }),
+    }),
+  );
+
+  const token = issueChangeRequestToken("secret", "291", "42");
+  const status = await app.request("/v1/status?projectId=291&mrIid=42", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(status.status, 200);
+  const body = (await status.json()) as {
+    review: { items: Array<{ discussionId?: string; comment?: string }> };
+  };
+  assert.equal(body.review.items.length, 1);
+  assert.equal(body.review.items[0].discussionId, "d1");
+  assert.equal(body.review.items[0].comment, "from gitlab");
+});
+
 test("submit returns the submit-time baseline pipeline id", async () => {
   const reviewStore = new ReviewStore(":memory:");
   const app = new Hono();

@@ -159,6 +159,23 @@ test("updating plugins rejects a missing sinks array", async () => {
   assert.equal(body.error, "plugins.sinks must be an array");
 });
 
+test("updating plugins rejects an unknown plugin id", async () => {
+  const { app, store, headers } = makeApp();
+  const project = seedProject(store);
+
+  const response = await app.request(`/projects/${project.id}/plugins`, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      plugins: { host: { plugin: "nope", settings: {} }, sinks: [] },
+    }),
+  });
+  assert.equal(response.status, 400);
+
+  const body = (await response.json()) as { error: string };
+  assert.match(body.error, /Unknown plugin/);
+});
+
 test("updating plugins accepts a minimal sinks-only config", async () => {
   const { app, store, headers } = makeApp();
   const project = seedProject(store);

@@ -291,36 +291,66 @@ export class ReviewStore {
          element_label, element_id, text_snippet, outer_html, body, summary,
          original_text, proposed_text, top, left, author_id, author_name, author_role,
          external_refs_json, created_at, updated_at
-       ) VALUES (?, ?, ?, NULL, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       ) VALUES (?, ?, ?, NULL, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         review_id = excluded.review_id,
+         project_id = excluded.project_id,
+         session_id = excluded.session_id,
+         type = excluded.type,
+         page_path = excluded.page_path,
+         selector = excluded.selector,
+         element_label = excluded.element_label,
+         element_id = excluded.element_id,
+         text_snippet = excluded.text_snippet,
+         outer_html = excluded.outer_html,
+         body = excluded.body,
+         summary = excluded.summary,
+         original_text = excluded.original_text,
+         proposed_text = excluded.proposed_text,
+         top = excluded.top,
+         left = excluded.left,
+         author_id = excluded.author_id,
+         author_name = excluded.author_name,
+         author_role = excluded.author_role,
+         external_refs_json = excluded.external_refs_json,
+         status = 'submitted',
+         updated_at = excluded.updated_at`,
     );
     const ids: string[] = [];
-    for (const comment of comments) {
-      const id = comment.id ?? newId("c");
-      ids.push(id);
-      insert.run(
-        id,
-        review.id,
-        review.projectId,
-        comment.type ?? "comment",
-        comment.pagePath,
-        comment.selector,
-        comment.elementLabel ?? null,
-        comment.elementId ?? null,
-        comment.textSnippet ?? null,
-        comment.outerHtml ?? null,
-        comment.body,
-        comment.summary ?? null,
-        comment.originalText ?? null,
-        comment.proposedText ?? null,
-        comment.top ?? null,
-        comment.left ?? null,
-        comment.authorId ?? null,
-        comment.authorName ?? null,
-        comment.authorRole ?? "reviewer",
-        JSON.stringify(comment.externalRefs ?? []),
-        now,
-        now,
-      );
+    this.db.exec("BEGIN");
+    try {
+      for (const comment of comments) {
+        const id = comment.id ?? newId("c");
+        ids.push(id);
+        insert.run(
+          id,
+          review.id,
+          review.projectId,
+          comment.type ?? "comment",
+          comment.pagePath,
+          comment.selector,
+          comment.elementLabel ?? null,
+          comment.elementId ?? null,
+          comment.textSnippet ?? null,
+          comment.outerHtml ?? null,
+          comment.body,
+          comment.summary ?? null,
+          comment.originalText ?? null,
+          comment.proposedText ?? null,
+          comment.top ?? null,
+          comment.left ?? null,
+          comment.authorId ?? null,
+          comment.authorName ?? null,
+          comment.authorRole ?? "reviewer",
+          JSON.stringify(comment.externalRefs ?? []),
+          now,
+          now,
+        );
+      }
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
     }
     return ids.map((id) => this.getComment(id)!);
   }
@@ -417,9 +447,13 @@ export class ReviewStore {
     if (!sessionId) {
       return;
     }
+    const review = this.getReviewByChangeRequest(projectId, changeRequestId);
+    if (!review) {
+      return;
+    }
     this.db
-      .prepare("DELETE FROM comments WHERE project_id = ? AND session_id = ? AND status = 'draft'")
-      .run(projectId, sessionId);
+      .prepare("DELETE FROM comments WHERE review_id = ? AND session_id = ? AND status = 'draft'")
+      .run(review.id, sessionId);
   }
 
   getComment(id: string): Comment | null {
@@ -474,16 +508,24 @@ export class ReviewStore {
     const rows = this.db
       .prepare("SELECT * FROM comment_events WHERE review_id = ? ORDER BY created_at")
       .all(reviewId) as unknown as EventRow[];
-    return rows.map((row) => ({
-      id: row.id,
-      reviewId: row.review_id,
-      commentId: row.comment_id,
-      type: row.type,
-      actor: row.actor,
-      plugin: row.plugin,
-      payload: JSON.parse(row.payload_json) as unknown,
-      createdAt: row.created_at,
-    }));
+    return rows.map((row) => {
+      let payload: unknown = {};
+      try {
+        payload = JSON.parse(row.payload_json) as unknown;
+      } catch {
+        payload = {};
+      }
+      return {
+        id: row.id,
+        reviewId: row.review_id,
+        commentId: row.comment_id,
+        type: row.type,
+        actor: row.actor,
+        plugin: row.plugin,
+        payload,
+        createdAt: row.created_at,
+      };
+    });
   }
 
   upsertExternalRef(
@@ -541,7 +583,7 @@ export class ReviewStore {
       agentSessionId: row.agent_session_id,
       baselinePipelineId: row.baseline_pipeline_id,
       submittedAt: row.submitted_at,
-      externalRefs: parseRefs(row.external_refs_json),
+      externalRefs: this.listExternalRefs("review", row.id),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
