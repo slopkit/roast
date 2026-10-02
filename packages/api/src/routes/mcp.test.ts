@@ -130,3 +130,32 @@ test("rejects a token signed for a different project", async () => {
     401,
   );
 });
+
+test("GET /mcp is not allowed and returns 405", async () => {
+  const f = fixture();
+  const response = await f.app.request("/mcp", { method: "GET" });
+  assert.equal(response.status, 405);
+});
+
+test("tools/call naming a comment from another review is an error", async () => {
+  const f = fixture();
+  const otherReview = f.reviewStore.upsertReview({
+    projectId: f.project.id,
+    changeRequestId: "99",
+  });
+  const [foreignComment] = f.reviewStore.addComments(otherReview.id, [
+    { pagePath: "/", selector: "body", body: "elsewhere" },
+  ]);
+  const response = await rpc(f.app, f.token, {
+    jsonrpc: "2.0",
+    id: 4,
+    method: "tools/call",
+    params: {
+      name: "set_comment_status",
+      arguments: { commentId: foreignComment.id, status: "fixed" },
+    },
+  });
+  const body = await response.json();
+  assert.equal(body.result.isError, true);
+  assert.equal(f.reviewStore.getComment(foreignComment.id)!.status, "submitted");
+});

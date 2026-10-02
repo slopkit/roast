@@ -93,6 +93,8 @@ function rpcError(id: JsonRpcRequest["id"], code: number, message: string) {
 export function createMcpRoutes(deps: McpRouteDeps) {
   const app = new Hono();
 
+  app.get(MCP_ENDPOINT, (c) => c.body(null, 405));
+
   app.post(MCP_ENDPOINT, async (c) => {
     const token = getBearerToken(c);
     const projectId = tokenProjectId(token);
