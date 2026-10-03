@@ -13,10 +13,30 @@ include:
       agency_project: "slopkit/agency"
 stages:
   - sync
+  - package
   - deploy
 
 variables:
   DOCKER_REGISTRY: $CI_REGISTRY_IMAGE
+
+publish:npm:
+  stage: package
+  image: node:26
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - npm ci
+    - npm run build -w @slopkit/roast-providers
+    - npm run build -w @slopkit/roast-mcp
+    - |
+      set -euo pipefail
+      REGISTRY="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/npm/"
+      npm config set "@slopkit:registry" "$REGISTRY"
+      npm config set "${REGISTRY}:_authToken" "$CI_JOB_TOKEN"
+      base=$(node -e "console.log(require('./packages/providers/package.json').version)")
+      version="${base}-dev.${CI_PIPELINE_IID}"
+      ( cd packages/providers && npm version "$version" --no-git-tag-version --allow-same-version && npm publish --registry "$REGISTRY" --tag dev )
+      ( cd packages/mcp && npm pkg set "dependencies.@slopkit/roast-providers=$version" && npm version "$version" --no-git-tag-version --allow-same-version && npm publish --registry "$REGISTRY" --tag dev )
 
 deploy:
   extends: .push:deploy

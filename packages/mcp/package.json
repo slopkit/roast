@@ -1,7 +1,13 @@
 {
   "name": "@slopkit/roast-mcp",
   "version": "0.1.0",
+  "description": "Generic stdio MCP proxy for the SlopKit Roast review tools",
   "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitlab.techtailors.net/slopkit/roast.git",
+    "directory": "packages/mcp"
+  },
   "type": "module",
   "bin": { "roast-mcp": "./dist/cli.js" },
   "main": "./dist/index.js",
@@ -11,6 +17,12 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsc",

@@ -1,7 +1,13 @@
 {
   "name": "@slopkit/roast-providers",
   "version": "0.1.0",
+  "description": "VCS provider and ACP runtime ports for SlopKit Roast",
   "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitlab.techtailors.net/slopkit/roast.git",
+    "directory": "packages/providers"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -10,6 +16,12 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsc",
