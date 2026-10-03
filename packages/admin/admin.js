@@ -188,6 +188,20 @@ function escapeHtml(value) {
     .replace(/>/g, "&gt;");
 }
 
+// The project form is replaced on submit/success/reset; never assume the error
+// callout survived. Return the existing one or create it in place.
+function formErrorEl(form) {
+  let errorEl = form.querySelector("#form-error");
+  if (!errorEl) {
+    errorEl = document.createElement("vk-callout");
+    errorEl.id = "form-error";
+    errorEl.setAttribute("variant", "danger");
+    errorEl.classList.add("hidden");
+    form.prepend(errorEl);
+  }
+  return errorEl;
+}
+
 function normalizeGitLabUrl(input) {
   const trimmed = String(input || "").trim() || "gitlab.com";
   if (/^https?:\/\//i.test(trimmed)) {
@@ -687,7 +701,7 @@ function projectFormFields(project = null) {
 }
 
 async function loadGitlabProjectOptions(form, button) {
-  const errorEl = form.querySelector("#form-error");
+  const errorEl = formErrorEl(form);
   const picker = getProjectPicker(form);
   const remoteUrlInput = form.querySelector('[name="remoteUrl"]');
   const accessToken = getAccessTokenFromForm(form);
@@ -812,7 +826,7 @@ function wireGitlabProjectForm(form) {
 }
 
 async function applyOAuthTokenToForm(form) {
-  const errorEl = form.querySelector("#form-error");
+  const errorEl = formErrorEl(form);
   const loadBtn = form.querySelector("#load-gitlab-projects");
 
   try {
@@ -1173,12 +1187,20 @@ function resetProjectModal(root) {
   const footer = root.querySelector(".modal-footer");
   const submitBtn = root.querySelector("#submit-project");
   if (form) {
+    if (form._submitHandler) {
+      form.removeEventListener("submit", form._submitHandler);
+      form._submitHandler = null;
+    }
     form.innerHTML = "";
   }
   if (footer) {
     footer.classList.remove("hidden");
   }
   if (submitBtn) {
+    if (submitBtn._clickHandler) {
+      submitBtn.removeEventListener("click", submitBtn._clickHandler);
+      submitBtn._clickHandler = null;
+    }
     submitBtn.textContent = "Create project";
     submitBtn.loading = false;
   }
@@ -1215,7 +1237,7 @@ function openProjectModal(root, project = null) {
 
   const submitHandler = async (event) => {
     event.preventDefault();
-    const errorEl = form.querySelector("#form-error");
+    const errorEl = formErrorEl(form);
     errorEl.classList.add("hidden");
 
     let payload;
