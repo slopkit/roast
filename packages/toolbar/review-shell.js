@@ -291,7 +291,7 @@ export async function bootstrapReviewShell(script) {
   function apiUrlToWs(apiUrl) {
     const u = new URL(apiUrl, window.location.origin);
     u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
-    return u.origin;
+    return `${u.origin}${u.pathname.replace(/\/$/, "")}`;
   }
 
   function isAgentTabActive() {
@@ -300,11 +300,11 @@ export async function bootstrapReviewShell(script) {
 
   async function mountAgentChat(reviewId) {
     if (!reviewId || reviewId === agentReviewId) return;
-    agentReviewId = reviewId;
     const host = shadow.getElementById("agent-chat");
     if (!host) return;
     const { createAgentSource } = await import("./agent-source.js");
     await import(`${KIT_BASE}chat/elements.js`);
+    agentReviewId = reviewId;
     shadow.getElementById("agent-empty")?.toggleAttribute("hidden", true);
     host.innerHTML = "";
     const chat = document.createElement("slopkit-chat");
@@ -402,7 +402,11 @@ export async function bootstrapReviewShell(script) {
       const status = await api.fetchStatus({});
       const review = status.review;
       statusReviewId = review?.id || statusReviewId;
-      if (isAgentTabActive()) void mountAgentChat(statusReviewId);
+      if (isAgentTabActive()) {
+        mountAgentChat(statusReviewId).catch((error) => {
+          console.warn("[slopkit-roast] Could not mount agent chat:", error);
+        });
+      }
       if (review?.active || review?.items?.length) {
         tracking = {
           submittedAt: review.submittedAt || tracking?.submittedAt || null,
@@ -601,7 +605,11 @@ export async function bootstrapReviewShell(script) {
   });
 
   shadow.querySelector("#main-tabs")?.addEventListener("vk-change", (event) => {
-    if (event.detail?.index === 1) void mountAgentChat(statusReviewId);
+    if (event.detail?.index === 1) {
+      mountAgentChat(statusReviewId).catch((error) => {
+        console.warn("[slopkit-roast] Could not mount agent chat:", error);
+      });
+    }
   });
 
   modeBar.querySelector("#exit-mode").addEventListener("click", () => setCommentMode(false));
@@ -687,7 +695,11 @@ export async function bootstrapReviewShell(script) {
       };
       saveTracking(keys, tracking);
       statusReviewId = status.review?.id || statusReviewId;
-      if (isAgentTabActive()) void mountAgentChat(statusReviewId);
+      if (isAgentTabActive()) {
+        mountAgentChat(statusReviewId).catch((error) => {
+          console.warn("[slopkit-roast] Could not mount agent chat:", error);
+        });
+      }
 
       if (status.review?.items?.length && !comments.some((comment) => !comment.submitted)) {
         const submittedPins = status.review.items.map(reviewItemToComment);

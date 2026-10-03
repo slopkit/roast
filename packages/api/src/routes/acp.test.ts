@@ -7,7 +7,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ReviewStore } from "../reviews.js";
 import { createReviewHub } from "../services/review-hub.js";
-import { authorizeReviewWs, createAcpRoutes, reviewWsOpen } from "./acp.js";
+import {
+  authorizeReviewWs,
+  createAcpRoutes,
+  handleReviewWsMessage,
+  reviewWsOpen,
+} from "./acp.js";
 
 const project: ProjectRecord = {
   id: "p1",
@@ -168,4 +173,12 @@ test("reviewWsOpen delivers the backlog then live messages and unsubscribes", ()
   unsubscribe();
   f.hub.publish(f.review.id, { type: "status", state: "idle" });
   assert.equal(sent.length, 3);
+});
+
+test("review websocket replies pong to a client ping", () => {
+  const f = fixture();
+  const sent: string[] = [];
+  const socket = { send: (data: string) => sent.push(data), close() {} };
+  handleReviewWsMessage(f.deps, f.review.id, socket, JSON.stringify({ type: "ping" }));
+  assert.deepEqual(sent.map((data) => JSON.parse(data)), [{ type: "pong" }]);
 });

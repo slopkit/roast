@@ -20,6 +20,8 @@ export function createAgentSource(options) {
 
   return (handlers) => {
     let stopped = false;
+    let opened = false;
+    let lastSeq = 0;
     let socket = null;
     let heartbeat;
     let stale;
@@ -53,16 +55,28 @@ export function createAgentSource(options) {
       detach();
       if (stopped) return;
       handlers.onStatus("connecting");
+      opened = false;
       socket = new Impl(options.url);
       socket.onopen = () => {
         if (stopped) return;
+        opened = true;
         handlers.onStatus("open");
         heartbeat = timers.setInterval(() => {
           try { socket?.send(JSON.stringify({ type: "ping" })); } catch { /* closed */ }
         }, heartbeatMs);
         armStale();
       };
-      socket.onclose = () => { if (!stopped) scheduleReconnect(); };
+      socket.onclose = () => {
+        if (stopped) return;
+        if (!opened) {
+          stopped = true;
+          clearTimers();
+          detach();
+          handlers.onStatus("error");
+          return;
+        }
+        scheduleReconnect();
+      };
       socket.onerror = (error) => {
         if (stopped) return;
         handlers.onStatus("error");
@@ -72,12 +86,17 @@ export function createAgentSource(options) {
         armStale();
         let msg;
         try { msg = JSON.parse(String(ev.data)); } catch { return; }
+        if (typeof msg !== "object" || msg === null) return;
         if (msg.type === "ping") {
           try { socket?.send(JSON.stringify({ type: "pong" })); } catch { /* closed */ }
           return;
         }
         if (msg.type === "pong") return;
-        if (msg.type === "event" && msg.event && "update" in msg.event) {
+        if (msg.type === "event" && typeof msg.event === "object" && msg.event !== null && "update" in msg.event) {
+          if (typeof msg.event.seq === "number") {
+            if (msg.event.seq <= lastSeq) return;
+            lastSeq = msg.event.seq;
+          }
           handlers.onUpdate(msg.event.update);
         }
       };

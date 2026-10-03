@@ -102,4 +102,46 @@ describe("createAgentSource", () => {
     FakeSocket.instances[1]!.onclose?.();
     assert.equal(t.timeouts.length, before, "no reconnect after dispose");
   });
+
+  test("skips replayed events by seq and forwards live ones after reconnect", () => {
+    FakeSocket.instances = [];
+    const t = fakeTimers();
+    const source = createAgentSource({
+      url: "wss://roast.test/v1/reviews/r1/ws",
+      WebSocketImpl: FakeSocket as unknown as typeof WebSocket,
+      timers: t.timers,
+    });
+    const c = collect();
+    const dispose = source(c.handlers);
+    const first = FakeSocket.instances[0]!;
+    first.onopen?.();
+    first.onmessage?.({ data: JSON.stringify({ type: "event", event: { seq: 1, update: { u: 1 } } }) });
+    assert.deepEqual(c.updates, [{ u: 1 }]);
+
+    first.onclose?.();
+    t.timeouts.at(-1)!.fn();
+    const second = FakeSocket.instances[1]!;
+    second.onopen?.();
+    second.onmessage?.({ data: JSON.stringify({ type: "event", event: { seq: 1, update: { u: 1 } } }) });
+    second.onmessage?.({ data: JSON.stringify({ type: "event", event: { seq: 2, update: { u: 2 } } }) });
+    assert.deepEqual(c.updates, [{ u: 1 }, { u: 2 }]);
+    dispose();
+  });
+
+  test("does not reconnect when the socket closes before opening", () => {
+    FakeSocket.instances = [];
+    const t = fakeTimers();
+    const source = createAgentSource({
+      url: "wss://roast.test/v1/reviews/r1/ws",
+      WebSocketImpl: FakeSocket as unknown as typeof WebSocket,
+      timers: t.timers,
+    });
+    const c = collect();
+    const dispose = source(c.handlers);
+    FakeSocket.instances[0]!.onclose?.();
+    assert.equal(c.statuses.at(-1), "error");
+    assert.equal(t.timeouts.length, 0, "no reconnect scheduled");
+    assert.equal(FakeSocket.instances.length, 1, "no new socket opened");
+    dispose();
+  });
 });

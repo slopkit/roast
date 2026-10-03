@@ -81,6 +81,10 @@ export function handleReviewWsMessage(
     socket.send(JSON.stringify({ type: "error", message: "invalid message" }));
     return;
   }
+  if (message.type === "ping") {
+    socket.send(JSON.stringify({ type: "pong" }));
+    return;
+  }
   if (message.type === "prompt" && typeof message.text === "string") {
     void deps.runtime.prompt(reviewId, message.text).catch((error: unknown) => {
       socket.send(
