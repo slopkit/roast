@@ -1,5 +1,6 @@
-import { describe, expect, test } from "node:test";
+import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+// @ts-expect-error the toolbar is plain JS outside this package's tsconfig rootDir
 import { createAgentSource } from "../../../toolbar/agent-source.js";
 
 class FakeSocket {
