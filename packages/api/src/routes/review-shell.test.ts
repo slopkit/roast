@@ -22,4 +22,7 @@ describe("review shell agent chat", () => {
     assert.match(shell, /reviews\/.*\/prompt/);
     assert.match(shell, /reviews\/.*\/cancel/);
   });
+  test("guards against overlapping agent mounts", () => {
+    assert.match(shell, /agentMountingId/);
+  });
 });

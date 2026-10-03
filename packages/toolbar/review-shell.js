@@ -156,6 +156,7 @@ export async function bootstrapReviewShell(script) {
   let draftSyncTimer = null;
   let statusReviewId = "";
   let agentReviewId = "";
+  let agentMountingId = "";
 
   const dock = document.createElement("vk-dock");
   dock.setAttribute("placement", "right");
@@ -299,38 +300,43 @@ export async function bootstrapReviewShell(script) {
   }
 
   async function mountAgentChat(reviewId) {
-    if (!reviewId || reviewId === agentReviewId) return;
+    if (!reviewId || reviewId === agentReviewId || reviewId === agentMountingId) return;
     const host = shadow.getElementById("agent-chat");
     if (!host) return;
-    const { createAgentSource } = await import("./agent-source.js");
-    await import(`${KIT_BASE}chat/elements.js`);
-    agentReviewId = reviewId;
-    shadow.getElementById("agent-empty")?.toggleAttribute("hidden", true);
-    host.innerHTML = "";
-    const chat = document.createElement("slopkit-chat");
-    chat.setAttribute("density", "compact");
-    host.appendChild(chat);
-    chat.connect(
-      createAgentSource({
-        url: `${apiUrlToWs(config.apiUrl)}/v1/reviews/${encodeURIComponent(reviewId)}/ws?projectId=${encodeURIComponent(config.projectId)}&t=${encodeURIComponent(config.token)}`,
-      }),
-    );
-    chat.addEventListener("prompt", (ev) => {
-      const text = String(ev.detail?.text ?? "").trim();
-      if (!text) return;
-      void fetch(`${config.apiUrl.replace(/\/$/, "")}/v1/reviews/${encodeURIComponent(reviewId)}/prompt`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${config.token}`, "content-type": "application/json" },
-        body: JSON.stringify({ projectId: config.projectId, text }),
+    agentMountingId = reviewId;
+    try {
+      const { createAgentSource } = await import("./agent-source.js");
+      await import(`${KIT_BASE}chat/elements.js`);
+      agentReviewId = reviewId;
+      shadow.getElementById("agent-empty")?.toggleAttribute("hidden", true);
+      host.innerHTML = "";
+      const chat = document.createElement("slopkit-chat");
+      chat.setAttribute("density", "compact");
+      host.appendChild(chat);
+      chat.connect(
+        createAgentSource({
+          url: `${apiUrlToWs(config.apiUrl)}/v1/reviews/${encodeURIComponent(reviewId)}/ws?projectId=${encodeURIComponent(config.projectId)}&t=${encodeURIComponent(config.token)}`,
+        }),
+      );
+      chat.addEventListener("prompt", (ev) => {
+        const text = String(ev.detail?.text ?? "").trim();
+        if (!text) return;
+        void fetch(`${config.apiUrl.replace(/\/$/, "")}/v1/reviews/${encodeURIComponent(reviewId)}/prompt`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${config.token}`, "content-type": "application/json" },
+          body: JSON.stringify({ projectId: config.projectId, text }),
+        }).catch(() => {});
       });
-    });
-    chat.addEventListener("stop", () => {
-      void fetch(`${config.apiUrl.replace(/\/$/, "")}/v1/reviews/${encodeURIComponent(reviewId)}/cancel`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${config.token}`, "content-type": "application/json" },
-        body: JSON.stringify({ projectId: config.projectId }),
+      chat.addEventListener("stop", () => {
+        void fetch(`${config.apiUrl.replace(/\/$/, "")}/v1/reviews/${encodeURIComponent(reviewId)}/cancel`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${config.token}`, "content-type": "application/json" },
+          body: JSON.stringify({ projectId: config.projectId }),
+        }).catch(() => {});
       });
-    });
+    } finally {
+      agentMountingId = "";
+    }
   }
 
   function scheduleDraftSync() {
