@@ -110,6 +110,8 @@ export async function bootstrapReviewShell(script) {
   shellStyle.textContent = `
     :host { all: initial; }
     .shell-body { padding: 0.75rem; display: grid; gap: 0.75rem; }
+    .agent-panel, #agent-panel { min-height: 0; }
+    #agent-chat { display: block; height: 100%; }
     .draft-card { font-size: 0.875rem; }
     .draft-location { font-weight: 600; margin-bottom: 0.25rem; }
     .draft-comment { color: var(--vk-muted-fg, #64748b); }
@@ -152,6 +154,8 @@ export async function bootstrapReviewShell(script) {
   let commentMode = false;
   let pollTimer = null;
   let draftSyncTimer = null;
+  let statusReviewId = "";
+  let agentReviewId = "";
 
   const dock = document.createElement("vk-dock");
   dock.setAttribute("placement", "right");
@@ -209,10 +213,14 @@ export async function bootstrapReviewShell(script) {
     `;
   } else {
     body.innerHTML = `
-      <vk-tabs id="main-tabs" labels="Comments,Status">
+      <vk-tabs id="main-tabs" labels="Comments,Agent,Status">
         <div id="comments-panel">
           <div id="draft-list"></div>
           <vk-empty id="empty-drafts" description="Enter comment mode and click the page."></vk-empty>
+        </div>
+        <div id="agent-panel" class="agent-panel">
+          <div id="agent-chat" style="min-height:0; height:100%;"></div>
+          <vk-empty id="agent-empty" description="No agent session yet."></vk-empty>
         </div>
         <div id="status-panel">
           <div id="status-content"><vk-skeleton style="height:80px;"></vk-skeleton></div>
@@ -278,6 +286,51 @@ export async function bootstrapReviewShell(script) {
       discussionId: item.discussionId,
       submitted: true,
     };
+  }
+
+  function apiUrlToWs(apiUrl) {
+    const u = new URL(apiUrl, window.location.origin);
+    u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
+    return u.origin;
+  }
+
+  function isAgentTabActive() {
+    return shadow.getElementById("main-tabs")?.active === 1;
+  }
+
+  async function mountAgentChat(reviewId) {
+    if (!reviewId || reviewId === agentReviewId) return;
+    agentReviewId = reviewId;
+    const host = shadow.getElementById("agent-chat");
+    if (!host) return;
+    const { createAgentSource } = await import("./agent-source.js");
+    await import(`${KIT_BASE}chat/elements.js`);
+    shadow.getElementById("agent-empty")?.toggleAttribute("hidden", true);
+    host.innerHTML = "";
+    const chat = document.createElement("slopkit-chat");
+    chat.setAttribute("density", "compact");
+    host.appendChild(chat);
+    chat.connect(
+      createAgentSource({
+        url: `${apiUrlToWs(config.apiUrl)}/v1/reviews/${encodeURIComponent(reviewId)}/ws?projectId=${encodeURIComponent(config.projectId)}&t=${encodeURIComponent(config.token)}`,
+      }),
+    );
+    chat.addEventListener("prompt", (ev) => {
+      const text = String(ev.detail?.text ?? "").trim();
+      if (!text) return;
+      void fetch(`${config.apiUrl.replace(/\/$/, "")}/v1/reviews/${encodeURIComponent(reviewId)}/prompt`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${config.token}`, "content-type": "application/json" },
+        body: JSON.stringify({ projectId: config.projectId, text }),
+      });
+    });
+    chat.addEventListener("stop", () => {
+      void fetch(`${config.apiUrl.replace(/\/$/, "")}/v1/reviews/${encodeURIComponent(reviewId)}/cancel`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${config.token}`, "content-type": "application/json" },
+        body: JSON.stringify({ projectId: config.projectId }),
+      });
+    });
   }
 
   function scheduleDraftSync() {
@@ -348,6 +401,8 @@ export async function bootstrapReviewShell(script) {
     try {
       const status = await api.fetchStatus({});
       const review = status.review;
+      statusReviewId = review?.id || statusReviewId;
+      if (isAgentTabActive()) void mountAgentChat(statusReviewId);
       if (review?.active || review?.items?.length) {
         tracking = {
           submittedAt: review.submittedAt || tracking?.submittedAt || null,
@@ -545,6 +600,10 @@ export async function bootstrapReviewShell(script) {
     setCommentMode(event.detail?.value === "Comment");
   });
 
+  shadow.querySelector("#main-tabs")?.addEventListener("vk-change", (event) => {
+    if (event.detail?.index === 1) void mountAgentChat(statusReviewId);
+  });
+
   modeBar.querySelector("#exit-mode").addEventListener("click", () => setCommentMode(false));
 
   shadow.getElementById("new-session-btn")?.addEventListener("click", () => startNewSession());
@@ -627,6 +686,8 @@ export async function bootstrapReviewShell(script) {
         items: status.review?.items || [],
       };
       saveTracking(keys, tracking);
+      statusReviewId = status.review?.id || statusReviewId;
+      if (isAgentTabActive()) void mountAgentChat(statusReviewId);
 
       if (status.review?.items?.length && !comments.some((comment) => !comment.submitted)) {
         const submittedPins = status.review.items.map(reviewItemToComment);
