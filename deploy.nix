@@ -20,11 +20,6 @@
       GITLAB_OAUTH_CLIENT_SECRET = variables.GITLAB_OAUTH_CLIENT_SECRET;
     };
 
-    resources = {
-      cpu = "250m";
-      memory = "512Mi";
-    };
-
     replicas = 1;
   };
 }
