@@ -313,6 +313,7 @@ export async function bootstrapReviewShell(script) {
       const chat = document.createElement("slopkit-chat");
       chat.setAttribute("density", "compact");
       host.appendChild(chat);
+      if (!config.token) chat.setAttribute("disabled", "");
       chat.connect(
         createAgentSource({
           url: `${apiUrlToWs(config.apiUrl)}/v1/reviews/${encodeURIComponent(reviewId)}/ws?projectId=${encodeURIComponent(config.projectId)}&t=${encodeURIComponent(config.token)}`,

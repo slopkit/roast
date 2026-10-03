@@ -25,4 +25,7 @@ describe("review shell agent chat", () => {
   test("guards against overlapping agent mounts", () => {
     assert.match(shell, /agentMountingId/);
   });
+  test("disables the composer when no token is available", () => {
+    assert.match(shell, /setAttribute\("disabled"/);
+  });
 });
