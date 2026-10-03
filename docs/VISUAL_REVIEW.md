@@ -66,6 +66,26 @@ A connector carries an ACP session for a stdio agent or for an HTTP/WS endpoint 
 
 The agent can call back into Roast through the MCP tools to mark comments, reply (threaded), set the preview URL, and request a preview reload.
 
+### Agent tab
+
+The preview review shell shows the **Agent** tab beside **Comments** and
+**Status**. It renders the live ACP session in a `<slopkit-chat>` element,
+loaded from `https://ui.slopkit.dev/chat/elements.js`.
+
+The element connects to the review WebSocket at
+`/v1/reviews/:id/ws?projectId=<id>&t=<token>` when you first open the tab and
+the review id is known. The socket multiplexes message kinds; the toolbar
+adapter forwards only `{type:"event"}` ACP updates and ignores `status`,
+`comment`, `preview_*`, and `error` messages. It sends a heartbeat and
+reconnects after a close.
+
+The composer posts a follow-up turn to `POST /v1/reviews/:id/prompt` with
+`{ projectId, text }`. The stop control posts to
+`POST /v1/reviews/:id/cancel` with `{ projectId }`. Both use the review token.
+
+The Agent tab is preview-only. Production review keeps its merge-request session
+list.
+
 ### GitLab discussion sync
 
 Roast and GitLab stay in step both ways. Reading a review pulls new GitLab
