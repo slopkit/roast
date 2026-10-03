@@ -13,6 +13,30 @@ function store() {
   return new ProjectStore(join(dir, "test.db"), KEY);
 }
 
+test("close() checkpoints the WAL and data survives a reopen", () => {
+  const dir = mkdtempSync(join(tmpdir(), "roast-projects-close-"));
+  const path = join(dir, "test.db");
+  const first = new ProjectStore(path, KEY);
+  const created = first.create({
+    provider: "gitlab",
+    remoteUrl: "https://gitlab.example.com",
+    remoteProjectId: "77",
+    projectPath: "group/site",
+    accessToken: "glpat-secret",
+    plugins: {
+      host: {
+        plugin: "gitlab",
+        settings: { remoteUrl: "https://gitlab.example.com", remoteProjectId: "77", projectPath: "group/site" },
+      },
+      sinks: [{ plugin: "gitlab", settings: {} }],
+    },
+  });
+  first.close();
+  const second = new ProjectStore(path, KEY);
+  assert.equal(second.get(created.id)?.remoteProjectId, "77");
+  second.close();
+});
+
 test("stores GitLab plugin config and decrypts secrets on get", () => {
   const s = store();
   const created = s.create({

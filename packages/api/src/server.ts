@@ -234,3 +234,22 @@ console.log(formatGitLabOAuthStartupLog(publicOrigin));
 
 const server = serve({ fetch: app.fetch, port });
 injectWebSocket(server);
+
+let shuttingDown = false;
+function shutdown(signal: string): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Slopkit Roast shutting down (${signal})`);
+  server.close(() => {
+    try {
+      reviewStore.close();
+      userStore.close();
+      store.close();
+    } finally {
+      process.exit(0);
+    }
+  });
+  setTimeout(() => process.exit(0), 10_000).unref();
+}
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

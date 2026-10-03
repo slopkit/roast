@@ -129,6 +129,13 @@ export class ReviewStore {
     this.init();
   }
 
+  close() {
+    try {
+      this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    } catch {}
+    this.db.close();
+  }
+
   private init() {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS reviews (
