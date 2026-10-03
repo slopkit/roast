@@ -46,11 +46,16 @@ mirroring the `dev` job without the `-dev.<iid>` suffix and with `--tag latest`.
 
 ## Manual publish (maintainers)
 
-With a token that can write the group registry:
+With a token that can write the project registry:
 
 ```sh
-cd packages/providers && npm publish --registry "$REGISTRY"
-cd ../mcp && npm publish --registry "$REGISTRY"
+REGISTRY="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/npm/"
+npm config set "@slopkit:registry" "$REGISTRY" --location=project
+npm config set "${REGISTRY}:_authToken" "$TOKEN" --location=project
+(cd packages/providers && npm publish --registry "$REGISTRY")
+(cd packages/mcp && npm publish --registry "$REGISTRY")
 ```
 
-Publish `providers` before `mcp`.
+Publish `providers` before `mcp`. GitLab only accepts publishes at the **project**
+endpoint, and `@slopkit:registry` takes precedence over `--registry`, so set the
+scope registry to the project URL (not the group URL) when publishing.

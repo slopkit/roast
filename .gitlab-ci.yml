@@ -31,12 +31,22 @@ publish:npm:
     - |
       set -euo pipefail
       REGISTRY="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/npm/"
-      npm config set "@slopkit:registry" "$REGISTRY"
-      npm config set "${REGISTRY}:_authToken" "$CI_JOB_TOKEN"
+      npm config set "@slopkit:registry" "$REGISTRY" --location=project
+      npm config set "${REGISTRY}:_authToken" "$CI_JOB_TOKEN" --location=project
       base=$(node -e "console.log(require('./packages/providers/package.json').version)")
       version="${base}-dev.${CI_PIPELINE_IID}"
-      ( cd packages/providers && npm version "$version" --no-git-tag-version --allow-same-version && npm publish --registry "$REGISTRY" --tag dev )
-      ( cd packages/mcp && npm pkg set "dependencies.@slopkit/roast-providers=$version" && npm version "$version" --no-git-tag-version --allow-same-version && npm publish --registry "$REGISTRY" --tag dev )
+      publish() {
+        if out=$(npm publish --registry "$REGISTRY" --tag dev 2>&1); then
+          printf '%s\n' "$out"
+        elif printf '%s\n' "$out" | grep -q "cannot publish over"; then
+          echo "already published"
+        else
+          printf '%s\n' "$out"
+          exit 1
+        fi
+      }
+      ( cd packages/providers && npm version "$version" --no-git-tag-version --allow-same-version && publish )
+      ( cd packages/mcp && npm pkg set "dependencies.@slopkit/roast-providers=$version" && npm version "$version" --no-git-tag-version --allow-same-version && publish )
 
 deploy:
   extends: .push:deploy
