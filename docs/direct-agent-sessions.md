@@ -187,7 +187,15 @@ panel.toggle();
 panel.destroy();
 ```
 
-`bootstrapDirectShell(target?, options?)` returns
+`bootstrapDirectShell(target?, options?)` returns its controller
+**synchronously**, before the SlopKit kit has loaded, so a host can call
+`open()` the moment the embed script runs. Calls made before the dock exists are
+queued; opening early shows a "Starting the agent chat…" state, then a
+"Connecting to the agent runtime…" state until the ACP session is live. The
+transport retries the handshake with backoff while the runtime session is still
+being created, so a fresh session is not an error.
+
+The controller is
 `{ open(), close(), toggle(), setSession({runtimeUrl,sessionId,token,agent}), destroy() }`
 plus an `element` property holding the mounted host. Call it as
 `bootstrapDirectShell(options)` with `options.target` if that reads better; with

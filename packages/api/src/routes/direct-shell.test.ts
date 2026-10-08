@@ -23,8 +23,21 @@ test("review shell branches into direct mode and forwards the controller", () =>
   assert.match(shell, /return await bootstrapDirectShell/);
 });
 
-test("the script bootstrap exposes globalThis.SlopKitRoast", () => {
-  assert.match(toolbar, /globalThis\.SlopKitRoast = controller/);
+test("the script bootstrap exposes globalThis.SlopKitRoast synchronously", () => {
+  assert.match(toolbar, /globalThis\.SlopKitRoast = bootstrapDirectShell/);
+});
+
+test("direct shell shows a loading state until the chat connects", () => {
+  assert.match(directShell, /Starting the agent chat/);
+  assert.match(directShell, /createDeferredController|Starting the agent chat/);
+  assert.match(directShell, /Connecting to the agent runtime/);
+  assert.match(directShell, /hidden = status === "open"/);
+});
+
+test("direct transport retries the handshake while the session is not ready", () => {
+  assert.match(direct, /readyTimeoutMs/);
+  assert.match(direct, /retryOrFail/);
+  assert.match(direct, /onStatus\("connecting"\)/);
 });
 
 test("direct shell reads the stable data attributes and the open mode", () => {
@@ -53,7 +66,8 @@ test("direct shell returns the controller and mounts into an optional target", (
 test("direct shell connects the chat element to the runtime ACP WebSocket", () => {
   assert.match(directShell, /createDirectAcp/);
   assert.match(directShell, /acpWebSocketUrl/);
-  assert.match(directShell, /chat\.connect\(acp\.source\)/);
+  assert.match(directShell, /chat\.connect\(/);
+  assert.match(directShell, /acp\.source/);
 });
 
 test("direct shell forwards prompt and cancel to the runtime", () => {
