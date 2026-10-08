@@ -99,14 +99,18 @@ The same Node process serves the toolbar from `packages/toolbar`. Each build
 hashes that directory and rewrites the toolbar's relative ESM imports to carry
 `?v=<hash>`:
 
-- The entry point and any request without the current hash get `no-cache` and an
-  `ETag`, so a host revalidates and receives `304` while nothing changed.
+- The entry point and any request without the current hash get `no-store` and an
+  `ETag`. The entry URL is never content-addressed, so nothing in front of it —
+  browser or CDN — may hold a copy: Cloudflare's Browser Cache TTL rewrites an
+  origin `no-cache` into a positive `max-age` (four hours in our case), while
+  `no-store` is left alone. A client that revalidates anyway still gets `304`
+  from the `ETag` while the build is unchanged.
 - `?v=<hash>` URLs are served `max-age=31536000, immutable`.
 
-A deploy therefore propagates without a CDN purge: once the entry revalidates,
-the host fetches that build's hashed modules. Point embeds at the un-versioned
-entry (`/toolbar/toolbar.js`, `/toolbar.css`) so they always resolve the current
-build; see [embed](embed.md).
+A deploy therefore propagates without a CDN purge: the next request for the
+entry reaches this process and returns that build's hashed modules. Point embeds
+at the un-versioned entry (`/toolbar/toolbar.js`, `/toolbar.css`) so they always
+resolve the current build; see [embed](embed.md).
 
 ## Direct agent service
 

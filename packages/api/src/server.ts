@@ -221,7 +221,7 @@ app.use(
 app.get("/admin", (c) => c.redirect("/admin/"));
 // Toolbar assets are content-hashed: relative imports carry `?v=<hash>`, so
 // their URLs are immutable and cached hard. The entry point itself is served
-// with `no-cache`, so a deploy reaches hosts as soon as it is revalidated.
+// with `no-store`, so a deploy reaches hosts without waiting out a cache.
 const toolbarAssets = createToolbarAssets(toolbarDir);
 function serveToolbar(c: Context, name: string) {
   const source = toolbarAssets.read(name);

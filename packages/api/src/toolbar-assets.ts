@@ -20,8 +20,8 @@ export interface ToolbarAssets {
 /**
  * Version the toolbar's relative ESM imports with a content hash so every
  * module URL is immutable. The entry point and any un-hashed request are
- * served with `no-cache`, so a deploy reaches hosts as soon as the entry is
- * revalidated; the hash-pinned modules never need re-fetching.
+ * served with `no-store`, so a deploy reaches hosts without waiting out a
+ * cache; the hash-pinned modules never need re-fetching.
  */
 export function createToolbarAssets(dir: string): ToolbarAssets {
   const files = readdirSync(dir)
