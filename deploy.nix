@@ -1,4 +1,16 @@
 { variables, ... }:
+let
+  # `RIG_DEFAULT_AGENT` must be non-empty; the push component rejects empty
+  # app.env values.
+  defaultAgent =
+    let value = variables.RIG_DEFAULT_AGENT or "";
+    in if value == "" then "agent" else value;
+
+  # The deployment-default ACP runtime is optional: only pass it when both are
+  # set, otherwise the service falls back to project-configured `acp` sinks.
+  runtimeUrl = variables.RIG_RUNTIME_URL or "";
+  runtimeToken = variables.RIG_RUNTIME_TOKEN or "";
+in
 {
   app = {
     name = "slopkit-roast";
@@ -18,12 +30,10 @@
       ADMIN_ENCRYPTION_KEY = variables.ADMIN_ENCRYPTION_KEY;
       GITLAB_OAUTH_CLIENT_ID = variables.GITLAB_OAUTH_CLIENT_ID;
       GITLAB_OAUTH_CLIENT_SECRET = variables.GITLAB_OAUTH_CLIENT_SECRET;
-      # Deployment-default ACP runtime for direct agent sessions. Both must be
-      # set to take effect; approval attaches it to the bound project.
-      RIG_RUNTIME_URL = variables.RIG_RUNTIME_URL or "";
-      RIG_RUNTIME_TOKEN = variables.RIG_RUNTIME_TOKEN or "";
-      RIG_DEFAULT_AGENT = variables.RIG_DEFAULT_AGENT or "agent";
-    };
+      RIG_DEFAULT_AGENT = defaultAgent;
+    }
+    // (if runtimeUrl == "" then { } else { RIG_RUNTIME_URL = runtimeUrl; })
+    // (if runtimeToken == "" then { } else { RIG_RUNTIME_TOKEN = runtimeToken; });
 
     replicas = 1;
   };
