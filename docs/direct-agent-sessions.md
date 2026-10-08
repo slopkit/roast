@@ -144,7 +144,7 @@ itself. Set `data-mode="direct"` on the embed script.
 | `data-session-id` | no | Existing runtime session id; omit to create one |
 | `data-agent` | no | Agent name for a new session |
 | `data-project-id` | no | Project id, for reference |
-| `data-open` | no | `auto` (tab affordance, closed), `autoOpen` (open on init; default), or `manual` (no affordance; the host opens it) |
+| `data-open` | no | `auto` (the default: tab affordance, dock closed), `autoOpen` (also spelled `auto-open`; dock open on init), or `manual` (no affordance; the host opens it) |
 | `data-open-on-load` | no | Legacy alias: `true`/present → `autoOpen` |
 
 These attribute names are a stable contract. `data-direct-token` and
@@ -186,10 +186,13 @@ panel.destroy();
 ```
 
 `bootstrapDirectShell(target?, options?)` returns
-`{ open(), close(), toggle(), setSession({runtimeUrl,sessionId,token,agent}), destroy() }`.
-`target` defaults to `document.body` with roast's own dock; pass an element to
-mount into a host slot. `destroy()` closes the socket, removes the host element,
-and clears `globalThis.SlopKitRoast`.
+`{ open(), close(), toggle(), setSession({runtimeUrl,sessionId,token,agent}), destroy() }`
+plus an `element` property holding the mounted host. Call it as
+`bootstrapDirectShell(options)` with `options.target` if that reads better; with
+neither, it mounts roast's own dock on `document.body`. `setSession` rebuilds
+the chat connection inside the existing host, so an open dock stays where it is.
+`destroy()` closes the socket, removes the host element, and clears
+`globalThis.SlopKitRoast`.
 
 ## Projects and pairing
 
