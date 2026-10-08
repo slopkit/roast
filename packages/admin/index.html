@@ -7,19 +7,36 @@
   <style>
     html, body { background: #0a0c10; color: #e8e8ec; }
   </style>
-  <script type="importmap">
-  {
-    "imports": {
-      "@slopkit/": "https://ui.slopkit.dev/"
-    }
-  }
-  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://ui.slopkit.dev/slopkit-ui.css">
+  <link rel="stylesheet" data-kit-asset="slopkit-ui.css" href="https://ui.slopkit.dev/slopkit-ui.css">
   <link rel="stylesheet" href="admin.css?v=4">
-  <link rel="modulepreload" href="https://ui.slopkit.dev/vk-all.js">
+  <link rel="modulepreload" data-kit-asset="vk-all.js" href="https://ui.slopkit.dev/vk-all.js">
+  <script data-kit-base>
+  (function () {
+    function resolve(value) {
+      var base = String(value || "").trim();
+      if (!base) return "";
+      return base.charAt(base.length - 1) === "/" ? base : base + "/";
+    }
+    var self = document.currentScript;
+    var env = globalThis.process && globalThis.process.env;
+    var base =
+      resolve(self && self.getAttribute("data-kit-base")) ||
+      resolve(globalThis.__SLOPKIT_UI_BASE__) ||
+      resolve(env && env.SLOPKIT_UI_BASE) ||
+      "https://ui.slopkit.dev/";
+    var map = document.createElement("script");
+    map.type = "importmap";
+    map.textContent = JSON.stringify({ imports: { "@slopkit/": base } });
+    document.head.appendChild(map);
+    var assets = document.querySelectorAll("link[data-kit-asset]");
+    for (var i = 0; i < assets.length; i += 1) {
+      assets[i].href = base + assets[i].getAttribute("data-kit-asset");
+    }
+  })();
+  </script>
 </head>
 <body>
   <header class="site-header">

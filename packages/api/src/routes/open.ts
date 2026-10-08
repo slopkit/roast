@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { PreviewInfo, Review } from "@slopkit/roast-providers";
 import type { ProjectStore } from "../projects.js";
 import { SAMPLE_REMOTE_PROJECT_ID, sampleConfigPath } from "../ensure-sample.js";
+import { resolveKitBase } from "../kit-base.js";
 import { publicOriginFromRequest } from "../request-origin.js";
 import { appendReviewDeepLink, encodeReviewDeepLink, type ReviewDeepLinkConfig } from "../review-link.js";
 import {
@@ -92,7 +93,7 @@ function launcherHtml(options: {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(options.title)} — Slopkit Roast</title>
-  <link rel="stylesheet" href="https://ui.slopkit.dev/slopkit-ui.css">
+  <link rel="stylesheet" href="${resolveKitBase()}slopkit-ui.css">
   <style>
     body {
       margin: 0;

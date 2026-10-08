@@ -1,5 +1,33 @@
 /** Light-DOM pin overlay and element picker */
 
+/**
+ * Picker visuals live in `toolbar.css`, which the direct shell does not load.
+ * Inject the few rules the light-DOM overlays need so they render anywhere.
+ */
+export function ensurePickerStyles() {
+  if (document.getElementById("slopkit-roast-picker-style")) return;
+  const style = document.createElement("style");
+  style.id = "slopkit-roast-picker-style";
+  style.textContent = `
+    .sr-pick-highlight {
+      position: absolute; pointer-events: none; z-index: 2147482999;
+      outline: 2px solid #2563eb; outline-offset: 2px;
+      background: rgb(37 99 235 / 8%); border-radius: 4px;
+    }
+    html.sr-comment-mode, html.sr-region-mode { cursor: crosshair; }
+    .sr-region-overlay {
+      position: fixed; inset: 0; z-index: 2147482998; cursor: crosshair;
+      background: rgb(15 23 42 / 8%);
+    }
+    .sr-region-box {
+      position: absolute; display: none; border: 2px solid #2563eb;
+      background: rgb(37 99 235 / 12%); border-radius: 2px;
+      box-shadow: 0 0 0 100vmax rgb(15 23 42 / 8%);
+    }
+  `;
+  document.head.appendChild(style);
+}
+
 export function enrichCommentPositions(comments) {
   return comments.map((comment) => {
     if (comment.left != null && comment.top != null) {
@@ -105,9 +133,93 @@ export function createPicker({ onPick, filter }) {
     start() {
       if (active) return;
       active = true;
+      ensurePickerStyles();
       document.documentElement.classList.add("sr-comment-mode");
       document.addEventListener("mousemove", onMove, true);
       document.addEventListener("click", onClick, true);
+    },
+    stop: cleanup,
+    isActive: () => active,
+  };
+}
+
+/**
+ * Drag-a-rectangle region picker ("Screenshot region"). A fixed overlay covers
+ * the page; press-drag-release defines a rect, which is reported in viewport
+ * coordinates via `onRegion({ x, y, w, h })`.
+ */
+export function createRegionPicker({ onRegion } = {}) {
+  let active = false;
+  let overlay = null;
+  let box = null;
+  let startX = 0;
+  let startY = 0;
+  let rect = null;
+
+  function update(x, y) {
+    const left = Math.min(startX, x);
+    const top = Math.min(startY, y);
+    const w = Math.abs(x - startX);
+    const h = Math.abs(y - startY);
+    rect = { x: left, y: top, w, h };
+    box.style.left = `${left}px`;
+    box.style.top = `${top}px`;
+    box.style.width = `${w}px`;
+    box.style.height = `${h}px`;
+  }
+
+  function onDown(event) {
+    if (event.button !== 0) return;
+    startX = event.clientX;
+    startY = event.clientY;
+    box.style.display = "block";
+    update(startX, startY);
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function onMove(event) {
+    if (!active) return;
+    update(event.clientX, event.clientY);
+  }
+
+  function onUp(event) {
+    if (!active) return;
+    const result = rect;
+    cleanup();
+    event.preventDefault();
+    event.stopPropagation();
+    if (result && result.w >= 4 && result.h >= 4) {
+      onRegion?.(result);
+    }
+  }
+
+  function cleanup() {
+    active = false;
+    document.removeEventListener("mousedown", onDown, true);
+    document.removeEventListener("mousemove", onMove, true);
+    document.removeEventListener("mouseup", onUp, true);
+    overlay?.remove();
+    overlay = null;
+    box = null;
+    document.documentElement.classList.remove("sr-region-mode");
+  }
+
+  return {
+    start() {
+      if (active) return;
+      active = true;
+      ensurePickerStyles();
+      document.documentElement.classList.add("sr-region-mode");
+      overlay = document.createElement("div");
+      overlay.className = "sr-region-overlay";
+      box = document.createElement("div");
+      box.className = "sr-region-box";
+      overlay.appendChild(box);
+      document.body.appendChild(overlay);
+      document.addEventListener("mousedown", onDown, true);
+      document.addEventListener("mousemove", onMove, true);
+      document.addEventListener("mouseup", onUp, true);
     },
     stop: cleanup,
     isActive: () => active,

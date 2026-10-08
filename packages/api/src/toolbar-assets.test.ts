@@ -37,6 +37,22 @@ test("only reads known files", () => {
   assert.notEqual(assets.read("toolbar.js"), null);
 });
 
+test("ships one kit-base resolver used by both shells", () => {
+  const assets = createToolbarAssets(dir);
+  const kit = assets.read("kit.js");
+  assert.ok(kit, "kit.js is shipped");
+  assert.match(kit, /data-kit-base/);
+  assert.match(kit, /__SLOPKIT_UI_BASE__/);
+  assert.match(kit, /SLOPKIT_UI_BASE/);
+  assert.match(kit, /DEFAULT_KIT_BASE/);
+
+  for (const name of ["direct-shell.js", "review-shell.js"]) {
+    const shell = assets.read(name) ?? "";
+    assert.match(shell, /resolveKitBase/, `${name} uses the shared resolver`);
+    assert.doesNotMatch(shell, /https:\/\/ui\.slopkit\.dev/, `${name} has no hardcoded kit base`);
+  }
+});
+
 test("every relative import in the shipped JS is versioned", () => {
   const assets = createToolbarAssets(dir);
   for (const name of assets.files) {

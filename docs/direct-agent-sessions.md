@@ -146,6 +146,7 @@ itself. Set `data-mode="direct"` on the embed script.
 | `data-session-id` | no | Existing runtime session id; omit to create one |
 | `data-agent` | no | Agent name for a new session |
 | `data-project-id` | no | Project id, for reference |
+| `data-kit-base` | no | Base URL for the SlopKit UI kit; overrides `globalThis.__SLOPKIT_UI_BASE__`, the `SLOPKIT_UI_BASE` env, and the `https://ui.slopkit.dev/` default |
 | `data-open` | no | `auto` (the default: tab affordance, dock closed), `autoOpen` (also spelled `auto-open`; dock open on init), or `manual` (no affordance; the host opens it) |
 | `data-open-on-load` | no | Legacy alias: `true`/present → `autoOpen` |
 

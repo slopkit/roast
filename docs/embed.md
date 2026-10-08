@@ -43,6 +43,7 @@ on both the un-versioned entry and the hashed modules, including `304`s.
 | `data-review-token` | yes | HMAC token from CI or admin |
 | `data-mode` | no | `preview` (default when CR id set) or `production` |
 | `data-branch` | no | Source branch name |
+| `data-kit-base` | no | Base URL for the SlopKit UI kit; overrides `globalThis.__SLOPKIT_UI_BASE__`, the `SLOPKIT_UI_BASE` env, and the `https://ui.slopkit.dev/` default |
 
 ## Preview-only gate
 

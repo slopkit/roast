@@ -75,6 +75,10 @@ export function createDirectAcp(options) {
         });
         return;
       }
+      // `_`-prefixed extensions carry session data (context, git status, diffs).
+      if (message.method.startsWith("_")) {
+        handlers?.onNotification?.(message);
+      }
       return;
     }
     if (message.id != null) {

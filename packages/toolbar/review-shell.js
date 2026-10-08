@@ -1,7 +1,9 @@
 import { createApiClient } from "./api.js";
 import { bootstrapDirectShell, readDirectConfig } from "./direct-shell.js";
+import { wireAttachmentPicker } from "./attachments.js";
 import { buildReviewOpenUrl, clearReviewDeepLinkHash, navigateToReviewUrl, parseReviewDeepLink } from "./deep-link.js";
 import { createPicker, enrichCommentPositions, mountPinLayer, renderPins } from "./picker.js";
+import { resolveKitBase } from "./kit.js";
 import {
   buildSelector,
   clearReviewSession,
@@ -18,18 +20,17 @@ import {
   storageKeys,
 } from "./state.js";
 
-const KIT_BASE = "https://ui.slopkit.dev/";
 const KIT_CSS = "slopkit-ui.css";
 
-async function loadKit() {
-  await import(`${KIT_BASE}vk-all.js`);
+async function loadKit(base) {
+  await import(`${base}vk-all.js`);
 }
 
-function ensureKitCss() {
+function ensureKitCss(base) {
   if (document.querySelector("link[data-slopkit-ui]")) return;
   const link = document.createElement("link");
   link.rel = "stylesheet";
-  link.href = `${KIT_BASE}${KIT_CSS}`;
+  link.href = `${base}${KIT_CSS}`;
   link.dataset.slopkitUi = "";
   document.head.appendChild(link);
 }
@@ -58,6 +59,7 @@ function readConfig(script) {
     mode,
     openOnLoad: ds.openOnLoad === "true" || ds.openOnLoad === "",
     reviewSessionId: ds.reviewSessionId || "",
+    kitBase: resolveKitBase(script),
   };
 }
 
@@ -86,8 +88,8 @@ export async function bootstrapReviewShell(script) {
     return;
   }
 
-  await loadKit();
-  ensureKitCss();
+  await loadKit(config.kitBase);
+  ensureKitCss(config.kitBase);
 
   const isProduction = config.mode === "production";
   const canOpenOtherSessions =
@@ -107,7 +109,7 @@ export async function bootstrapReviewShell(script) {
 
   const style = document.createElement("link");
   style.rel = "stylesheet";
-  style.href = `${KIT_BASE}${KIT_CSS}`;
+  style.href = `${config.kitBase}${KIT_CSS}`;
   shadow.appendChild(style);
 
   const shellStyle = document.createElement("style");
@@ -161,6 +163,7 @@ export async function bootstrapReviewShell(script) {
   let statusReviewId = "";
   let agentReviewId = "";
   let agentMountingId = "";
+  let unwireAgentAttachments = null;
 
   const dock = document.createElement("vk-dock");
   dock.setAttribute("placement", "right");
@@ -310,14 +313,24 @@ export async function bootstrapReviewShell(script) {
     agentMountingId = reviewId;
     try {
       const { createAgentSource } = await import("./agent-source.js");
-      await import(`${KIT_BASE}chat/elements.js`);
+      await import(`${config.kitBase}chat/elements.js`);
       agentReviewId = reviewId;
       shadow.getElementById("agent-empty")?.toggleAttribute("hidden", true);
+      unwireAgentAttachments?.();
+      unwireAgentAttachments = null;
       host.innerHTML = "";
       const chat = document.createElement("slopkit-chat");
       chat.setAttribute("density", "compact");
       host.appendChild(chat);
       if (!config.token) chat.setAttribute("disabled", "");
+      if (typeof chat.setSession === "function") {
+        chat.setSession({
+          agent: "review",
+          sessionId: reviewId,
+          repo: config.projectId,
+          branch: config.branch,
+        });
+      }
       chat.connect(
         createAgentSource({
           url: `${apiUrlToWs(config.apiUrl)}/v1/reviews/${encodeURIComponent(reviewId)}/ws?projectId=${encodeURIComponent(config.projectId)}&t=${encodeURIComponent(config.token)}`,
@@ -338,6 +351,10 @@ export async function bootstrapReviewShell(script) {
           headers: { authorization: `Bearer ${config.token}`, "content-type": "application/json" },
           body: JSON.stringify({ projectId: config.projectId }),
         }).catch(() => {});
+      });
+      unwireAgentAttachments = wireAttachmentPicker(chat, {
+        filter: (el) =>
+          !el.closest("#slopkit-roast-root, #slopkit-roast-pins, vk-dock, vk-popover, .sr-mode-bar"),
       });
     } finally {
       agentMountingId = "";
