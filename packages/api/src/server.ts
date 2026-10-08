@@ -227,10 +227,10 @@ function serveToolbar(c: Context, name: string) {
   const source = toolbarAssets.read(name);
   if (source === null) return c.notFound();
   const etag = `"${toolbarAssets.hash}:${name}"`;
-  const cacheControl =
-    c.req.query("v") === toolbarAssets.hash
-      ? "public, max-age=31536000, immutable"
-      : "no-cache";
+  const versioned = c.req.query("v") === toolbarAssets.hash;
+  // The un-versioned entry must never be held by a browser or a CDN; the
+  // hashed modules are immutable and cached hard.
+  const cacheControl = versioned ? "public, max-age=31536000, immutable" : "no-store";
   const headers: Record<string, string> = {
     "Content-Type": toolbarContentType(name),
     "Cache-Control": cacheControl,
