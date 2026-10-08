@@ -1,11 +1,3 @@
-FROM rust:1-alpine AS rust-build
-
-RUN apk add --no-cache build-base
-WORKDIR /src
-COPY rust/Cargo.toml rust/rust-toolchain.toml ./rust/
-COPY rust/direct-api ./rust/direct-api
-RUN cargo build --release --manifest-path rust/Cargo.toml -p roast-direct-api
-
 FROM node:26-alpine
 
 WORKDIR /app
@@ -26,7 +18,10 @@ COPY scripts scripts
 
 RUN npm run build:server
 
-COPY --from=rust-build /src/rust/target/release/roast-direct-api /usr/local/bin/roast-direct-api
+# The Rust direct-agent service is cross-compiled to a static musl binary by
+# the `build:direct-api` CI job (scripts/build-direct-api-musl.sh) and copied
+# in here, so the image never compiles Rust and never rebuilds its deps.
+COPY dist/roast-direct-api /usr/local/bin/roast-direct-api
 RUN chmod +x /usr/local/bin/roast-direct-api scripts/start.sh
 
 ENV PORT=8787

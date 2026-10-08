@@ -32,14 +32,22 @@ test:node:
 
 test:rust:
   stage: test
-  image: rust:1-bookworm
-  variables:
-    RUSTUP_TOOLCHAIN: stable
+  tags: [nix]
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
-    - cargo test --manifest-path rust/Cargo.toml --locked
+    - |
+      set -euo pipefail
+      # Persistent host cargo caches: re-runs reuse compiled deps instead of
+      # rebuilding the whole graph.
+      export CARGO_HOME="$HOME/.cache/roast-cargo/home"
+      export CARGO_TARGET_DIR="$HOME/.cache/roast-cargo/host"
+      nix --extra-experimental-features 'nix-command flakes' shell \
+        nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc -c bash -c '
+          set -euo pipefail
+          cargo test --manifest-path rust/Cargo.toml
+        '
 
 publish:npm:
   stage: package
@@ -70,8 +78,31 @@ publish:npm:
       ( cd packages/providers && npm version "$version" --no-git-tag-version --allow-same-version && publish )
       ( cd packages/mcp && npm pkg set "dependencies.@slopkit/roast-providers=$version" && npm version "$version" --no-git-tag-version --allow-same-version && publish )
 
+# Cross-compile the Rust direct-agent service once, with a persistent cargo
+# cache, and hand the static binary to the Docker image. The image just copies
+# it, so deploy never compiles Rust or its dependencies.
+build:direct-api:
+  stage: package
+  tags: [nix]
+  needs: []
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  script:
+    - chmod +x scripts/build-direct-api-musl.sh
+    - scripts/build-direct-api-musl.sh x86_64-unknown-linux-musl dist/roast-direct-api
+    - ls -lh dist/roast-direct-api
+  artifacts:
+    expire_in: 2 weeks
+    paths:
+      - dist/roast-direct-api
+
 deploy:
   extends: .push:deploy
+  needs:
+    - test:node
+    - test:rust
+    - build:direct-api
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   environment:
@@ -80,6 +111,10 @@ deploy:
 
 deploy_review:
   extends: .push:review
+  needs:
+    - test:node
+    - test:rust
+    - build:direct-api
 
 stop_review:
   extends: .push:stop-review
