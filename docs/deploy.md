@@ -106,6 +106,9 @@ hashes that directory and rewrites the toolbar's relative ESM imports to carry
   `no-store` is left alone. A client that revalidates anyway still gets `304`
   from the `ETag` while the build is unchanged.
 - `?v=<hash>` URLs are served `max-age=31536000, immutable`.
+- Every toolbar response sends `Access-Control-Allow-Origin: *`, because a host
+  page loads the toolbar as a cross-origin module script. See
+  [embed](embed.md#cross-origin).
 
 A deploy therefore propagates without a CDN purge: the next request for the
 entry reaches this process and returns that build's hashed modules. Point embeds

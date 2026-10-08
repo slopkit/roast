@@ -20,6 +20,17 @@ Generic HTML embed for visual review on any preview site.
 ></script>
 ```
 
+## Cross-origin
+
+The host page is the preview site; the script is served by Roast on another
+origin. Module scripts are always CORS requests, so the API serves `/toolbar.js`,
+`/toolbar.css`, and the hashed modules with `Access-Control-Allow-Origin: *`.
+Without that header the script and its dynamic imports fail to load,
+`globalThis.SlopKitRoast` is never set, and the host reports a not-ready toolbar.
+No credentials ride on these requests — the review token travels in `data-*`
+attributes — so the wildcard origin is deliberate. Roast responds with the header
+on both the un-versioned entry and the hashed modules, including `304`s.
+
 ## Attributes
 
 | Attribute | Required | Description |
