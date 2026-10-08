@@ -96,8 +96,11 @@ Terminate TLS at your proxy and forward to `127.0.0.1:8787`. All routes (`/`, `/
 ## Toolbar assets
 
 The same Node process serves the toolbar from `packages/toolbar`. Each build
-hashes that directory and rewrites the toolbar's relative ESM imports to carry
-`?v=<hash>`:
+hashes that directory and rewrites the toolbar's relative ESM imports to
+absolute `/toolbar/<file>?v=<hash>` URLs. The entry is reachable both at the
+root (`/toolbar.js`) and under `/toolbar/`, so a relative `./state.js` would
+resolve to `/state.js` and 404 there. Toolbar files are flat, so the rewrite
+keeps only the file name:
 
 - The entry point and any request without the current hash get `no-store` and an
   `ETag`. The entry URL is never content-addressed, so nothing in front of it —
