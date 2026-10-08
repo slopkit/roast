@@ -1,22 +1,82 @@
 import type { Context, Next } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { randomBytes } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 
 const SESSION_COOKIE = "sr_admin_session";
-
-interface Session {
-  expiresAt: number;
-  userId: string;
-}
+const SESSION_TTL_MS = 1000 * 60 * 60 * 12;
 
 const sessions = new Map<string, Session>();
+let sharedDb: DatabaseSync | null = null;
+
+interface Session {
+  userId: string;
+  expiresAt: number;
+}
+
+/**
+ * Persist admin sessions in the shared SQLite database so the Rust
+ * direct-agent service can validate the same cookie. Falls back to the
+ * in-memory map when not configured (tests, tooling).
+ */
+export function configureAdminSessions(databasePath: string): void {
+  sharedDb = new DatabaseSync(databasePath);
+  sharedDb.exec("PRAGMA journal_mode = WAL");
+  sharedDb.exec("PRAGMA busy_timeout = 5000");
+  sharedDb.exec(`
+    CREATE TABLE IF NOT EXISTS admin_sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    )
+  `);
+}
+
+export function closeAdminSessions(): void {
+  sharedDb?.close();
+  sharedDb = null;
+}
+
+/** Test hook: forget the SQLite connection and drop the in-memory sessions. */
+export function resetAdminSessions(): void {
+  closeAdminSessions();
+  sessions.clear();
+}
+
+function storeSession(id: string, session: Session): void {
+  if (sharedDb) {
+    sharedDb
+      .prepare(
+        "INSERT INTO admin_sessions (id, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+      )
+      .run(id, session.userId, session.expiresAt, Date.now());
+  } else {
+    sessions.set(id, session);
+  }
+}
+
+function loadSession(id: string): Session | null {
+  if (sharedDb) {
+    const row = sharedDb
+      .prepare("SELECT user_id, expires_at FROM admin_sessions WHERE id = ?")
+      .get(id) as { user_id: string; expires_at: number } | undefined;
+    return row ? { userId: row.user_id, expiresAt: row.expires_at } : null;
+  }
+  return sessions.get(id) ?? null;
+}
+
+function deleteSession(id: string): void {
+  if (sharedDb) {
+    sharedDb.prepare("DELETE FROM admin_sessions WHERE id = ?").run(id);
+  } else {
+    sessions.delete(id);
+  }
+}
 
 export function createAdminSession(userId: string): string {
   const id = randomBytes(24).toString("base64url");
-  sessions.set(id, {
-    userId,
-    expiresAt: Date.now() + 1000 * 60 * 60 * 12,
-  });
+  storeSession(id, { userId, expiresAt: Date.now() + SESSION_TTL_MS });
   return id;
 }
 
@@ -24,12 +84,12 @@ export function getSessionUserId(sessionId: string | undefined): string | null {
   if (!sessionId) {
     return null;
   }
-  const session = sessions.get(sessionId);
+  const session = loadSession(sessionId);
   if (!session) {
     return null;
   }
   if (session.expiresAt < Date.now()) {
-    sessions.delete(sessionId);
+    deleteSession(sessionId);
     return null;
   }
   return session.userId;
@@ -57,7 +117,7 @@ export function setAdminSessionCookie(c: Context, sessionId: string) {
 export function clearAdminSessionCookie(c: Context) {
   const sessionId = getCookie(c, SESSION_COOKIE);
   if (sessionId) {
-    sessions.delete(sessionId);
+    deleteSession(sessionId);
   }
   deleteCookie(c, SESSION_COOKIE, { path: "/" });
 }

@@ -8,3 +8,4 @@ data/sample-config.json
 *.log
 .idea/
 .cursor/hooks/state
+rust/target/

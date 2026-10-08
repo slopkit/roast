@@ -22,6 +22,9 @@ import { getBearerToken, jsonResponse } from "./review-auth.js";
 import { ReviewStore } from "./reviews.js";
 import { ensureSampleProject, sampleConfigPath } from "./ensure-sample.js";
 import { formatGitLabOAuthStartupLog } from "./gitlab-oauth.js";
+import { closeAdminSessions, configureAdminSessions } from "./admin-auth.js";
+import { DIRECT_API_PATHS, directApiProxy } from "./direct-proxy.js";
+import { enforceProjectOrigin } from "./origin-guard.js";
 import { ProjectStore } from "./projects.js";
 import { createAcpRuntime } from "./services/acp.js";
 import { createConnectorRegistry } from "./services/connector-registry.js";
@@ -61,6 +64,7 @@ mkdirSync(dirname(databasePath), { recursive: true });
 const store = new ProjectStore(databasePath, encryptionKey);
 const reviewStore = new ReviewStore(databasePath);
 const userStore = new UserStore(databasePath);
+configureAdminSessions(databasePath);
 
 ensureSampleProject(store, { databasePath, publicOrigin });
 
@@ -86,6 +90,8 @@ const { upgradeWebSocket, injectWebSocket } = createNodeWebSocket({ app });
 
 const acpDeps = { store, reviewStore, hub, runtime: acpRuntime };
 
+app.use("/v1/*", enforceProjectOrigin(store));
+
 app.use(
   "/v1/*",
   cors({
@@ -101,6 +107,14 @@ app.use(
 );
 
 app.get("/health", (c) => c.json({ ok: true, service: "slopkit-roast" }));
+
+const directApiUrl = process.env.DIRECT_API_URL?.trim();
+if (directApiUrl) {
+  const proxy = directApiProxy(directApiUrl);
+  for (const path of DIRECT_API_PATHS) {
+    app.use(path, proxy);
+  }
+}
 
 app.route("/", createMcpRoutes({ store, reviewStore, hub, runtime: acpRuntime }));
 
@@ -245,6 +259,7 @@ function shutdown(signal: string): void {
       reviewStore.close();
       userStore.close();
       store.close();
+      closeAdminSessions();
     } finally {
       process.exit(0);
     }

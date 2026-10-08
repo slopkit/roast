@@ -1,4 +1,5 @@
 import { createApiClient } from "./api.js";
+import { bootstrapDirectShell } from "./direct-shell.js";
 import { buildReviewOpenUrl, clearReviewDeepLinkHash, navigateToReviewUrl, parseReviewDeepLink } from "./deep-link.js";
 import { createPicker, enrichCommentPositions, mountPinLayer, renderPins } from "./picker.js";
 import {
@@ -73,6 +74,10 @@ function resolveReviewSessionId(keys, config) {
 
 export async function bootstrapReviewShell(script) {
   const config = readConfig(script);
+  if (config.mode === "direct") {
+    await bootstrapDirectShell(script);
+    return;
+  }
   if (!config.apiUrl || !config.projectId) {
     console.warn("[slopkit-roast] Missing data-review-api-url or data-project-id");
     return;
