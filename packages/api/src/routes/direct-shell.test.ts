@@ -29,9 +29,8 @@ test("the script bootstrap exposes globalThis.SlopKitRoast synchronously", () =>
 
 test("direct shell shows a loading state until the chat connects", () => {
   assert.match(directShell, /Starting the agent chat/);
-  assert.match(directShell, /createDeferredController|Starting the agent chat/);
-  assert.match(directShell, /Connecting to the agent runtime/);
-  assert.match(directShell, /hidden = status === "open"/);
+  assert.match(directShell, /loading\.hidden = config\.open !== "autoOpen"/);
+  assert.match(directShell, /loading\.remove\(\)/);
 });
 
 test("direct transport retries the handshake while the session is not ready", () => {
