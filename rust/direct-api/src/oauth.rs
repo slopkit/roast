@@ -247,6 +247,45 @@ impl OAuthState {
         Ok(())
     }
 
+    /// Regenerate a client's secret from its stored registration. Returns the
+    /// new one-time secret; the previous secret is invalid immediately.
+    pub fn rotate_client_secret(&self, client_id: &str) -> Result<String, String> {
+        let record = self
+            .get_client(client_id)
+            .ok_or_else(|| "client not found".to_string())?;
+        let scope = record.encoded_client.default_scope.clone();
+        let redirect_uris = record.redirect_uris.clone();
+        let Some(first) = redirect_uris.first() else {
+            return Err("client has no redirect URIs".to_string());
+        };
+        let secret = random_token(32);
+        let exact = ExactUrl::new(first.clone()).map_err(|_| "invalid redirect_uri".to_string())?;
+        let mut client = Client::confidential(
+            &record.id,
+            RegisteredUrl::Exact(exact),
+            scope,
+            secret.as_bytes(),
+        );
+        if redirect_uris.len() > 1 {
+            let extras = redirect_uris
+                .iter()
+                .skip(1)
+                .filter_map(|uri| ExactUrl::new(uri.clone()).ok())
+                .map(RegisteredUrl::Exact)
+                .collect();
+            client = client.with_additional_redirect_uris(extras);
+        }
+        let encoded = client.encode(&self.policy);
+        let encoded_json = serde_json::to_string(&encoded).map_err(|err| err.to_string())?;
+        let conn = self.conn();
+        conn.execute(
+            "UPDATE oauth_clients SET encoded_client_json = ?, updated_at = ? WHERE id = ?",
+            rusqlite::params![encoded_json, now_ms(), client_id],
+        )
+        .map_err(|err| err.to_string())?;
+        Ok(secret)
+    }
+
     pub fn revoke_client_tokens(&self, client_id: &str) -> rusqlite::Result<()> {
         let conn = self.conn();
         delete_client_tokens(&conn, client_id);
@@ -873,9 +912,10 @@ fn delete_client_tokens(conn: &Connection, client_id: &str) {
     );
 }
 
-/// Public scope used by dashboard clients.
+/// Scope used by dashboard clients. Roast's AS is OAuth 2.0 only: it issues
+/// access tokens, not OIDC `id_token`s, so it does not claim the `openid` scope.
 pub fn default_scope() -> Scope {
-    Scope::from_str("openid").expect("valid scope")
+    Scope::from_str("agent").expect("valid scope")
 }
 
 #[cfg(test)]
@@ -926,6 +966,19 @@ mod tests {
             loaded.redirect_uris,
             vec!["https://dash.example/agent/connect/callback"]
         );
+    }
+
+    #[test]
+    fn rotating_a_client_secret_invalidates_the_old_one() {
+        let state = state();
+        let (record, old) = state
+            .create_client("gawk", &["https://dash.example/cb".into()], default_scope())
+            .unwrap();
+        assert!(state.check_client(&record.id, Some(old.as_bytes())));
+        let new = state.rotate_client_secret(&record.id).unwrap();
+        assert_ne!(new, old);
+        assert!(!state.check_client(&record.id, Some(old.as_bytes())));
+        assert!(state.check_client(&record.id, Some(new.as_bytes())));
     }
 
     #[test]

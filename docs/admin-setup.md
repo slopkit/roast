@@ -56,6 +56,8 @@ approval. They appear under **Dashboard connections** on the admin page.
   that already allows that origin, otherwise it creates a token-less direct
   project.
 - **Deny** refuses the client.
+- **Rotate secret** issues a new client secret (shown once; the old secret stops
+  working immediately).
 - **Revoke** cuts off an approved client and deletes its tokens.
 
 See [direct agent sessions](direct-agent-sessions.md) for the OAuth flow and the

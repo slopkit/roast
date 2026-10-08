@@ -1133,7 +1133,8 @@ async function loadConnections(root) {
             }
             ${
               client.status === "approved"
-                ? `<vk-button size="sm" variant="ghost" data-revoke="${escapeHtml(client.clientId)}">Revoke</vk-button>`
+                ? `<vk-button size="sm" variant="ghost" data-rotate="${escapeHtml(client.clientId)}">Rotate secret</vk-button>
+                   <vk-button size="sm" variant="ghost" data-revoke="${escapeHtml(client.clientId)}">Revoke</vk-button>`
                 : ""
             }
             ${
@@ -1150,10 +1151,13 @@ async function loadConnections(root) {
     const act = async (button, action) => {
       button.loading = true;
       try {
-        await connectionsApi(`/clients/${encodeURIComponent(button.dataset[action])}/${action}`, {
+        const result = await connectionsApi(`/clients/${encodeURIComponent(button.dataset[action])}/${action}`, {
           method: "POST",
           ...(action === "approve" ? { body: "{}" } : {}),
         });
+        if (action === "rotate") {
+          window.alert(`New client secret (copy it now):\n\n${result.clientSecret}`);
+        }
         await loadConnections(root);
       } catch (error) {
         alert(error.message);
@@ -1163,6 +1167,7 @@ async function loadConnections(root) {
     listEl.querySelectorAll("[data-approve]").forEach((btn) => btn.addEventListener("click", () => act(btn, "approve")));
     listEl.querySelectorAll("[data-deny]").forEach((btn) => btn.addEventListener("click", () => act(btn, "deny")));
     listEl.querySelectorAll("[data-revoke]").forEach((btn) => btn.addEventListener("click", () => act(btn, "revoke")));
+    listEl.querySelectorAll("[data-rotate]").forEach((btn) => btn.addEventListener("click", () => act(btn, "rotate")));
   } catch (error) {
     listEl.innerHTML = `<vk-callout variant="danger">${escapeHtml(error.message)}</vk-callout>`;
   }

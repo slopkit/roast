@@ -62,4 +62,5 @@ test("admin UI lists connections and can approve, deny, and revoke", () => {
   assert.match(admin, /data-approve/);
   assert.match(admin, /data-deny/);
   assert.match(admin, /data-revoke/);
+  assert.match(admin, /data-rotate/);
 });

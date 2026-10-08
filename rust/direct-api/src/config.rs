@@ -22,6 +22,8 @@ pub struct Config {
     pub authorization_code_ttl: Duration,
     /// Agent used when a project has no ACP agent configured.
     pub default_agent: String,
+    /// Optional bearer token required on `POST /register`.
+    pub registration_initial_access_token: Option<String>,
     /// Whether to run with development defaults.
     pub dev: bool,
 }
@@ -84,6 +86,10 @@ impl Config {
             consent_ttl: env_secs("CONSENT_TTL_SECONDS", 600),
             authorization_code_ttl: env_secs("AUTHORIZATION_CODE_TTL_SECONDS", 60),
             default_agent: env_or("RIG_DEFAULT_AGENT", "agent"),
+            registration_initial_access_token: std::env::var("DCR_INITIAL_ACCESS_TOKEN")
+                .ok()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty()),
             dev: !is_production,
         }
     }

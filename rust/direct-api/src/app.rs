@@ -63,6 +63,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/admin/oauth/clients/{id}/approve", post(admin_approve))
         .route("/admin/oauth/clients/{id}/deny", post(admin_deny))
         .route("/admin/oauth/clients/{id}/revoke", post(admin_revoke))
+        .route(
+            "/admin/oauth/clients/{id}/rotate-secret",
+            post(admin_rotate_secret),
+        )
         .with_state(state)
 }
 
@@ -82,7 +86,7 @@ async fn metadata(State(state): State<Arc<AppState>>) -> Response {
         "token_endpoint": format!("{issuer}/token"),
         "registration_endpoint": format!("{issuer}/register"),
         "revocation_endpoint": format!("{issuer}/revoke"),
-        "scopes_supported": ["openid"],
+        "scopes_supported": ["agent"],
         "response_types_supported": ["code"],
         "grant_types_supported": ["authorization_code", "refresh_token"],
         "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post"],
@@ -104,14 +108,25 @@ struct RegisterRequest {
     response_types: Option<Vec<String>>,
     #[serde(default)]
     token_endpoint_auth_method: Option<String>,
-    #[serde(default)]
-    scope: Option<String>,
 }
 
 async fn register(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
     Json(body): Json<RegisterRequest>,
 ) -> Response {
+    // Optional initial access token. Unset by default so a dashboard can
+    // self-register (still gated by admin approval); set it to lock the
+    // registration endpoint down.
+    if let Some(expected) = &state.cfg.registration_initial_access_token {
+        let provided = bearer(&headers).unwrap_or_default();
+        if !constant_time_eq(provided.as_bytes(), expected.as_bytes()) {
+            return error(
+                StatusCode::UNAUTHORIZED,
+                "a registration access token is required",
+            );
+        }
+    }
     if let Some(grant_types) = &body.grant_types {
         if !grant_types.iter().any(|g| g == "authorization_code") {
             return error(
@@ -133,12 +148,8 @@ async fn register(
             );
         }
     }
-    let scope = body
-        .scope
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .and_then(|s| s.parse().ok())
-        .unwrap_or_else(default_scope);
+    // The server owns the scope; a client-requested scope is ignored.
+    let scope = default_scope();
     let name = body.client_name.unwrap_or_else(|| "dashboard".to_string());
     let oauth = state.oauth.lock().expect("oauth");
     let (record, secret) = match oauth.create_client(&name, &body.redirect_uris, scope) {
@@ -156,7 +167,7 @@ async fn register(
             "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"],
             "token_endpoint_auth_method": "client_secret_basic",
-            "scope": "openid",
+            "scope": "agent",
             "client_name": record.name,
         })),
     )
@@ -651,6 +662,25 @@ async fn admin_revoke(
     let _ = oauth.set_client_status(&id, "revoked");
     let _ = oauth.revoke_client_tokens(&id);
     Json(serde_json::json!({ "ok": true })).into_response()
+}
+
+async fn admin_rotate_secret(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    if admin_user(&state, &headers).is_none() {
+        return error(StatusCode::UNAUTHORIZED, "admin session required");
+    }
+    match state.oauth.lock().expect("oauth").rotate_client_secret(&id) {
+        Ok(secret) => Json(serde_json::json!({
+            "ok": true,
+            "clientId": id,
+            "clientSecret": secret,
+        }))
+        .into_response(),
+        Err(message) => error(StatusCode::BAD_REQUEST, &message),
+    }
 }
 
 // ---- helpers -------------------------------------------------------------

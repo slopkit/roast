@@ -74,6 +74,10 @@ struct Harness {
 }
 
 fn harness() -> Harness {
+    harness_with_registration_token(None)
+}
+
+fn harness_with_registration_token(reg_token: Option<&str>) -> Harness {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("test.db");
     let conn = Connection::open(&path).unwrap();
@@ -90,6 +94,7 @@ fn harness() -> Harness {
         consent_ttl: std::time::Duration::from_secs(600),
         authorization_code_ttl: std::time::Duration::from_secs(60),
         default_agent: "fallback".into(),
+        registration_initial_access_token: reg_token.map(str::to_string),
         dev: true,
     };
     let oauth = Arc::new(Mutex::new(OAuthState::new(
@@ -183,6 +188,7 @@ async fn metadata_advertises_pkce_and_endpoints() {
     assert_eq!(meta["registration_endpoint"], format!("{ISSUER}/register"));
     assert_eq!(meta["revocation_endpoint"], format!("{ISSUER}/revoke"));
     assert_eq!(meta["code_challenge_methods_supported"][0], "S256");
+    assert_eq!(meta["scopes_supported"][0], "agent");
 }
 
 #[tokio::test]
@@ -208,6 +214,33 @@ async fn registration_returns_pending_credentials() {
     assert!(!registered["client_secret"].as_str().unwrap().is_empty());
     let client = h.state.oauth.lock().unwrap().get_client(client_id).unwrap();
     assert_eq!(client.status, "pending");
+}
+
+#[tokio::test]
+async fn registration_can_require_an_initial_access_token() {
+    let h = harness_with_registration_token(Some("reg-secret"));
+    let body = serde_json::json!({
+        "client_name": "gawk",
+        "redirect_uris": ["https://dash.example/agent/connect/callback"],
+        "grant_types": ["authorization_code"],
+        "response_types": ["code"]
+    });
+    let request = |auth: Option<&str>| {
+        let mut builder = Request::builder()
+            .method("POST")
+            .uri("/register")
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(auth) = auth {
+            builder = builder.header(header::AUTHORIZATION, auth);
+        }
+        builder.body(Body::from(body.to_string())).unwrap()
+    };
+    let (status, _, _) = h.call(request(None)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, _) = h.call(request(Some("Bearer wrong"))).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, _) = h.call(request(Some("Bearer reg-secret"))).await;
+    assert_eq!(status, StatusCode::CREATED);
 }
 
 #[tokio::test]

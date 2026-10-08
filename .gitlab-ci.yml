@@ -13,11 +13,33 @@ include:
       agency_project: "slopkit/agency"
 stages:
   - sync
+  - test
   - package
   - deploy
 
 variables:
   DOCKER_REGISTRY: $CI_REGISTRY_IMAGE
+
+test:node:
+  stage: test
+  image: node:26
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - npm ci
+    - npm test
+
+test:rust:
+  stage: test
+  image: rust:1-bookworm
+  variables:
+    RUSTUP_TOOLCHAIN: stable
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - cargo test --manifest-path rust/Cargo.toml --locked
 
 publish:npm:
   stage: package

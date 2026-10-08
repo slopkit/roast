@@ -5,9 +5,10 @@ when a dashboard or other embedded page wants an agent to edit its workspace
 without a review.
 
 Roast is the OAuth 2.0 authorization server, the project store, and the config
-boundary. The browser talks straight to the agent runtime's `/v1/acp` WebSocket
-with a short-lived, session-scoped token. Roast does not proxy ACP and does not
-store the session transcript.
+boundary. It is a plain OAuth 2.0 AS, not an OIDC provider: it issues
+`agent`-scoped access tokens and never an `id_token`. The browser talks straight
+to the agent runtime's `/v1/acp` WebSocket with a short-lived, session-scoped
+token. Roast does not proxy ACP and does not store the session transcript.
 
 ## What runs where
 
@@ -32,9 +33,10 @@ store the session transcript.
 The dashboard server runs the OAuth flow once and stores the refresh token.
 
 1. **Register.** `POST /register` with `client_name` and `redirect_uris`. The
-   response carries `client_id` and `client_secret`. Registration is open, but a
-   new client starts as `pending` and cannot get tokens until an admin approves
-   it.
+   response carries `client_id` and `client_secret`. Registration is open by
+   default (a new client starts as `pending` and cannot get tokens until an
+   admin approves it); set `DCR_INITIAL_ACCESS_TOKEN` to require a bearer token
+   on this endpoint.
 2. **Authorize.** Send the browser to `/auth` with `client_id`, `redirect_uri`,
    `response_type=code`, `state`, and `code_challenge` (PKCE, `S256`, required).
    The `redirect_uri` must match a registered URI exactly.
@@ -63,6 +65,7 @@ Endpoints, relative to the roast origin:
 | `/admin/oauth/clients/{id}/approve` | POST | Approve a connection |
 | `/admin/oauth/clients/{id}/deny` | POST | Deny a connection |
 | `/admin/oauth/clients/{id}/revoke` | POST | Revoke a connection and its tokens |
+| `/admin/oauth/clients/{id}/rotate-secret` | POST | Rotate a client secret (returned once) |
 
 ## Create a session
 
@@ -149,7 +152,9 @@ refresh tokens.
 
 Admin shows connected dashboards under **Dashboard connections**. Each row shows
 the client name, status, origin, and bound project. Use **Approve** on a pending
-client, **Deny** to refuse it, and **Revoke** to cut off an approved one.
+client, **Deny** to refuse it, **Rotate secret** to issue a new client secret
+(shown once; the old one stops working immediately), and **Revoke** to cut off
+an approved one.
 
 ## Configuration
 
@@ -164,6 +169,7 @@ client, **Deny** to refuse it, and **Revoke** to cut off an approved one.
 | `REFRESH_TOKEN_TTL_SECONDS` | `2592000` | Refresh token lifetime |
 | `AUTHORIZATION_CODE_TTL_SECONDS` | `60` | Authorization code lifetime |
 | `CONSENT_TTL_SECONDS` | `600` | How long a pending consent decision lives |
+| `DCR_INITIAL_ACCESS_TOKEN` | unset | When set, `POST /register` requires this bearer token |
 
 Both processes read `DATABASE_PATH` and `ADMIN_ENCRYPTION_KEY`. When
 `NODE_ENV=production`, the Rust service exits at startup if
