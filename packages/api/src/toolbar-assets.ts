@@ -44,8 +44,12 @@ export function createToolbarAssets(dir: string): ToolbarAssets {
     },
     transform(name, content) {
       if (!name.endsWith(".js")) return content;
+      // Rewrite to an absolute `/toolbar/<file>` path: the entry is served at
+      // the root (`/toolbar.js`), so a relative `./x.js` would resolve to
+      // `/x.js`. All toolbar files are flat.
       return content.replace(RELATIVE_JS_IMPORT, (_match, quote: string, spec: string) => {
-        return `${quote}${spec}?v=${hash}${quote}`;
+        const file = spec.split("/").pop();
+        return `${quote}/toolbar/${file}?v=${hash}${quote}`;
       });
     },
   };

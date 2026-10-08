@@ -19,8 +19,8 @@ test("versions relative ESM imports and leaves absolute ones alone", () => {
     'await import("https://ui.slopkit.dev/vk-all.js");',
   ].join("\n");
   const out = assets.transform("review-shell.js", source);
-  assert.match(out, new RegExp(`from "\\./state\\.js\\?v=${assets.hash}"`));
-  assert.match(out, new RegExp(`import\\("\\./agent-source\\.js\\?v=${assets.hash}"\\)`));
+  assert.match(out, new RegExp(`from "/toolbar/state\\.js\\?v=${assets.hash}"`));
+  assert.match(out, new RegExp(`import\\("/toolbar/agent-source\\.js\\?v=${assets.hash}"\\)`));
   assert.match(out, /https:\/\/ui\.slopkit\.dev\/vk-all\.js"/);
   assert.doesNotMatch(out, /vk-all\.js\?v=/);
 });
