@@ -31,6 +31,27 @@ No credentials ride on these requests — the review token travels in `data-*`
 attributes — so the wildcard origin is deliberate. Roast responds with the header
 on both the un-versioned entry and the hashed modules, including `304`s.
 
+## UI kit base
+
+The toolbar and the admin page load `vk-*` components, the chat element, and
+`slopkit-ui.css` from a UI kit origin, `https://ui.slopkit.dev/` by default. The
+browser shells resolve the origin in this order:
+
+1. `data-kit-base` on the bootstrap script, or the `kitBase` option for module
+   hosts
+2. `globalThis.__SLOPKIT_UI_BASE__`
+3. `SLOPKIT_UI_BASE` (a browser only sees it if the page defines `process.env`)
+4. `https://ui.slopkit.dev/`
+
+A missing trailing slash is added, so `https://ui.example.com/kit` and
+`https://ui.example.com/kit/` both work. Point an embed at a self-hosted or
+mirrored kit, or at a local UI server while working on the components, without
+rebuilding the toolbar.
+
+The admin page resolves the same chain and rebuilds its `@slopkit/` importmap and
+kit asset links from the result. The server-rendered `/open/...` launcher reads
+`SLOPKIT_UI_BASE` from the environment for its `slopkit-ui.css` link.
+
 ## Attributes
 
 | Attribute | Required | Description |

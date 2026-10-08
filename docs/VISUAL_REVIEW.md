@@ -70,7 +70,8 @@ The agent can call back into Roast through the MCP tools to mark comments, reply
 
 The preview review shell shows the **Agent** tab beside **Comments** and
 **Status**. It renders the live ACP session in a `<slopkit-chat>` element,
-loaded from `https://ui.slopkit.dev/chat/elements.js`.
+loaded from the resolved kit base (`https://ui.slopkit.dev/chat/elements.js` by
+default; see [embed](embed.md#ui-kit-base)).
 
 The element connects to the review WebSocket at
 `/v1/reviews/:id/ws?projectId=<id>&t=<token>` when you first open the tab and
@@ -82,6 +83,11 @@ reconnects after a close.
 The composer posts a follow-up turn to `POST /v1/reviews/:id/prompt` with
 `{ projectId, text }`. The stop control posts to
 `POST /v1/reviews/:id/cancel` with `{ projectId }`. Both use the review token.
+
+The tab also wires the shell's picker to the element: when the chat asks for an
+attachment, the toolbar picks an element or a dragged region on the preview page
+and returns it to the element. The session is labelled with the review id, the
+project, and the branch.
 
 The Agent tab is preview-only. Production review keeps its merge-request session
 list.

@@ -112,6 +112,9 @@ keeps only the file name:
 - Every toolbar response sends `Access-Control-Allow-Origin: *`, because a host
   page loads the toolbar as a cross-origin module script. See
   [embed](embed.md#cross-origin).
+- The UI kit those scripts import still comes from `https://ui.slopkit.dev/`. Set
+  `SLOPKIT_UI_BASE` to serve a self-hosted copy to the shells and the
+  `/open/...` launcher; see [embed](embed.md#ui-kit-base).
 
 A deploy therefore propagates without a CDN purge: the next request for the
 entry reaches this process and returns that build's hashed modules. Point embeds

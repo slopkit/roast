@@ -159,6 +159,27 @@ handshake.
 The durable runtime token never reaches the browser. Put only the session token
 in the page.
 
+### What the dock renders
+
+The dock is a frame around the `slopkit-chat` element, which fills the dock body
+and owns the header, tabs, layout switcher, transcript, and composer. The shell
+adds the dock tab (unless `data-open="manual"`), the pin and close controls that
+float beside the resize handle, and the transport. When the element switches to a
+left or right chat layout, the dock grows to 640px so the chat column and the
+side pane both fit, then returns to the previous width. Drag the dock edge to
+resize it; the minimum is 280px.
+
+The element cannot reach the host page, so it asks for attachments instead. It
+fires `pick-request` to pick one element and `shot-request` for a dragged
+screenshot region; the shell runs its light-DOM picker against the page and
+returns the result through `chat.addAttachment(...)`, or an `attachment` event on
+older elements. A `pick-request` with `{ detail: { mode: "none" } }` stops
+picking. The picker never lands on roast's own chrome (`#slopkit-roast-root`,
+`#slopkit-roast-pins`, `vk-dock`, `vk-popover`, `.sr-mode-bar`).
+
+Rig sends session data as `_rig/*` extension notifications. The shell forwards
+them to the element as session updates.
+
 ### Controller (module hosts)
 
 The script-tag bootstrap assigns `globalThis.SlopKitRoast` so an injected embed
@@ -191,10 +212,10 @@ panel.destroy();
 `bootstrapDirectShell(target?, options?)` returns its controller
 **synchronously**, before the SlopKit kit has loaded, so a host can call
 `open()` the moment the embed script runs. Calls made before the dock exists are
-queued; opening early shows a "Starting the agent chat…" state, then a
-"Connecting to the agent runtime…" state until the ACP session is live. The
-transport retries the handshake with backoff while the runtime session is still
-being created, so a fresh session is not an error.
+queued; opening early shows a "Starting the agent chat…" state until the kit
+loads. After that the chat element owns the panel, including how the connection
+state reads. The transport retries the handshake with backoff while the runtime
+session is still being created, so a fresh session is not an error.
 
 The controller is
 `{ open(), close(), toggle(), setSession({runtimeUrl,sessionId,token,agent}), destroy() }`
@@ -246,6 +267,7 @@ an approved one.
 | `RIG_DEFAULT_AGENT` | `agent` | Agent when a project has none configured |
 | `RIG_RUNTIME_URL` | unset | Deployment-default ACP runtime base URL |
 | `RIG_RUNTIME_TOKEN` | unset | Deployment-default ACP runtime token |
+| `SLOPKIT_UI_BASE` | `https://ui.slopkit.dev/` | Base URL for the SlopKit UI kit. An embed's `data-kit-base` or `globalThis.__SLOPKIT_UI_BASE__` wins over it per page. |
 | `ACCESS_TOKEN_TTL_SECONDS` | `3600` | Access token lifetime |
 | `REFRESH_TOKEN_TTL_SECONDS` | `2592000` | Refresh token lifetime |
 | `AUTHORIZATION_CODE_TTL_SECONDS` | `60` | Authorization code lifetime |
