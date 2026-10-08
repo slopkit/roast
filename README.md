@@ -21,6 +21,15 @@ npm run sample
 
 Open http://localhost:8787/sample/ — use the **Review** tab, switch to **Comment** mode, and pin feedback on the page.
 
+## Tests
+
+```bash
+npm test                                             # Node packages
+cargo test --manifest-path rust/Cargo.toml --locked   # Rust direct-agent service
+```
+
+CI runs both on merge requests and on `main`, and the deploy job waits for them.
+
 ## Configuration
 
 Copy `.env.example` to `.env` for local development. Important variables:

@@ -36,10 +36,13 @@ The dashboard server runs the OAuth flow once and stores the refresh token.
    response carries `client_id` and `client_secret`. Registration is open by
    default (a new client starts as `pending` and cannot get tokens until an
    admin approves it); set `DCR_INITIAL_ACCESS_TOKEN` to require a bearer token
-   on this endpoint.
+   on this endpoint. Roast owns the scope: a `scope` in the request is ignored,
+   and the client is registered for `agent`.
 2. **Authorize.** Send the browser to `/auth` with `client_id`, `redirect_uri`,
    `response_type=code`, `state`, and `code_challenge` (PKCE, `S256`, required).
-   The `redirect_uri` must match a registered URI exactly.
+   The `redirect_uri` must match a registered URI exactly. An optional `scope`
+   query parameter is shown on the consent screen, and defaults to the client's
+   registered `agent` scope when omitted.
 3. **Consent.** While the client is pending, roast shows a consent screen on its
    own origin. An admin signs in, sees which project the approval would bind to,
    and approves or denies.

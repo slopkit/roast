@@ -36,9 +36,21 @@ curl -sS https://roast.slopkit.dev/health
 
 The repo includes [`.gitlab-ci.yml`](../.gitlab-ci.yml) and deploys to **https://roast.slopkit.dev** via [slopkit/push](https://gitlab.techtailors.net/slopkit/push).
 
-| Job | When | Action |
-|---|---|---|
-| `deploy` | `main` | Build image, push to registry, apply k8s manifests |
+| Job | Stage | When | Action |
+|---|---|---|---|
+| `test:node` | `test` | MRs, `main` | `npm ci` then `npm test` |
+| `test:rust` | `test` | MRs, `main` | `cargo test` for `rust/direct-api` |
+| `publish:npm` | `package` | `main` | Publish dev builds of the scoped packages ([releasing](releasing.md)) |
+| `build:direct-api` | `package` | MRs, `main` | Cross-compile the Rust service to a static musl binary (`scripts/build-direct-api-musl.sh`); uploads `dist/roast-direct-api` for 2 weeks |
+| `deploy` | `deploy` | `main` | Build image, push to registry, apply k8s manifests |
+
+`deploy` (and `deploy_review`) waits for `test:node`, `test:rust`, and
+`build:direct-api`, so a failing test or a failed binary build stops the deploy.
+
+The Nix-tagged Rust jobs keep `CARGO_HOME` and `CARGO_TARGET_DIR` on the
+runner's home volume, so re-runs reuse compiled dependencies instead of
+rebuilding the crate graph. The image never compiles Rust: it copies the
+artifact from `build:direct-api`.
 
 ### CI/CD variables (GitLab → Settings → CI/CD → Variables)
 
@@ -55,6 +67,17 @@ Non-secret and secret env live in `app.env` (Kubernetes Secret). Use `{ variable
 After merging to `main`, the **deploy** job runs automatically.
 
 ## Manual Docker
+
+The image copies the Rust direct-agent binary instead of compiling it, so build
+that binary first. The script needs Nix (the CI runner and `deploy.nix` provide
+it) and writes to `dist/`, which is gitignored:
+
+```bash
+scripts/build-direct-api-musl.sh x86_64-unknown-linux-musl dist/roast-direct-api
+```
+
+Alternatively, download `dist/roast-direct-api` from the latest `build:direct-api`
+job artifact. Then:
 
 ```bash
 docker build -t slopkit-roast .
