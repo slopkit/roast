@@ -451,7 +451,10 @@ async fn create_agent_session(
     let Some(project) = project else {
         return error(StatusCode::NOT_FOUND, "project not found");
     };
-    let Some(settings) = projects::acp_settings(&project, &state.cfg.default_agent) else {
+    let deployment = projects::deployment_acp(&state.cfg);
+    let Some(settings) =
+        projects::acp_settings(&project, &state.cfg.default_agent, deployment.as_ref())
+    else {
         return error(
             StatusCode::SERVICE_UNAVAILABLE,
             "project has no ACP runtime configured",
@@ -509,7 +512,10 @@ async fn list_agent_sessions(State(state): State<Arc<AppState>>, headers: Header
     let Some(project) = project else {
         return error(StatusCode::NOT_FOUND, "project not found");
     };
-    let Some(settings) = projects::acp_settings(&project, &state.cfg.default_agent) else {
+    let deployment = projects::deployment_acp(&state.cfg);
+    let Some(settings) =
+        projects::acp_settings(&project, &state.cfg.default_agent, deployment.as_ref())
+    else {
         return error(
             StatusCode::SERVICE_UNAVAILABLE,
             "project has no ACP runtime configured",
@@ -693,14 +699,22 @@ fn bind_project(
     remote_url: Option<&str>,
 ) -> Option<String> {
     let key = &state.cfg.encryption_key;
+    let deployment = projects::deployment_acp(&state.cfg);
     let conn = state.conn();
-    if let Some(existing) = projects::find_by_allowed_origin(&conn, key, origin) {
+    let project_id = if let Some(existing) = projects::find_by_allowed_origin(&conn, key, origin) {
         let _ = projects::add_allowed_origin(&conn, &existing.id, origin);
-        return Some(existing.id);
+        existing.id
+    } else {
+        projects::create_direct(&conn, key, name, origin, remote_url)
+            .ok()?
+            .id
+    };
+    // Persist the deployment runtime on the binding unless the project already
+    // carries an `acp` sink (e.g. a reused GitLab project).
+    if let Some(settings) = &deployment {
+        let _ = projects::attach_acp_sink(&conn, key, &project_id, settings);
     }
-    projects::create_direct(&conn, key, name, origin, remote_url)
-        .ok()
-        .map(|project| project.id)
+    Some(project_id)
 }
 
 fn bearer(headers: &HeaderMap) -> Option<String> {

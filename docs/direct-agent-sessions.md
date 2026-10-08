@@ -23,7 +23,9 @@ token. Roast does not proxy ACP and does not store the session transcript.
 ## Prerequisites
 
 1. A project with an ACP runtime configured in admin, under **Integrations**:
-   endpoint base URL, endpoint token, and agent.
+   endpoint base URL, endpoint token, and agent. Alternatively set the
+   deployment default (`RIG_RUNTIME_URL` + `RIG_RUNTIME_TOKEN`); approval then
+   attaches that runtime to the bound project automatically.
 2. `RIG_DEFAULT_AGENT` as the fallback agent when a project has none set.
 3. `ADMIN_ENCRYPTION_KEY` available to the Rust service. It decrypts project
    secrets written by the Node API, so both processes must use the same value.
@@ -210,6 +212,12 @@ WebSocket handshakes are exempt, since they are not subject to CORS and are
 authenticated by token. Revoking a connection also deletes its access and
 refresh tokens.
 
+When a deployment default runtime is set (`RIG_RUNTIME_URL` +
+`RIG_RUNTIME_TOKEN`), approval attaches it to the bound project as an `acp` sink
+(with the token encrypted) unless the project already has one, so a reused
+GitLab project keeps its own runtime. `/v1/agent-sessions` also falls back to
+the deployment default when a project has no `acp` sink.
+
 ## Admin
 
 Admin shows connected dashboards under **Dashboard connections**. Each row shows
@@ -227,6 +235,8 @@ an approved one.
 | `DIRECT_API_PORT` | `8788` | Rust service port, also used by the default bind and issuer fallback |
 | `SLOPKIT_ROAST_PUBLIC_URL` | `http://localhost:<port>` | OAuth issuer and public origin |
 | `RIG_DEFAULT_AGENT` | `agent` | Agent when a project has none configured |
+| `RIG_RUNTIME_URL` | unset | Deployment-default ACP runtime base URL |
+| `RIG_RUNTIME_TOKEN` | unset | Deployment-default ACP runtime token |
 | `ACCESS_TOKEN_TTL_SECONDS` | `3600` | Access token lifetime |
 | `REFRESH_TOKEN_TTL_SECONDS` | `2592000` | Refresh token lifetime |
 | `AUTHORIZATION_CODE_TTL_SECONDS` | `60` | Authorization code lifetime |

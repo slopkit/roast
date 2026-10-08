@@ -2,7 +2,6 @@
 //! and creates `direct` projects that need no GitLab token.
 
 use crate::crypto::{decrypt_secret, encrypt_secret, random_token};
-use crate::db::now_ms;
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
@@ -213,8 +212,29 @@ pub fn add_allowed_origin(
     Ok(())
 }
 
-/// The ACP runtime settings for a project, from its plugin config + secrets.
-pub fn acp_settings(project: &Project, default_agent: &str) -> Option<AcpRuntimeSettings> {
+/// The deployment-default ACP runtime, when `RIG_RUNTIME_URL` and
+/// `RIG_RUNTIME_TOKEN` are both set.
+pub fn deployment_acp(cfg: &crate::config::Config) -> Option<AcpRuntimeSettings> {
+    let base_url = cfg.runtime_url.clone()?;
+    let token = cfg.runtime_token.clone()?;
+    Some(AcpRuntimeSettings {
+        base_url,
+        token,
+        agent: cfg.default_agent.clone(),
+    })
+}
+
+/// The ACP runtime settings for a project, from its plugin config + secrets,
+/// falling back to the deployment default when the project has no `acp` sink.
+pub fn acp_settings(
+    project: &Project,
+    default_agent: &str,
+    deployment: Option<&AcpRuntimeSettings>,
+) -> Option<AcpRuntimeSettings> {
+    project_acp_settings(project, default_agent).or_else(|| deployment.cloned())
+}
+
+fn project_acp_settings(project: &Project, default_agent: &str) -> Option<AcpRuntimeSettings> {
     let sinks = project.plugin_config.get("sinks")?.as_array()?;
     let acp = sinks
         .iter()
@@ -249,6 +269,78 @@ pub fn acp_settings(project: &Project, default_agent: &str) -> Option<AcpRuntime
     })
 }
 
+/// Attach an `acp` sink (and its encrypted token) to a project that does not
+/// already have one, so the binding is durable and visible to the Node API.
+pub fn attach_acp_sink(
+    conn: &Connection,
+    key: &str,
+    project_id: &str,
+    settings: &AcpRuntimeSettings,
+) -> rusqlite::Result<()> {
+    let row: Option<(String, String)> = conn
+        .query_row(
+            "SELECT plugin_config_json, plugin_secrets_enc FROM projects WHERE id = ?",
+            [project_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let Some((config_json, secrets_enc)) = row else {
+        return Ok(());
+    };
+
+    let mut config: serde_json::Value = if config_json.is_empty() {
+        serde_json::json!({ "sinks": [] })
+    } else {
+        serde_json::from_str(&config_json).unwrap_or_else(|_| serde_json::json!({ "sinks": [] }))
+    };
+    let already = config
+        .get("sinks")
+        .and_then(|value| value.as_array())
+        .map(|sinks| {
+            sinks
+                .iter()
+                .any(|sink| sink.get("plugin").and_then(|p| p.as_str()) == Some("acp"))
+        })
+        .unwrap_or(false);
+    if already {
+        return Ok(());
+    }
+    let sink = serde_json::json!({
+        "plugin": "acp",
+        "settings": { "baseUrl": settings.base_url, "agent": settings.agent }
+    });
+    if let Some(sinks) = config
+        .get_mut("sinks")
+        .and_then(|value| value.as_array_mut())
+    {
+        sinks.push(sink);
+    } else {
+        config["sinks"] = serde_json::Value::Array(vec![sink]);
+    }
+
+    let mut secrets: serde_json::Value = if secrets_enc.is_empty() {
+        serde_json::json!({})
+    } else {
+        decrypt_secret(&secrets_enc, key)
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_else(|| serde_json::json!({}))
+    };
+    secrets["acp"] = serde_json::json!({ "token": settings.token });
+
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    conn.execute(
+        "UPDATE projects SET plugin_config_json = ?, plugin_secrets_enc = ?, updated_at = ? WHERE id = ?",
+        rusqlite::params![
+            serde_json::to_string(&config).unwrap(),
+            encrypt_secret(&serde_json::to_string(&secrets).unwrap(), key).unwrap_or_default(),
+            now,
+            project_id
+        ],
+    )?;
+    Ok(())
+}
+
 fn path_from_url(url: &str) -> Option<String> {
     let parsed = url::Url::parse(url).ok()?;
     let path = parsed.path().trim_matches('/');
@@ -257,11 +349,6 @@ fn path_from_url(url: &str) -> Option<String> {
     } else {
         Some(path.trim_end_matches(".git").to_string())
     }
-}
-
-#[allow(dead_code)]
-fn _now_ms_marker() -> i64 {
-    now_ms()
 }
 
 #[cfg(test)]
@@ -327,7 +414,7 @@ mod tests {
             plugin_secrets: serde_json::json!({ "acp": { "token": "runtime-token" } }),
             review_secret: "s".into(),
         };
-        let settings = acp_settings(&project, "fallback").unwrap();
+        let settings = acp_settings(&project, "fallback", None).unwrap();
         assert_eq!(settings.base_url, "https://rig.example");
         assert_eq!(settings.token, "runtime-token");
         assert_eq!(settings.agent, "coder");
@@ -336,6 +423,81 @@ mod tests {
             plugin_config: serde_json::json!({ "sinks": [] }),
             ..project
         };
-        assert!(acp_settings(&empty, "fallback").is_none());
+        assert!(acp_settings(&empty, "fallback", None).is_none());
+    }
+
+    #[test]
+    fn acp_settings_falls_back_to_the_deployment_runtime() {
+        let conn = crate::db::open_memory().unwrap();
+        let project = create_direct(&conn, KEY, "dash", "https://dash.example", None).unwrap();
+        assert!(acp_settings(&project, "fallback", None).is_none());
+        let deployment = AcpRuntimeSettings {
+            base_url: "https://rig.example".into(),
+            token: "runtime-token".into(),
+            agent: "gawk".into(),
+        };
+        let settings = acp_settings(&project, "fallback", Some(&deployment)).unwrap();
+        assert_eq!(settings.base_url, "https://rig.example");
+        assert_eq!(settings.token, "runtime-token");
+        assert_eq!(settings.agent, "gawk");
+    }
+
+    #[test]
+    fn attach_acp_sink_persists_the_runtime_without_duplicating() {
+        let conn = crate::db::open_memory().unwrap();
+        let project = create_direct(&conn, KEY, "dash", "https://dash.example", None).unwrap();
+        let settings = AcpRuntimeSettings {
+            base_url: "https://rig.example".into(),
+            token: "runtime-token".into(),
+            agent: "gawk".into(),
+        };
+        attach_acp_sink(&conn, KEY, &project.id, &settings).unwrap();
+        // Idempotent: a second attach does not add another sink.
+        attach_acp_sink(&conn, KEY, &project.id, &settings).unwrap();
+
+        let reloaded = get(&conn, &project.id, KEY).unwrap();
+        let sinks = reloaded
+            .plugin_config
+            .get("sinks")
+            .and_then(|value| value.as_array())
+            .unwrap();
+        assert_eq!(
+            sinks
+                .iter()
+                .filter(|sink| sink.get("plugin").and_then(|p| p.as_str()) == Some("acp"))
+                .count(),
+            1
+        );
+        let resolved = project_acp_settings(&reloaded, "fallback").unwrap();
+        assert_eq!(resolved.base_url, "https://rig.example");
+        assert_eq!(resolved.token, "runtime-token");
+        assert_eq!(resolved.agent, "gawk");
+    }
+
+    #[test]
+    fn deployment_acp_requires_both_url_and_token() {
+        let mut cfg = crate::config::Config {
+            database_path: std::path::PathBuf::from(":memory:"),
+            encryption_key: KEY.into(),
+            public_url: "https://roast.example".into(),
+            bind: "127.0.0.1:0".into(),
+            access_token_ttl: std::time::Duration::from_secs(3600),
+            refresh_token_ttl: std::time::Duration::from_secs(86_400),
+            consent_ttl: std::time::Duration::from_secs(600),
+            authorization_code_ttl: std::time::Duration::from_secs(60),
+            default_agent: "gawk".into(),
+            runtime_url: None,
+            runtime_token: None,
+            registration_initial_access_token: None,
+            dev: true,
+        };
+        assert!(deployment_acp(&cfg).is_none());
+        cfg.runtime_url = Some("https://rig.example".into());
+        assert!(deployment_acp(&cfg).is_none());
+        cfg.runtime_token = Some("runtime-token".into());
+        let settings = deployment_acp(&cfg).unwrap();
+        assert_eq!(settings.base_url, "https://rig.example");
+        assert_eq!(settings.token, "runtime-token");
+        assert_eq!(settings.agent, "gawk");
     }
 }

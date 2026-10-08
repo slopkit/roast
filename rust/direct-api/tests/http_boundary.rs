@@ -74,10 +74,18 @@ struct Harness {
 }
 
 fn harness() -> Harness {
-    harness_with_registration_token(None)
+    harness_cfg(None, None)
 }
 
 fn harness_with_registration_token(reg_token: Option<&str>) -> Harness {
+    harness_cfg(reg_token, None)
+}
+
+fn harness_with_runtime(url: &str, token: &str, agent: &str) -> Harness {
+    harness_cfg(None, Some((url, token, agent)))
+}
+
+fn harness_cfg(reg_token: Option<&str>, runtime: Option<(&str, &str, &str)>) -> Harness {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("test.db");
     let conn = Connection::open(&path).unwrap();
@@ -93,7 +101,11 @@ fn harness_with_registration_token(reg_token: Option<&str>) -> Harness {
         refresh_token_ttl: std::time::Duration::from_secs(86_400),
         consent_ttl: std::time::Duration::from_secs(600),
         authorization_code_ttl: std::time::Duration::from_secs(60),
-        default_agent: "fallback".into(),
+        default_agent: runtime
+            .map(|(_, _, a)| a.to_string())
+            .unwrap_or_else(|| "fallback".into()),
+        runtime_url: runtime.map(|(u, _, _)| u.to_string()),
+        runtime_token: runtime.map(|(_, t, _)| t.to_string()),
         registration_initial_access_token: reg_token.map(str::to_string),
         dev: true,
     };
@@ -677,4 +689,77 @@ async fn admin_approval_creates_then_reuses_a_direct_project() {
     assert_eq!(status, StatusCode::OK);
     let approved: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(approved["projectId"].as_str().unwrap(), first_project);
+}
+
+#[tokio::test]
+async fn approval_binds_the_deployment_runtime_and_creates_a_session() {
+    let stub = StubRuntime::default();
+    let runtime_url = spawn_stub(stub.clone()).await;
+    let h = harness_with_runtime(&runtime_url, "runtime-token", "gawk");
+    let admin = h.add_admin_session();
+
+    let client_id = {
+        let oauth = h.state.oauth.lock().unwrap();
+        oauth
+            .create_client(
+                "gawk",
+                &["https://dash.example/cb".into()],
+                roast_direct_api::oauth::default_scope(),
+            )
+            .unwrap()
+            .0
+            .id
+    };
+
+    let approve = Request::builder()
+        .method("POST")
+        .uri(format!("/admin/oauth/clients/{client_id}/approve"))
+        .header(header::COOKIE, format!("sr_admin_session={admin}"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, _) = h.call(approve).await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    let approved: Value = serde_json::from_slice(&body).unwrap();
+    let project_id = approved["projectId"].as_str().unwrap().to_string();
+
+    // Approval persisted the deployment runtime on the binding.
+    let project = {
+        let conn = h.state.db.lock().unwrap();
+        projects::get(&conn, &project_id, KEY).unwrap()
+    };
+    let settings = projects::acp_settings(&project, "fallback", None).unwrap();
+    assert_eq!(settings.base_url, runtime_url);
+    assert_eq!(settings.token, "runtime-token");
+    assert_eq!(settings.agent, "gawk");
+
+    // Session creation now succeeds against the deployment runtime.
+    let access = {
+        let oauth = h.state.oauth.lock().unwrap();
+        let grant = oxide_auth::primitives::grant::Grant {
+            owner_id: "admin".into(),
+            client_id: client_id.clone(),
+            scope: format!("agent project:{project_id}").parse().unwrap(),
+            redirect_uri: url::Url::parse("https://dash.example/cb").unwrap(),
+            until: chrono::Utc::now() + chrono::Duration::hours(1),
+            extensions: Default::default(),
+        };
+        oauth.issue_tokens(&grant).unwrap().0
+    };
+    let body = serde_json::json!({
+        "agent": "gawk",
+        "workspace": { "url": "https://gitlab.example/team/site.git" }
+    });
+    let req = Request::builder()
+        .method("POST")
+        .uri("/v1/agent-sessions")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, format!("Bearer {access}"))
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let (status, body, _) = h.call(req).await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    let created: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(created["sessionId"], "sess-1");
+    assert_eq!(created["runtimeUrl"], runtime_url);
+    assert_eq!(created["token"], "browser-token");
 }

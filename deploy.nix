@@ -18,6 +18,11 @@
       ADMIN_ENCRYPTION_KEY = variables.ADMIN_ENCRYPTION_KEY;
       GITLAB_OAUTH_CLIENT_ID = variables.GITLAB_OAUTH_CLIENT_ID;
       GITLAB_OAUTH_CLIENT_SECRET = variables.GITLAB_OAUTH_CLIENT_SECRET;
+      # Deployment-default ACP runtime for direct agent sessions. Both must be
+      # set to take effect; approval attaches it to the bound project.
+      RIG_RUNTIME_URL = variables.RIG_RUNTIME_URL or "";
+      RIG_RUNTIME_TOKEN = variables.RIG_RUNTIME_TOKEN or "";
+      RIG_DEFAULT_AGENT = variables.RIG_DEFAULT_AGENT or "agent";
     };
 
     replicas = 1;

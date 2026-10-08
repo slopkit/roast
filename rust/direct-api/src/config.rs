@@ -22,6 +22,11 @@ pub struct Config {
     pub authorization_code_ttl: Duration,
     /// Agent used when a project has no ACP agent configured.
     pub default_agent: String,
+    /// Deployment-default ACP runtime base URL, for projects without an
+    /// `acp` sink (`RIG_RUNTIME_URL`).
+    pub runtime_url: Option<String>,
+    /// Deployment-default ACP runtime token (`RIG_RUNTIME_TOKEN`).
+    pub runtime_token: Option<String>,
     /// Optional bearer token required on `POST /register`.
     pub registration_initial_access_token: Option<String>,
     /// Whether to run with development defaults.
@@ -86,6 +91,14 @@ impl Config {
             consent_ttl: env_secs("CONSENT_TTL_SECONDS", 600),
             authorization_code_ttl: env_secs("AUTHORIZATION_CODE_TTL_SECONDS", 60),
             default_agent: env_or("RIG_DEFAULT_AGENT", "agent"),
+            runtime_url: std::env::var("RIG_RUNTIME_URL")
+                .ok()
+                .map(|value| value.trim().trim_end_matches('/').to_string())
+                .filter(|value| !value.is_empty()),
+            runtime_token: std::env::var("RIG_RUNTIME_TOKEN")
+                .ok()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty()),
             registration_initial_access_token: std::env::var("DCR_INITIAL_ACCESS_TOKEN")
                 .ok()
                 .map(|value| value.trim().to_string())
