@@ -1027,6 +1027,9 @@ mod tests {
         let granted = scope_string(&grant.scope);
         assert!(granted.contains("project:proj-A"), "granted: {granted}");
         assert!(!granted.contains("project:proj-B"), "granted: {granted}");
+        // An unsupported requested scope is clamped to the client's scope.
+        assert!(granted.contains("agent"), "granted: {granted}");
+        assert!(!granted.contains("openid"), "granted: {granted}");
     }
 
     #[test]

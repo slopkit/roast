@@ -8,6 +8,7 @@ function read(name: string): string {
 }
 
 const shell = read("review-shell.js");
+const toolbar = read("toolbar.js");
 const direct = read("direct.js");
 const directShell = read("direct-shell.js");
 const admin = readFileSync(
@@ -15,21 +16,38 @@ const admin = readFileSync(
   "utf8",
 );
 
-test("review shell branches into direct mode", () => {
+test("review shell branches into direct mode and forwards the controller", () => {
   assert.match(shell, /bootstrapDirectShell/);
+  assert.match(shell, /readDirectConfig/);
   assert.match(shell, /mode === "direct"/);
+  assert.match(shell, /return await bootstrapDirectShell/);
 });
 
-test("direct shell reads all non-secret settings and the token from data attributes", () => {
+test("the script bootstrap exposes globalThis.SlopKitRoast", () => {
+  assert.match(toolbar, /globalThis\.SlopKitRoast = controller/);
+});
+
+test("direct shell reads the stable data attributes and the open mode", () => {
   for (const attribute of [
     /runtimeUrl/,
     /sessionId/,
-    /agent/,
     /sessionToken/,
     /projectId/,
+    /agent/,
+    /normalizeOpen/,
+    /"manual"/,
+    /"autoOpen"/,
   ]) {
     assert.match(directShell, attribute);
   }
+});
+
+test("direct shell returns the controller and mounts into an optional target", () => {
+  for (const method of [/open\(\)/, /close\(\)/, /toggle\(\)/, /setSession\(/, /destroy\(\)/]) {
+    assert.match(directShell, method);
+  }
+  assert.match(directShell, /target\.appendChild\(host\)/);
+  assert.match(directShell, /params\.target/);
 });
 
 test("direct shell connects the chat element to the runtime ACP WebSocket", () => {
@@ -56,7 +74,7 @@ test("direct shell disables the composer without a token", () => {
   assert.match(directShell, /setAttribute\("disabled"/);
 });
 
-test("admin UI lists connections and can approve, deny, and revoke", () => {
+test("admin UI lists connections and can approve, deny, rotate, and revoke", () => {
   assert.match(admin, /\/admin\/oauth/);
   assert.match(admin, /loadConnections/);
   assert.match(admin, /data-approve/);

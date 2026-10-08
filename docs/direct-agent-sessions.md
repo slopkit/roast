@@ -53,6 +53,25 @@ The dashboard server runs the OAuth flow once and stores the refresh token.
    token is treated as reuse and fails the whole family.
 6. **Revoke.** `POST /revoke` with the client credentials and the token.
 
+### First-run operator sequence
+
+A dashboard registers lazily on its first connect, so the operator must approve
+between register and authorize:
+
+1. gawk `POST /register` → the client exists as `pending`.
+2. An admin approves via **Dashboard connections** or
+   `POST /admin/oauth/clients/{id}/approve`.
+3. gawk sends the browser to `/auth`; after admin sign-in roast shows the consent
+   screen; approving it redirects back with the authorization code.
+
+`/auth` before approval is **not** a hard error: for a pending client it creates
+a consent request and shows the consent screen (or the admin login page first).
+The operator can therefore approve during the same connect attempt; if they
+prefer, they can approve first and let gawk retry.
+
+An unsupported requested scope is clamped: roast ignores the request and issues
+the client's registered `agent` scope.
+
 Endpoints, relative to the roast origin:
 
 | Route | Method | Purpose |
@@ -113,7 +132,7 @@ itself. Set `data-mode="direct"` on the embed script.
   data-session-token="…"
   data-session-id="…"
   data-agent="agent"
-  data-open-on-load="true"
+  data-open="manual"
 ></script>
 ```
 
@@ -125,15 +144,52 @@ itself. Set `data-mode="direct"` on the embed script.
 | `data-session-id` | no | Existing runtime session id; omit to create one |
 | `data-agent` | no | Agent name for a new session |
 | `data-project-id` | no | Project id, for reference |
-| `data-open-on-load` | no | Open the dock on page load |
+| `data-open` | no | `auto` (tab affordance, closed), `autoOpen` (open on init; default), or `manual` (no affordance; the host opens it) |
+| `data-open-on-load` | no | Legacy alias: `true`/present → `autoOpen` |
 
-`data-direct-token` and `data-runtime-base-url` are accepted as aliases for the
-token and runtime URL. The client sends the token in the `rig.acp.token.<token>`
-WebSocket subprotocol; a first-message fallback is available for runtimes that
-cannot read the handshake.
+These attribute names are a stable contract. `data-direct-token` and
+`data-runtime-base-url` are accepted as aliases for the token and runtime URL.
+The client sends the token in the `rig.acp.token.<token>` WebSocket subprotocol;
+a first-message fallback is available for runtimes that cannot read the
+handshake.
 
 The durable runtime token never reaches the browser. Put only the session token
 in the page.
+
+### Controller (module hosts)
+
+The script-tag bootstrap assigns `globalThis.SlopKitRoast` so an injected embed
+can be driven:
+
+```js
+await customElements.whenDefined("slopkit-chat"); // or poll for SlopKitRoast
+window.SlopKitRoast.open();
+```
+
+Module hosts import the bootstrap directly and receive a controller:
+
+```js
+import { bootstrapDirectShell } from "https://roast.example.com/toolbar/direct-shell.js";
+
+const panel = await bootstrapDirectShell(document.querySelector("#chat-slot"), {
+  runtimeUrl: "https://runtime.example.com",
+  sessionToken: "…",
+  sessionId: "…",
+  agent: "agent",
+  open: "manual",
+});
+
+panel.open();
+panel.setSession({ runtimeUrl, sessionId, token, agent });
+panel.toggle();
+panel.destroy();
+```
+
+`bootstrapDirectShell(target?, options?)` returns
+`{ open(), close(), toggle(), setSession({runtimeUrl,sessionId,token,agent}), destroy() }`.
+`target` defaults to `document.body` with roast's own dock; pass an element to
+mount into a host slot. `destroy()` closes the socket, removes the host element,
+and clears `globalThis.SlopKitRoast`.
 
 ## Projects and pairing
 
