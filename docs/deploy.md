@@ -93,6 +93,21 @@ docker run -d \
 
 Terminate TLS at your proxy and forward to `127.0.0.1:8787`. All routes (`/`, `/admin/`, `/v1/*`, `/toolbar.js`) are served by the same process.
 
+## Toolbar assets
+
+The same Node process serves the toolbar from `packages/toolbar`. Each build
+hashes that directory and rewrites the toolbar's relative ESM imports to carry
+`?v=<hash>`:
+
+- The entry point and any request without the current hash get `no-cache` and an
+  `ETag`, so a host revalidates and receives `304` while nothing changed.
+- `?v=<hash>` URLs are served `max-age=31536000, immutable`.
+
+A deploy therefore propagates without a CDN purge: once the entry revalidates,
+the host fetches that build's hashed modules. Point embeds at the un-versioned
+entry (`/toolbar/toolbar.js`, `/toolbar.css`) so they always resolve the current
+build; see [embed](embed.md).
+
 ## Direct agent service
 
 The image ships a second process, the Rust direct-agent service, and
