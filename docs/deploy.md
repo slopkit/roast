@@ -70,6 +70,19 @@ docker run -d \
 
 Terminate TLS at your proxy and forward to `127.0.0.1:8787`. All routes (`/`, `/admin/`, `/v1/*`, `/toolbar.js`) are served by the same process.
 
+## Direct agent service
+
+The image ships a second process, the Rust direct-agent service, and
+`scripts/start.sh` supervises both. It starts only when `DIRECT_API_URL` is set,
+which the image sets to `http://127.0.0.1:8788`. Both processes share
+`DATABASE_PATH` and `ADMIN_ENCRYPTION_KEY`, so mount the SQLite volume once and
+give the service the same encryption key.
+
+Node reverse-proxies the OAuth routes and `/v1/agent-sessions` to the service,
+so nothing else needs a public port. Leave `DIRECT_API_URL` unset to run Node
+alone without direct sessions. See
+[direct agent sessions](direct-agent-sessions.md) for the routes and settings.
+
 ## After deploy
 
 1. Register projects in admin (GitLab URL, token, project picker).

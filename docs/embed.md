@@ -37,6 +37,14 @@ Generic HTML embed for visual review on any preview site.
 
 For preview deployments, set `data-mode="preview"` and provide `data-change-request-id`. The toolbar will not load without both.
 
+## Direct mode
+
+Set `data-mode="direct"` to load an agent-only dock that connects straight to an
+agent runtime, with no review and no merge request. Direct mode takes
+`data-runtime-url` and `data-session-token` instead of the review attributes and
+token. See [direct agent sessions](direct-agent-sessions.md) for the full
+attribute list and the OAuth flow that mints the token.
+
 ## Token generation
 
 ```bash

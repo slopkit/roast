@@ -8,6 +8,7 @@ Self-hosted visual review service — embeddable toolbar, Hono API, GitLab integ
 - [Embed script](embed.md) — generic HTML `<script>` tag
 - [Admin setup](admin-setup.md) — register projects and CI variables
 - [Deploy](deploy.md) — Docker, GitLab CI, production URL
+- [Direct agent sessions](direct-agent-sessions.md) — OAuth authorization server, direct sessions, direct-mode embed
 
 ## Integrations
 

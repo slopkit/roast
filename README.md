@@ -34,6 +34,8 @@ Copy `.env.example` to `.env` for local development. Important variables:
 | `DEFAULT_GITLAB_URL` | no | Default GitLab instance (default `https://gitlab.com`) |
 | `DATABASE_PATH` | no | SQLite file path (default `./data/slopkit-roast.db`) |
 | `PORT` | no | HTTP port (default `8787`) |
+| `DIRECT_API_URL` | no | Enable direct agent sessions; Node reverse-proxies the OAuth and agent-session routes to the Rust service here |
+| `RIG_DEFAULT_AGENT` | no | Agent used when a project has no ACP agent configured |
 
 OAuth redirect URI (register in your GitLab OAuth app):  
 `https://<your-domain>/admin/api/gitlab/oauth/callback` — scopes: `api`, `read_user`.
@@ -83,6 +85,14 @@ Tools: `set_comment_status`, `reply_to_comment`, `set_preview_url`,
 Comments and their GitLab discussions sync both ways; see
 [GitLab discussion sync](docs/VISUAL_REVIEW.md#gitlab-discussion-sync).
 
+### Direct agent sessions
+
+For an agent session that is not tied to a merge request, Roast runs an OAuth
+2.0 authorization server and a Rust service that creates the session on the
+project's runtime and returns a short-lived browser token. The embedded toolbar
+has a direct mode that connects to the runtime's ACP WebSocket with that token.
+See [direct agent sessions](docs/direct-agent-sessions.md).
+
 ## Project layout
 
 ```
@@ -93,6 +103,7 @@ packages/
 ├── admin/      Admin UI at /admin/
 ├── landing/    Marketing site at /
 └── sample/     Demo page at /sample/
+rust/           Direct-agent service (OAuth AS + session API)
 docs/           Deploy, embed, and admin guides
 scripts/        generate-token.mjs, sample seed
 ```

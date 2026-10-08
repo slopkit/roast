@@ -47,6 +47,20 @@ Store `VISUAL_REVIEW_SECRET` in GitLab CI/CD variables (masked). Generate per-MR
 
 Use **Secret** on the project row to reveal the current review secret, or call `POST /admin/api/projects/:id/rotate-secret` (invalidates old CI tokens).
 
+## Dashboard connections
+
+Dashboards that want a direct agent session register themselves and wait for
+approval. They appear under **Dashboard connections** on the admin page.
+
+- **Approve** binds the connecting origin to a project. Roast reuses a project
+  that already allows that origin, otherwise it creates a token-less direct
+  project.
+- **Deny** refuses the client.
+- **Revoke** cuts off an approved client and deletes its tokens.
+
+See [direct agent sessions](direct-agent-sessions.md) for the OAuth flow and the
+create-session endpoint.
+
 ## Optional settings (defaults)
 
 Advanced fields (allowed origins, route map, webhooks) use server defaults for v1. Configure later via API if needed.
