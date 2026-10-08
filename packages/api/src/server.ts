@@ -235,6 +235,9 @@ function serveToolbar(c: Context, name: string) {
     "Content-Type": toolbarContentType(name),
     "Cache-Control": cacheControl,
     ETag: etag,
+    // The toolbar is public code injected cross-origin by a dashboard, loaded
+    // as a module script (always a CORS request). No credentials ride on it.
+    "Access-Control-Allow-Origin": "*",
   };
   if (c.req.header("if-none-match") === etag) {
     return new Response(null, { status: 304, headers });
