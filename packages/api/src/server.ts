@@ -6,6 +6,7 @@ import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { ConnectorAcpClient, HttpAcpClient, MCP_ENDPOINT } from "@slopkit/roast-providers";
 import { Hono } from "hono";
+import type { Context } from "hono";
 import { cors } from "hono/cors";
 import {
   authorizeReviewWs,
@@ -18,6 +19,7 @@ import { authorizeConnector, isConnectorHello } from "./routes/connector.js";
 import { createMcpRoutes } from "./routes/mcp.js";
 import { createOpenRoutes } from "./routes/open.js";
 import { createReviewRoutes } from "./routes/review.js";
+import { createToolbarAssets, toolbarContentType } from "./toolbar-assets.js";
 import { getBearerToken, jsonResponse } from "./review-auth.js";
 import { ReviewStore } from "./reviews.js";
 import { ensureSampleProject, sampleConfigPath } from "./ensure-sample.js";
@@ -217,15 +219,32 @@ app.use(
   }),
 );
 app.get("/admin", (c) => c.redirect("/admin/"));
-app.use(
-  "/toolbar/*",
-  serveStatic({
-    root: toolbarDir,
-    rewriteRequestPath: (path) => path.replace(/^\/toolbar\/?/, "") || "toolbar.js",
-  }),
-);
-app.get("/toolbar.js", (c) => c.redirect("/toolbar/toolbar.js"));
-app.get("/toolbar.css", serveStatic({ root: toolbarDir, path: "toolbar.css" }));
+// Toolbar assets are content-hashed: relative imports carry `?v=<hash>`, so
+// their URLs are immutable and cached hard. The entry point itself is served
+// with `no-cache`, so a deploy reaches hosts as soon as it is revalidated.
+const toolbarAssets = createToolbarAssets(toolbarDir);
+function serveToolbar(c: Context, name: string) {
+  const source = toolbarAssets.read(name);
+  if (source === null) return c.notFound();
+  const etag = `"${toolbarAssets.hash}:${name}"`;
+  const cacheControl =
+    c.req.query("v") === toolbarAssets.hash
+      ? "public, max-age=31536000, immutable"
+      : "no-cache";
+  const headers: Record<string, string> = {
+    "Content-Type": toolbarContentType(name),
+    "Cache-Control": cacheControl,
+    ETag: etag,
+  };
+  if (c.req.header("if-none-match") === etag) {
+    return new Response(null, { status: 304, headers });
+  }
+  return new Response(toolbarAssets.transform(name, source), { headers });
+}
+app.get("/toolbar.js", (c) => serveToolbar(c, "toolbar.js"));
+app.get("/toolbar.css", (c) => serveToolbar(c, "toolbar.css"));
+app.get("/toolbar", (c) => serveToolbar(c, "toolbar.js"));
+app.get("/toolbar/:file", (c) => serveToolbar(c, c.req.param("file")));
 
 app.get("/sample", (c) => c.redirect("/sample/"));
 app.get("/sample/", serveStatic({ root: sampleDir, path: "index.html" }));
