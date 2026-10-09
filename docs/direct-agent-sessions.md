@@ -85,6 +85,7 @@ Endpoints, relative to the roast origin:
 | `/revoke` | POST | Token revocation (client-authenticated) |
 | `/oauth/consent/{id}` | GET, POST | Consent screen for a pending client |
 | `/v1/agent-sessions` | GET, POST | List and create direct sessions |
+| `/v1/agent-sessions/{id}/token` | POST | Re-mint a session's browser token |
 | `/admin/oauth/clients` | GET | List connections (admin session) |
 | `/admin/oauth/clients/{id}/approve` | POST | Approve a connection |
 | `/admin/oauth/clients/{id}/deny` | POST | Deny a connection |
@@ -119,6 +120,21 @@ the agent needs. The workspace clone URL defaults to the project's remote URL.
 When the runtime call fails, the response is a generic error with the upstream
 status. Roast logs the runtime's error body and does not return it.
 
+### Re-mint an expired token
+
+The session token expires quickly. When a chat reopens after expiry, ask for a
+fresh token for the same session instead of creating a new one:
+
+`POST /v1/agent-sessions/{id}/token` with the access token as a bearer token and
+an empty body. Roast resolves the project's ACP runtime and asks it for another
+token, then returns the runtime's payload: the new `token`, plus the session's
+`sessionId`, `scopes`, and `expiresAt`.
+
+The session is not rotated. The id, workspace, and transcript stay as they were,
+and only the browser token changes. The route needs a project-bound access
+token, so it answers 403 when the token carries no project and 404 when the
+project is gone. A 503 means the project has no ACP runtime configured.
+
 ## Embed the panel
 
 The toolbar has a direct mode: an agent-only dock that connects to the runtime
@@ -142,7 +158,7 @@ itself. Set `data-mode="direct"` on the embed script.
 |---|---|---|
 | `data-mode` | yes | `direct` selects the agent-only dock |
 | `data-runtime-url` | yes | Agent runtime base URL |
-| `data-session-token` | yes | Session token minted by `POST /v1/agent-sessions` |
+| `data-session-token` | yes | Session token minted by `POST /v1/agent-sessions`, or re-minted by `POST /v1/agent-sessions/{id}/token` |
 | `data-session-id` | no | Existing runtime session id; omit to create one |
 | `data-agent` | no | Agent name for a new session |
 | `data-project-id` | no | Project id, for reference |
