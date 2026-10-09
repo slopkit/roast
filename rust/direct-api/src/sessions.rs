@@ -129,6 +129,24 @@ impl RuntimeClient {
         settings: &AcpRuntimeSettings,
         session_id: &str,
     ) -> Result<String, RuntimeError> {
+        let body = self.mint_session_token_body(settings, session_id).await?;
+        body.get("token")
+            .and_then(|value| value.as_str())
+            .map(str::to_string)
+            .ok_or_else(|| RuntimeError {
+                status: 502,
+                message: "mint token response missing token".into(),
+            })
+    }
+
+    /// Re-mint and return the runtime's full token payload
+    /// (`{token, sessionId, scopes, expiresAt}`). Used to refresh an existing
+    /// session's browser token without rotating the session.
+    pub async fn mint_session_token_body(
+        &self,
+        settings: &AcpRuntimeSettings,
+        session_id: &str,
+    ) -> Result<serde_json::Value, RuntimeError> {
         let response = self
             .http
             .post(format!(
@@ -147,17 +165,10 @@ impl RuntimeClient {
         if !response.status().is_success() {
             return Err(Self::error(response).await);
         }
-        let body: serde_json::Value = response.json().await.map_err(|err| RuntimeError {
+        response.json().await.map_err(|err| RuntimeError {
             status: 502,
             message: err.to_string(),
-        })?;
-        body.get("token")
-            .and_then(|value| value.as_str())
-            .map(str::to_string)
-            .ok_or_else(|| RuntimeError {
-                status: 502,
-                message: "mint token response missing token".into(),
-            })
+        })
     }
 
     pub async fn list_sessions(

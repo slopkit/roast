@@ -59,6 +59,10 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/v1/agent-sessions",
             get(list_agent_sessions).post(create_agent_session),
         )
+        .route(
+            "/v1/agent-sessions/{id}/token",
+            post(mint_agent_session_token),
+        )
         .route("/admin/oauth/clients", get(admin_list_clients))
         .route("/admin/oauth/clients/{id}/approve", post(admin_approve))
         .route("/admin/oauth/clients/{id}/deny", post(admin_deny))
@@ -498,6 +502,39 @@ async fn start_runtime_session(
         runtime_url: settings.base_url.clone(),
         token,
     })
+}
+
+/// Re-mint a session's short-lived browser token without rotating the session,
+/// so a chat reopened after the runtime token expired can reconnect.
+async fn mint_agent_session_token(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    let claims = match bearer_claims(&state, &headers) {
+        Ok(claims) => claims,
+        Err(response) => return response,
+    };
+    let Some(project_id) = claims.project_id.clone() else {
+        return error(StatusCode::FORBIDDEN, "token is not bound to a project");
+    };
+    let project = projects::get(&state.conn(), &project_id, &state.cfg.encryption_key);
+    let Some(project) = project else {
+        return error(StatusCode::NOT_FOUND, "project not found");
+    };
+    let deployment = projects::deployment_acp(&state.cfg);
+    let Some(settings) =
+        projects::acp_settings(&project, &state.cfg.default_agent, deployment.as_ref())
+    else {
+        return error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "project has no ACP runtime configured",
+        );
+    };
+    match state.runtime.mint_session_token_body(&settings, &id).await {
+        Ok(body) => Json(body).into_response(),
+        Err(err) => runtime_error_response(err),
+    }
 }
 
 async fn list_agent_sessions(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {

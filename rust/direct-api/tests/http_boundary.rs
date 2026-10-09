@@ -635,6 +635,54 @@ async fn direct_session_route_forwards_to_the_runtime() {
 }
 
 #[tokio::test]
+async fn agent_session_token_route_remints_from_the_runtime() {
+    let stub = StubRuntime::default();
+    let runtime_url = spawn_stub(stub.clone()).await;
+    let h = harness();
+
+    let project_id = {
+        let conn = h.state.db.lock().unwrap();
+        let project =
+            projects::create_direct(&conn, KEY, "dashboard", "https://dash.example", None).unwrap();
+        let config = serde_json::json!({
+            "sinks": [{ "plugin": "acp", "settings": { "baseUrl": runtime_url, "agent": "coder" } }]
+        });
+        let secrets = encrypt_secret(r#"{"acp":{"token":"runtime-token"}}"#, KEY).unwrap();
+        conn.execute(
+            "UPDATE projects SET plugin_config_json = ?, plugin_secrets_enc = ? WHERE id = ?",
+            rusqlite::params![config.to_string(), secrets, project.id],
+        )
+        .unwrap();
+        project.id
+    };
+
+    let access = {
+        let oauth = h.state.oauth.lock().unwrap();
+        let grant = oxide_auth::primitives::grant::Grant {
+            owner_id: "admin".into(),
+            client_id: "client-1".into(),
+            scope: format!("agent project:{project_id}").parse().unwrap(),
+            redirect_uri: url::Url::parse("https://dash.example/cb").unwrap(),
+            until: chrono::Utc::now() + chrono::Duration::hours(1),
+            extensions: Default::default(),
+        };
+        oauth.issue_tokens(&grant).unwrap().0
+    };
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/v1/agent-sessions/sess-1/token")
+        .header(header::AUTHORIZATION, format!("Bearer {access}"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, _) = h.call(req).await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    let minted: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(minted["token"], "browser-token");
+    assert!(stub.calls.lock().unwrap().iter().any(|call| call.get("mint").is_some()));
+}
+
+#[tokio::test]
 async fn direct_session_route_rejects_a_missing_token() {
     let h = harness();
     let (status, _, _) = h.call(request("GET", "/v1/agent-sessions")).await;
