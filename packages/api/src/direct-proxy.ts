@@ -49,5 +49,6 @@ export const DIRECT_API_PATHS = [
   "/oauth/*",
   "/.well-known/*",
   "/v1/agent-sessions",
+  "/v1/agent-sessions/*",
   "/admin/oauth/*",
 ];
