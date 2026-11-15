@@ -115,6 +115,7 @@ packages/
 rust/           Direct-agent service (OAuth AS + session API)
 docs/           Deploy, embed, and admin guides
 scripts/        generate-token.mjs, sample seed
+CHANGELOG.md    Notable changes to the service
 ```
 
 ## License
