@@ -48,9 +48,14 @@ A missing trailing slash is added, so `https://ui.example.com/kit` and
 mirrored kit, or at a local UI server while working on the components, without
 rebuilding the toolbar.
 
-The admin page resolves the same chain and rebuilds its `@slopkit/` importmap and
-kit asset links from the result. The server-rendered `/open/...` launcher reads
-`SLOPKIT_UI_BASE` from the environment for its `slopkit-ui.css` link.
+The admin page resolves the same chain, publishes the result as
+`globalThis.__SLOPKIT_UI_BASE__`, and imports the kit from that base as an
+absolute URL (`<base>vk-all.js`); it rewrites its `slopkit-ui.css` link and its
+`modulepreload` link from the same base. An import map cannot do that job at
+runtime, because a browser ignores a map that arrives after a module fetch has
+started; see [deploy](deploy.md#admin-ui-assets). The server-rendered
+`/open/...` launcher reads `SLOPKIT_UI_BASE` from the environment for its
+`slopkit-ui.css` link.
 
 ## Attributes
 
