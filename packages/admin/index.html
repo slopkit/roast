@@ -12,7 +12,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
   <link rel="stylesheet" data-kit-asset="slopkit-ui.css" href="https://ui.slopkit.dev/slopkit-ui.css">
   <link rel="stylesheet" href="admin.css?v=4">
-  <link rel="modulepreload" data-kit-asset="vk-all.js" href="https://ui.slopkit.dev/vk-all.js">
   <script data-kit-base>
   (function () {
     function resolve(value) {
@@ -27,14 +26,19 @@
       resolve(globalThis.__SLOPKIT_UI_BASE__) ||
       resolve(env && env.SLOPKIT_UI_BASE) ||
       "https://ui.slopkit.dev/";
-    var map = document.createElement("script");
-    map.type = "importmap";
-    map.textContent = JSON.stringify({ imports: { "@slopkit/": base } });
-    document.head.appendChild(map);
+    // Publish the base for admin.js, which imports the kit by absolute URL.
+    // An injected import map is not portable: a browser that already started a
+    // module fetch ignores it, and the import then fails with "bare specifier,
+    // but was not remapped to anything". A computed URL needs no map at all.
+    globalThis.__SLOPKIT_UI_BASE__ = base;
     var assets = document.querySelectorAll("link[data-kit-asset]");
     for (var i = 0; i < assets.length; i += 1) {
       assets[i].href = base + assets[i].getAttribute("data-kit-asset");
     }
+    var preload = document.createElement("link");
+    preload.rel = "modulepreload";
+    preload.href = base + "vk-all.js";
+    document.head.appendChild(preload);
   })();
   </script>
 </head>
@@ -81,6 +85,6 @@
     </span>
   </footer>
 
-  <script type="module" src="admin.js"></script>
+  <script type="module" src="admin.js?v=2"></script>
 </body>
 </html>

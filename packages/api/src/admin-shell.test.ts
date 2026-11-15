@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+function read(name: string): string {
+  return readFileSync(fileURLToPath(new URL(`../../admin/${name}`, import.meta.url)), "utf8");
+}
+
+const page = read("index.html");
+const admin = read("admin.js");
+
+// Actual import specifiers only: doc comments mention `@slopkit/vk-all.js` on
+// purpose, to explain why the page must not import it as a bare specifier.
+const BARE_KIT_IMPORT = /(?:import\s*\(\s*|from\s+|import\s+)["'`]@slopkit\//;
+
+test("the admin page imports the SlopKit kit without a bare specifier", () => {
+  // A bare `@slopkit/vk-all.js` specifier needs an import map. Browsers ignore
+  // maps added after a module fetch starts, so production Safari failed the
+  // admin with "was a bare specifier, but was not remapped to anything".
+  assert.doesNotMatch(admin, BARE_KIT_IMPORT);
+  assert.doesNotMatch(page, /importmap/);
+});
+
+test("the admin page publishes the kit base the script imports from", () => {
+  assert.match(page, /globalThis\.__SLOPKIT_UI_BASE__\s*=\s*base/);
+  assert.match(page, /data-kit-base/);
+  assert.match(admin, /globalThis\.__SLOPKIT_UI_BASE__/);
+  assert.match(admin, /import\(`\$\{base\}vk-all\.js`\)/);
+  assert.match(admin, /DEFAULT_KIT_BASE = "https:\/\/ui\.slopkit\.dev\/"/);
+});
+
+test("the admin page versions its script so the loader change reaches browsers", () => {
+  assert.match(page, /<script type="module" src="admin\.js\?v=\d+"><\/script>/);
+});

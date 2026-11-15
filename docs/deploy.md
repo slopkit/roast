@@ -121,6 +121,26 @@ entry reaches this process and returns that build's hashed modules. Point embeds
 at the un-versioned entry (`/toolbar/toolbar.js`, `/toolbar.css`) so they always
 resolve the current build; see [embed](embed.md).
 
+## Admin UI assets
+
+`packages/admin` ships as plain files, and `/admin/` is served from that
+directory. The page's inline `data-kit-base` script resolves the UI kit base
+(`data-kit-base` → `__SLOPKIT_UI_BASE__` → `SLOPKIT_UI_BASE` →
+`https://ui.slopkit.dev/`) and publishes it as `globalThis.__SLOPKIT_UI_BASE__`.
+`admin.js` imports the kit from that base as an absolute URL.
+
+Do not load the kit through an import map here. A bare `@slopkit/vk-all.js`
+specifier needs a map, and a browser ignores a map that is added after a module
+fetch has started. A browser that was already loading modules ignored the
+injected map and the admin failed to boot with "The specifier
+`@slopkit/vk-all.js` was a bare specifier, but was not remapped to anything".
+An import map is only safe as static markup in the initial HTML, the way
+`packages/landing` uses it.
+
+The `<script type="module" src="admin.js?v=<n>">` tag carries a manual version
+because the file is served with `max-age`. Bump it when `admin.js` changes, and
+bump the `admin.css?v=` query in the same way.
+
 ## Direct agent service
 
 The image ships a second process, the Rust direct-agent service, and

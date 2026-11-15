@@ -1,5 +1,33 @@
 const API = "/admin/api";
 
+const DEFAULT_KIT_BASE = "https://ui.slopkit.dev/";
+
+/**
+ * Resolve the SlopKit UI base. The admin page's inline `data-kit-base` script
+ * publishes it as `__SLOPKIT_UI_BASE__` after resolving its own overrides, so
+ * this only needs the default as a fallback.
+ */
+function kitBase() {
+  const base = String(globalThis.__SLOPKIT_UI_BASE__ || "").trim();
+  if (!base) return DEFAULT_KIT_BASE;
+  return base.endsWith("/") ? base : `${base}/`;
+}
+
+/**
+ * Load the kit by absolute URL. A bare `@slopkit/vk-all.js` specifier needs an
+ * import map, and a browser ignores a map that is added after a module fetch
+ * has started — which surfaced in production as "The specifier
+ * \`@slopkit/vk-all.js\` was a bare specifier, but was not remapped to anything".
+ */
+async function loadKit() {
+  const base = kitBase();
+  try {
+    await import(`${base}vk-all.js`);
+  } catch (error) {
+    throw new Error(`SlopKit UI kit failed to load from ${base}vk-all.js: ${error.message}`);
+  }
+}
+
 async function api(path, options = {}) {
   const response = await fetch(`${API}${path}`, {
     credentials: "same-origin",
@@ -1439,7 +1467,7 @@ async function main() {
   }
 
   const [, meResult] = await Promise.all([
-    import("@slopkit/vk-all.js"),
+    loadKit(),
     api("/me").catch(() => ({ user: null })),
     refreshGitlabOAuthConfig(),
   ]);
