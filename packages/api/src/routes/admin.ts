@@ -16,6 +16,7 @@ import type { ProjectStore } from "../projects.js";
 import { jsonResponse } from "../review-auth.js";
 import type { UserStore } from "../users.js";
 import { generateConnectorToken } from "../crypto.js";
+import { createSiteToken } from "../site-tokens.js";
 import { buildReviewOpenPath } from "../review-link.js";
 import { publicOriginFromRequest } from "../request-origin.js";
 import {
@@ -729,6 +730,124 @@ export function createAdminRoutes(
         previewError: message,
       });
     }
+  });
+
+  interface SiteBody {
+    id?: string;
+    name?: string;
+    allowedOrigins?: unknown;
+    frontPageAgent?: string;
+    repoUrl?: string;
+    pushUrl?: string;
+    runtimes?: Array<{ host?: string; url?: string; token?: string }>;
+    pushToken?: string;
+  }
+
+  function siteConfigFromBody(body: SiteBody) {
+    return {
+      name: String(body.name ?? ""),
+      frontPageAgent: body.frontPageAgent || undefined,
+      repoUrl: body.repoUrl || undefined,
+      pushUrl: body.pushUrl || undefined,
+      runtimes: Array.isArray(body.runtimes)
+        ? body.runtimes
+            .filter((runtime) => runtime && runtime.host)
+            .map((runtime) => ({
+              host: String(runtime.host),
+              url: String(runtime.url ?? ""),
+              token: runtime.token || undefined,
+            }))
+        : undefined,
+      pushToken: body.pushToken || undefined,
+    };
+  }
+
+  app.post("/sites", async (c) => {
+    const userId = sessionUserIdFromContext(c)!;
+    const body = await c.req.json<SiteBody>();
+    const id = String(body.id ?? "").trim();
+    if (!id) {
+      return jsonResponse({ error: "id is required" }, 400);
+    }
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id)) {
+      return jsonResponse({ error: "id must be a slug of letters, digits, _ and -" }, 400);
+    }
+    if (!String(body.name ?? "").trim()) {
+      return jsonResponse({ error: "name is required" }, 400);
+    }
+
+    const { token, hash } = createSiteToken();
+    try {
+      const project = store.createSite(
+        {
+          id,
+          allowedOrigins: Array.isArray(body.allowedOrigins)
+            ? body.allowedOrigins.map(String)
+            : [],
+          siteTokenHash: hash,
+          config: siteConfigFromBody(body),
+        },
+        userId,
+      );
+      return jsonResponse({ ok: true, id: project.id, siteToken: token });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Create failed";
+      return jsonResponse({ error: message }, 400);
+    }
+  });
+
+  app.get("/sites/:id", (c) => {
+    const userId = sessionUserIdFromContext(c)!;
+    const id = c.req.param("id");
+    const project = store.get(id, userId);
+    if (!project || project.kind !== "site") {
+      return jsonResponse({ error: "Site not found" }, 404);
+    }
+    const config = store.getSiteConfigRedacted(id);
+    return jsonResponse({
+      ok: true,
+      site: { id, allowedOrigins: project.allowedOrigins, ...config },
+    });
+  });
+
+  app.patch("/sites/:id", async (c) => {
+    const userId = sessionUserIdFromContext(c)!;
+    const id = c.req.param("id");
+    const body = await c.req.json<SiteBody>();
+    const updated = store.updateSite(
+      id,
+      {
+        name: body.name ? String(body.name) : undefined,
+        allowedOrigins: Array.isArray(body.allowedOrigins)
+          ? body.allowedOrigins.map(String)
+          : undefined,
+        config: {
+          name: body.name ? String(body.name) : undefined,
+          frontPageAgent: body.frontPageAgent || undefined,
+          repoUrl: body.repoUrl || undefined,
+          pushUrl: body.pushUrl || undefined,
+          runtimes: Array.isArray(body.runtimes)
+            ? body.runtimes
+                .filter((runtime) => runtime && runtime.host)
+                .map((runtime) => ({
+                  host: String(runtime.host),
+                  url: String(runtime.url ?? ""),
+                  token: runtime.token || undefined,
+                }))
+            : undefined,
+          pushToken: body.pushToken || undefined,
+        },
+      },
+      userId,
+    );
+    if (!updated) {
+      return jsonResponse({ error: "Site not found" }, 404);
+    }
+    const redacted = store.getSiteConfigRedacted(id);
+    return jsonResponse({
+      ok: true,
+      site: { id, allowedOrigins: updated.allowedOrigins, ...redacted },
+    });
   });
 
   return app;
