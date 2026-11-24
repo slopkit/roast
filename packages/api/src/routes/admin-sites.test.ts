@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createAdminRoutes } from "./admin.js";
 import { createAdminSession, SESSION_COOKIE } from "../admin-auth.js";
+import { Invitations } from "../invitations.js";
+import { ProjectMembers } from "../members.js";
 import { ProjectStore } from "../projects.js";
 import { UserStore } from "../users.js";
 import { verifySiteToken } from "../site-tokens.js";
@@ -18,7 +20,9 @@ function makeApp() {
   const path = join(dir, "test.db");
   const store = new ProjectStore(path, KEY);
   const userStore = new UserStore(path);
-  const app = createAdminRoutes(store, userStore);
+  const members = new ProjectMembers(path);
+  const invitations = new Invitations(path, members);
+  const app = createAdminRoutes(store, userStore, members, invitations);
   const session = createAdminSession(OWNER);
   return { app, store, path, headers: { Cookie: `${SESSION_COOKIE}=${session}` } };
 }

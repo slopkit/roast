@@ -29,6 +29,7 @@ import { DIRECT_API_PATHS, directApiProxy } from "./direct-proxy.js";
 import { enforceProjectOrigin, enforceSiteOrigin } from "./origin-guard.js";
 import { ProjectStore } from "./projects.js";
 import { ProjectMembers } from "./members.js";
+import { Invitations } from "./invitations.js";
 import { createSiteRoutes } from "./routes/sites.js";
 import { createAcpRuntime } from "./services/acp.js";
 import { createConnectorRegistry } from "./services/connector-registry.js";
@@ -69,6 +70,7 @@ const store = new ProjectStore(databasePath, encryptionKey);
 const reviewStore = new ReviewStore(databasePath);
 const userStore = new UserStore(databasePath);
 const members = new ProjectMembers(databasePath);
+const invitations = new Invitations(databasePath, members);
 configureAdminSessions(databasePath);
 
 ensureSampleProject(store, { databasePath, publicOrigin });
@@ -198,7 +200,7 @@ app.get(
 );
 
 app.route("/open", createOpenRoutes(store, databasePath));
-app.route("/admin/api", createAdminRoutes(store, userStore, { signupDisabled }));
+app.route("/admin/api", createAdminRoutes(store, userStore, members, invitations, { signupDisabled }));
 
 const adminDir = join(repoRoot, "packages/admin");
 const toolbarDir = join(repoRoot, "packages/toolbar");
@@ -288,6 +290,7 @@ function shutdown(signal: string): void {
       reviewStore.close();
       userStore.close();
       members.close();
+      invitations.close();
       store.close();
       closeAdminSessions();
     } finally {

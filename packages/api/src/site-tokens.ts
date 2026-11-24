@@ -124,17 +124,21 @@ export function verifyAgentToken(
   return { site: payload.site, thread: payload.thread };
 }
 
+/** SHA-256 hash of a bearer token, the form stored for site and invitation tokens. */
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("base64url");
+}
+
 export function createSiteToken(): { token: string; hash: string } {
   const token = randomBytes(32).toString("base64url");
-  const hash = createHash("sha256").update(token).digest("base64url");
-  return { token, hash };
+  return { token, hash: hashToken(token) };
 }
 
 export function verifySiteToken(token: string, hash: string): boolean {
   if (!token || !hash) {
     return false;
   }
-  const candidate = createHash("sha256").update(token).digest("base64url");
+  const candidate = hashToken(token);
   const candidateBytes = Buffer.from(candidate);
   const hashBytes = Buffer.from(hash);
   if (candidateBytes.length !== hashBytes.length) {

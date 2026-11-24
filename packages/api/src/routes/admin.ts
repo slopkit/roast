@@ -15,6 +15,8 @@ import {
 import type { ProjectStore } from "../projects.js";
 import { jsonResponse } from "../review-auth.js";
 import type { UserStore } from "../users.js";
+import type { ProjectMembers } from "../members.js";
+import { InvitationError, type Invitations } from "../invitations.js";
 import { generateConnectorToken } from "../crypto.js";
 import { createSiteToken } from "../site-tokens.js";
 import { buildReviewOpenPath } from "../review-link.js";
@@ -212,6 +214,8 @@ function validatePluginRef(
 export function createAdminRoutes(
   store: ProjectStore,
   userStore: UserStore,
+  members: ProjectMembers,
+  invitations: Invitations,
   options: { signupDisabled?: boolean } = {},
 ) {
   const app = new Hono();
@@ -848,6 +852,78 @@ export function createAdminRoutes(
       ok: true,
       site: { id, allowedOrigins: updated.allowedOrigins, ...redacted },
     });
+  });
+
+  function projectAdminOrError(
+    c: Context,
+    id: string,
+  ): { ok: true; userId: string } | { ok: false; status: number; error: string } {
+    const userId = sessionUserIdFromContext(c)!;
+    const project = store.get(id);
+    if (!project) {
+      return { ok: false, status: 404, error: "Project not found" };
+    }
+    if (members.get(id, userId) !== "admin") {
+      return { ok: false, status: 403, error: "Forbidden" };
+    }
+    return { ok: true, userId };
+  }
+
+  app.post("/projects/:id/invitations", async (c) => {
+    const id = c.req.param("id");
+    const auth = projectAdminOrError(c, id);
+    if (!auth.ok) {
+      return jsonResponse({ error: auth.error }, auth.status);
+    }
+    const body = await c.req.json<{ role?: unknown }>().catch(() => ({} as { role?: unknown }));
+    const role = body.role;
+    if (role !== "admin" && role !== "commenter") {
+      return jsonResponse({ error: "role must be admin or commenter" }, 400);
+    }
+    const { url } = invitations.createInvitation(id, role, auth.userId, {
+      baseUrl: requestOrigin(c),
+    });
+    return jsonResponse({ ok: true, url });
+  });
+
+  app.get("/projects/:id/members", (c) => {
+    const id = c.req.param("id");
+    const auth = projectAdminOrError(c, id);
+    if (!auth.ok) {
+      return jsonResponse({ error: auth.error }, auth.status);
+    }
+    return jsonResponse({ ok: true, members: members.list(id) });
+  });
+
+  app.delete("/projects/:id/members/:userId", (c) => {
+    const id = c.req.param("id");
+    const targetUserId = c.req.param("userId");
+    const auth = projectAdminOrError(c, id);
+    if (!auth.ok) {
+      return jsonResponse({ error: auth.error }, auth.status);
+    }
+    if (members.get(id, targetUserId) === "admin") {
+      const admins = members.list(id).filter((member) => member.role === "admin");
+      if (admins.length <= 1) {
+        return jsonResponse({ error: "Cannot remove the last admin" }, 400);
+      }
+    }
+    members.remove(id, targetUserId);
+    return jsonResponse({ ok: true });
+  });
+
+  app.post("/invitations/:token/accept", (c) => {
+    const userId = sessionUserIdFromContext(c)!;
+    const token = c.req.param("token");
+    try {
+      const result = invitations.acceptInvitation(token, userId);
+      return jsonResponse({ ok: true, projectId: result.projectId, role: result.role });
+    } catch (error) {
+      if (error instanceof InvitationError) {
+        return jsonResponse({ error: error.message }, 409);
+      }
+      throw error;
+    }
   });
 
   return app;
