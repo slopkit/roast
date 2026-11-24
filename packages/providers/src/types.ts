@@ -17,6 +17,8 @@ export interface ProjectRecord {
   createdAt: string;
   updatedAt: string;
   plugins?: ProjectPlugins;
+  /** A "site" project hosts public page comments; "review" is a merge request review. */
+  kind?: "review" | "site";
 }
 
 export interface ReviewMeta {

@@ -26,8 +26,10 @@ import { ensureSampleProject, sampleConfigPath } from "./ensure-sample.js";
 import { formatGitLabOAuthStartupLog } from "./gitlab-oauth.js";
 import { closeAdminSessions, configureAdminSessions } from "./admin-auth.js";
 import { DIRECT_API_PATHS, directApiProxy } from "./direct-proxy.js";
-import { enforceProjectOrigin } from "./origin-guard.js";
+import { enforceProjectOrigin, enforceSiteOrigin } from "./origin-guard.js";
 import { ProjectStore } from "./projects.js";
+import { ProjectMembers } from "./members.js";
+import { createSiteRoutes } from "./routes/sites.js";
 import { createAcpRuntime } from "./services/acp.js";
 import { createConnectorRegistry } from "./services/connector-registry.js";
 import { createReviewHub } from "./services/review-hub.js";
@@ -66,6 +68,7 @@ mkdirSync(dirname(databasePath), { recursive: true });
 const store = new ProjectStore(databasePath, encryptionKey);
 const reviewStore = new ReviewStore(databasePath);
 const userStore = new UserStore(databasePath);
+const members = new ProjectMembers(databasePath);
 configureAdminSessions(databasePath);
 
 ensureSampleProject(store, { databasePath, publicOrigin });
@@ -93,6 +96,9 @@ const { upgradeWebSocket, injectWebSocket } = createNodeWebSocket({ app });
 const acpDeps = { store, reviewStore, hub, runtime: acpRuntime };
 
 app.use("/v1/*", enforceProjectOrigin(store));
+// Site routes reflect CORS only for origins in the site's allow list, so the
+// site origin guard runs before the generic reflect-all CORS middleware.
+app.use("/v1/sites/*", enforceSiteOrigin(store));
 
 app.use(
   "/v1/*",
@@ -122,6 +128,7 @@ app.route("/", createMcpRoutes({ store, reviewStore, hub, runtime: acpRuntime })
 
 app.route("/v1", createReviewRoutes(store, reviewStore, { runtime: acpRuntime }));
 app.route("/v1", createAcpRoutes(acpDeps));
+app.route("/v1/sites", createSiteRoutes(store, reviewStore, members, userStore));
 
 // The WS URL carries `?projectId=<remote project id>&t=<token>`; the project id
 // is required to resolve the review secret before verifying the token.
@@ -280,6 +287,7 @@ function shutdown(signal: string): void {
     try {
       reviewStore.close();
       userStore.close();
+      members.close();
       store.close();
       closeAdminSessions();
     } finally {
