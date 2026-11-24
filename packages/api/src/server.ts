@@ -14,7 +14,7 @@ import {
   handleReviewWsMessage,
   reviewWsOpen,
 } from "./routes/acp.js";
-import { createAdminRoutes } from "./routes/admin.js";
+import { createAdminRoutes, createInviteRoutes } from "./routes/admin.js";
 import { authorizeConnector, isConnectorHello } from "./routes/connector.js";
 import { createMcpRoutes } from "./routes/mcp.js";
 import { createOpenRoutes } from "./routes/open.js";
@@ -201,6 +201,7 @@ app.get(
 
 app.route("/open", createOpenRoutes(store, databasePath));
 app.route("/admin/api", createAdminRoutes(store, userStore, members, invitations, { signupDisabled }));
+app.route("/admin/invite", createInviteRoutes(store, invitations));
 
 const adminDir = join(repoRoot, "packages/admin");
 const toolbarDir = join(repoRoot, "packages/toolbar");
