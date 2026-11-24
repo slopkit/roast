@@ -38,7 +38,7 @@ function requestOrigin(c: Context): string {
   return publicOriginFromRequest(c.req.url, (name) => c.req.header(name));
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/"/g, "&quot;")
@@ -50,6 +50,8 @@ function siteNameForProject(store: ProjectStore, projectId: string): string {
   const project = store.get(projectId);
   return store.getSiteConfig(projectId)?.name ?? project?.projectPath ?? projectId;
 }
+
+export { siteNameForProject };
 
 function styledOAuthRedirect(c: Context, targetUrl: string, message: string, detail = "Please wait…") {
   const safeUrl = escapeHtml(targetUrl);
@@ -1039,7 +1041,7 @@ function renderSignUpFields(gitlabHref: string | null): string {
       <p class="error" id="signup-error" hidden></p>`;
 }
 
-const AUTH_PAGE_CSS = `
+export const AUTH_PAGE_CSS = `
     html, body { margin: 0; min-height: 100vh; background: #0a0c10; color: #e8e8ec; font-family: system-ui, sans-serif; }
     body { display: flex; align-items: center; justify-content: center; padding: 2rem; }
     .card { width: min(24rem, 100%); padding: 2rem 2.25rem; border-radius: 1rem; border: 1px solid #252a36; background: #12151c; box-shadow: 0 24px 48px -12px rgba(0,0,0,0.7); }
@@ -1056,7 +1058,7 @@ const AUTH_PAGE_CSS = `
     .tabs button.active { background: #1f2430; color: #e8e8ec; }
 `;
 
-function authPageShell(title: string, body: string): string {
+export function authPageShell(title: string, body: string): string {
   return `<!DOCTYPE html>
 <html lang="en" data-vk-theme="dark">
 <head>

@@ -34,6 +34,33 @@ export function createSiteRoutes(
     return project && project.kind === "site" ? project : null;
   }
 
+  app.get("/:siteId/me", (c) => {
+    const project = siteProject(c.req.param("siteId"));
+    if (!project) {
+      return jsonResponse({ error: "Site not found" }, 404);
+    }
+    const token = getBearerToken(c);
+    if (!token) {
+      return jsonResponse({ error: "Unauthorized" }, 401);
+    }
+    const viewer = verifyViewerToken(project.reviewSecret, token);
+    if (!viewer || viewer.site !== project.id) {
+      return jsonResponse({ error: "Unauthorized" }, 401);
+    }
+    const user = userStore.getById(viewer.uid);
+    if (!user) {
+      return jsonResponse({ error: "Unauthorized" }, 401);
+    }
+    return jsonResponse({
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: members.get(project.id, viewer.uid),
+      },
+    });
+  });
+
   app.get("/:siteId/threads", (c) => {
     const project = siteProject(c.req.param("siteId"));
     if (!project) {

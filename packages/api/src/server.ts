@@ -31,6 +31,7 @@ import { ProjectStore } from "./projects.js";
 import { ProjectMembers } from "./members.js";
 import { Invitations } from "./invitations.js";
 import { createSiteRoutes } from "./routes/sites.js";
+import { createViewerRoutes } from "./routes/viewer.js";
 import { createAcpRuntime } from "./services/acp.js";
 import { createConnectorRegistry } from "./services/connector-registry.js";
 import { createReviewHub } from "./services/review-hub.js";
@@ -202,6 +203,7 @@ app.get(
 app.route("/open", createOpenRoutes(store, databasePath));
 app.route("/admin/api", createAdminRoutes(store, userStore, members, invitations, { signupDisabled }));
 app.route("/admin/invite", createInviteRoutes(store, invitations));
+app.route("/viewer", createViewerRoutes(store, userStore, members));
 
 const adminDir = join(repoRoot, "packages/admin");
 const toolbarDir = join(repoRoot, "packages/toolbar");
