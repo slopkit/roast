@@ -62,7 +62,7 @@ kit asset links from the result. The server-rendered `/open/...` launcher reads
 | `data-remote-url` | yes | GitLab base URL |
 | `data-project-path` | yes | `group/project` path |
 | `data-review-token` | yes | HMAC token from CI or admin |
-| `data-mode` | no | `preview` (default when CR id set) or `production` |
+| `data-mode` | no | `preview` (default when CR id set), `production`, `direct`, or `page` |
 | `data-branch` | no | Source branch name |
 | `data-kit-base` | no | Base URL for the SlopKit UI kit; overrides `globalThis.__SLOPKIT_UI_BASE__`, the `SLOPKIT_UI_BASE` env, and the `https://ui.slopkit.dev/` default |
 
@@ -77,6 +77,43 @@ agent runtime, with no review and no merge request. Direct mode takes
 `data-runtime-url` and `data-session-token` instead of the review attributes and
 token. See [direct agent sessions](direct-agent-sessions.md) for the full
 attribute list and the OAuth flow that mints the token.
+
+## Page mode
+
+Set `data-mode="page"` to load a read-anywhere, write-with-login "Comments" dock
+for a roast *site* (page comments), instead of the review shell. Page mode takes
+these attributes and ignores the review ones:
+
+| Attribute | Required | Description |
+|---|---|---|
+| `data-mode` | yes | `page` |
+| `data-roast-url` | yes | Slopkit Roast API base URL |
+| `data-site-id` | yes | Roast site id (the project id of a `kind: "site"` project) |
+| `data-page-path` | no | The page path to show threads for (default `/`) |
+| `data-kit-base` | no | UI kit base URL, as above |
+
+```html
+<script
+  src="https://review.example.com/toolbar.js"
+  type="module"
+  defer
+  data-mode="page"
+  data-roast-url="https://review.example.com"
+  data-site-id="quickpage"
+  data-page-path="/p/2026-11-24/weekly"
+></script>
+```
+
+The script exposes `globalThis.SlopKitRoast` synchronously; a host calls
+`globalThis.SlopKitRoast.setPage(path)` on each route change to reload the dock
+for the new path.
+
+The dock is read-only until the reader signs in. The **Sign in** button opens a
+popup on `{roast}/viewer/login?site=<siteId>&origin=<embedding origin>`, which
+posts the viewer token back with a `roast-viewer` message; the token is held in
+memory only (never browser storage). See [Sites and page comments](sites.md) for
+the full site workflow — creating a site, invitations, mentions, uploads and the
+token kinds.
 
 ## Token generation
 
