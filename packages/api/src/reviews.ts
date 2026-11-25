@@ -143,18 +143,6 @@ function parseRefs(json: string): ExternalRef[] {
   }
 }
 
-function siteCommentFromComment(comment: Comment): SiteComment {
-  return {
-    id: comment.id,
-    authorId: comment.authorId ?? null,
-    authorName: comment.authorName ?? null,
-    authorRole: comment.authorRole,
-    body: comment.body,
-    createdAt: comment.createdAt,
-    attachments: [],
-  };
-}
-
 export class ReviewStore {
   private readonly db: DatabaseSync;
 
@@ -254,6 +242,18 @@ export class ReviewStore {
         update_json TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS session_events_review ON session_events (review_id, seq);
+
+      CREATE TABLE IF NOT EXISTS comment_attachments (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL,
+        uploader_id TEXT,
+        comment_id TEXT,
+        content_type TEXT NOT NULL,
+        bytes BLOB NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS comment_attachments_comment
+        ON comment_attachments (comment_id);
     `);
     this.ensureAgentColumns();
   }
@@ -750,8 +750,28 @@ export class ReviewStore {
       status: root.status === "resolved" ? "resolved" : "open",
       pagePath: root.pagePath,
       selector: root.selector === "" ? null : root.selector,
-      comments: [root, ...(byParent.get(root.id) ?? [])].map(siteCommentFromComment),
+      comments: [root, ...(byParent.get(root.id) ?? [])].map((comment) =>
+        this.siteCommentFromComment(comment),
+      ),
     }));
+  }
+
+  private siteCommentFromComment(comment: Comment): SiteComment {
+    const rows = this.db
+      .prepare("SELECT id FROM comment_attachments WHERE comment_id = ? ORDER BY created_at")
+      .all(comment.id) as unknown as Array<{ id: string }>;
+    return {
+      id: comment.id,
+      authorId: comment.authorId ?? null,
+      authorName: comment.authorName ?? null,
+      authorRole: comment.authorRole,
+      body: comment.body,
+      createdAt: comment.createdAt,
+      attachments: rows.map((row) => ({
+        id: row.id,
+        url: `/v1/sites/${comment.projectId}/uploads/${row.id}`,
+      })),
+    };
   }
 
   addPageComment(input: {
@@ -763,6 +783,7 @@ export class ReviewStore {
     authorId: string | null;
     authorName: string | null;
     authorRole: "reviewer" | "agent" | "system";
+    uploadIds?: string[];
   }): SiteComment {
     const review = this.ensureSiteReview(input.projectId);
     if (input.parentCommentId) {
@@ -776,6 +797,8 @@ export class ReviewStore {
         throw new Error("Reply must target a root comment on the same page");
       }
     }
+    const uploadIds = input.uploadIds ?? [];
+    this.assertAttachable(input.projectId, input.authorId, uploadIds);
     const now = new Date().toISOString();
     const id = newId("c");
     this.db
@@ -799,7 +822,31 @@ export class ReviewStore {
         now,
         now,
       );
-    return siteCommentFromComment(this.getComment(id)!);
+    for (const uploadId of uploadIds) {
+      this.db
+        .prepare("UPDATE comment_attachments SET comment_id = ? WHERE id = ?")
+        .run(id, uploadId);
+    }
+    return this.siteCommentFromComment(this.getComment(id)!);
+  }
+
+  private assertAttachable(projectId: string, authorId: string | null, uploadIds: string[]): void {
+    for (const uploadId of uploadIds) {
+      const upload = this.db
+        .prepare("SELECT site_id, uploader_id, comment_id FROM comment_attachments WHERE id = ?")
+        .get(uploadId) as
+        | { site_id: string; uploader_id: string | null; comment_id: string | null }
+        | undefined;
+      if (!upload || upload.site_id !== projectId) {
+        throw new Error("Unknown upload");
+      }
+      if (upload.comment_id !== null) {
+        throw new Error("Upload is already attached");
+      }
+      if (upload.uploader_id !== authorId) {
+        throw new Error("Upload belongs to another user");
+      }
+    }
   }
 
   setThreadStatus(

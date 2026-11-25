@@ -10,6 +10,7 @@ import { parseAuthorEmail, type SitePages } from "../site-pages.js";
 import { parseMentions, resolveTarget } from "../site-mentions.js";
 import { deliverMention } from "../site-delivery.js";
 import type { RuntimeClient } from "../runtime-client.js";
+import { MAX_UPLOAD_BYTES, sniffImageType, type Uploads } from "../uploads.js";
 
 const MAX_BODY_LENGTH = 8000;
 const MAX_PAGE_PATH_LENGTH = 512;
@@ -19,6 +20,7 @@ interface CommentBody {
   body?: string;
   selector?: string;
   parentCommentId?: string;
+  uploadIds?: unknown;
 }
 
 function isMemberRole(role: string | null): boolean {
@@ -29,6 +31,7 @@ function isMemberRole(role: string | null): boolean {
 export interface SiteRouteDeps {
   sitePages: SitePages;
   runtimeClient: RuntimeClient;
+  uploads: Uploads;
   roastUrl: string;
 }
 
@@ -194,6 +197,65 @@ export function createSiteRoutes(
     return jsonResponse({ registered: result.registered, agent: result.agent });
   });
 
+  app.post("/:siteId/uploads", async (c) => {
+    const project = siteProject(c.req.param("siteId"));
+    if (!project) {
+      return jsonResponse({ error: "Site not found" }, 404);
+    }
+    const token = getBearerToken(c);
+    if (!token) {
+      return jsonResponse({ error: "Unauthorized" }, 401);
+    }
+    const viewer = verifyViewerToken(project.reviewSecret, token);
+    if (!viewer || viewer.site !== project.id) {
+      return jsonResponse({ error: "Unauthorized" }, 401);
+    }
+    if (!isMemberRole(members.get(project.id, viewer.uid))) {
+      return jsonResponse({ error: "Forbidden" }, 403);
+    }
+
+    const body = await c.req.parseBody().catch(() => ({} as Record<string, unknown>));
+    const file = body.file as File | undefined;
+    if (!file || typeof file.arrayBuffer !== "function") {
+      return jsonResponse({ error: "file is required" }, 400);
+    }
+    const bytes = Buffer.from(await file.arrayBuffer());
+    if (bytes.length === 0 || bytes.length > MAX_UPLOAD_BYTES) {
+      return jsonResponse({ error: `file must be at most ${MAX_UPLOAD_BYTES} bytes` }, 413);
+    }
+    const contentType = sniffImageType(bytes);
+    if (!contentType) {
+      return jsonResponse({ error: "unsupported image type" }, 415);
+    }
+    const upload = deps.uploads.create({
+      siteId: project.id,
+      uploaderId: viewer.uid,
+      contentType,
+      bytes,
+    });
+    return jsonResponse({ id: upload.id, url: upload.url }, 201);
+  });
+
+  app.get("/:siteId/uploads/:id", (c) => {
+    const project = siteProject(c.req.param("siteId"));
+    if (!project) {
+      return jsonResponse({ error: "Site not found" }, 404);
+    }
+    const upload = deps.uploads.get(project.id, c.req.param("id"));
+    if (!upload) {
+      return jsonResponse({ error: "Not found" }, 404);
+    }
+    return new Response(upload.bytes as BodyInit, {
+      headers: {
+        "Content-Type": upload.contentType,
+        "Content-Length": String(upload.bytes.byteLength),
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "inline",
+        "Cache-Control": "public, max-age=31536000, immutable",
+      },
+    });
+  });
+
   app.post("/:siteId/comments", async (c) => {
     const project = siteProject(c.req.param("siteId"));
     if (!project) {
@@ -211,6 +273,7 @@ export function createSiteRoutes(
     }
     const selector = body.selector ? String(body.selector) : undefined;
     const parentCommentId = body.parentCommentId ? String(body.parentCommentId) : undefined;
+    const uploadIds = Array.isArray(body.uploadIds) ? body.uploadIds.map(String) : undefined;
 
     const token = getBearerToken(c);
     if (!token) {
@@ -238,9 +301,11 @@ export function createSiteRoutes(
           authorId: viewer.uid,
           authorName: user?.name ?? null,
           authorRole: "reviewer",
+          uploadIds,
         });
-      } catch {
-        return jsonResponse({ error: "Invalid parent comment" }, 400);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Invalid comment";
+        return jsonResponse({ error: message }, 400);
       }
       const threadId = parentCommentId ?? comment.id;
       const thread = reviewStore.listPageThreads(project.id, pagePath).find((t) => t.id === threadId);

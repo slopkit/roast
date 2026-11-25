@@ -14,6 +14,7 @@ import { ProjectStore } from "./projects.js";
 import { ReviewStore } from "./reviews.js";
 import { UserStore } from "./users.js";
 import { SitePages } from "./site-pages.js";
+import { Uploads } from "./uploads.js";
 import { createSiteToken, signAgentToken, signViewerToken, verifyAgentToken } from "./site-tokens.js";
 import { createSiteRoutes } from "./routes/sites.js";
 import type { SiteComment, SiteThread } from "./reviews.js";
@@ -223,6 +224,7 @@ async function makeDeliveryFixture(
   const members = new ProjectMembers(path);
   const userStore = new UserStore(path);
   const sitePages = new SitePages(path);
+  const uploads = new Uploads(path);
   const { hash } = createSiteToken();
   const site = store.createSite(
     {
@@ -252,6 +254,7 @@ async function makeDeliveryFixture(
     createSiteRoutes(store, reviewStore, members, userStore, {
       sitePages,
       runtimeClient: fetchRuntimeClient(),
+      uploads,
       roastUrl: "https://roast.example",
     }),
   );

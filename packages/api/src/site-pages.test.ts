@@ -12,6 +12,7 @@ import { ReviewStore } from "./reviews.js";
 import { UserStore } from "./users.js";
 import { createSiteToken } from "./site-tokens.js";
 import { fetchRuntimeClient } from "./runtime-client.js";
+import { Uploads } from "./uploads.js";
 import { createSiteRoutes } from "./routes/sites.js";
 import { SitePages, parseAuthorEmail } from "./site-pages.js";
 
@@ -147,6 +148,7 @@ async function makeRegistrationApp(runtimeUrl?: string) {
   const members = new ProjectMembers(path);
   const userStore = new UserStore(path);
   const sitePages = new SitePages(path);
+  const uploads = new Uploads(path);
   const { token: siteToken, hash } = createSiteToken();
   const config = runtimeUrl
     ? {
@@ -165,6 +167,7 @@ async function makeRegistrationApp(runtimeUrl?: string) {
     createSiteRoutes(store, reviewStore, members, userStore, {
       sitePages,
       runtimeClient: fetchRuntimeClient(),
+      uploads,
       roastUrl: "https://roast.example",
     }),
   );

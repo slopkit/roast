@@ -13,6 +13,7 @@ import { UserStore } from "../users.js";
 import { signAgentToken, signViewerToken } from "../site-tokens.js";
 import { SitePages } from "../site-pages.js";
 import type { RuntimeClient } from "../runtime-client.js";
+import { Uploads } from "../uploads.js";
 import { createSiteRoutes } from "./sites.js";
 
 const KEY = "test-encryption-key";
@@ -39,6 +40,7 @@ async function makeFixture(): Promise<Fixture> {
   const members = new ProjectMembers(path);
   const userStore = new UserStore(path);
   const sitePages = new SitePages(path);
+  const uploads = new Uploads(path);
 
   const site = store.createSite(
     {
@@ -75,6 +77,7 @@ async function makeFixture(): Promise<Fixture> {
   app.route("/v1/sites", createSiteRoutes(store, reviewStore, members, userStore, {
     sitePages,
     runtimeClient: noopRuntimeClient,
+    uploads,
     roastUrl: "https://roast.example",
   }));
 
