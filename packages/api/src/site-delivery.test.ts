@@ -376,3 +376,48 @@ test("an agent's own reply never triggers delivery", async () => {
   assert.equal(runtime.creates.length, 1);
   await runtime.close();
 });
+
+// --- Agent loop (R3.3): a viewer mention, delivery, agent reply and resolve. ---
+
+test("a whole loop: viewer mention, delivery, agent reply, agent resolve", async () => {
+  const runtime = await startFakeRuntime();
+  const fx = await makeDeliveryFixture(runtime.url, { frontPageAgent: "quickpage-author" });
+  const viewer = viewerToken(fx.secret, fx.memberId, fx.siteId);
+
+  const created = (await postComment(
+    fx.app,
+    { pagePath: "/", body: "@author please write a page" },
+    viewer,
+  ).then((r) => r.json())) as { comment: { id: string } };
+  const threadId = created.comment.id;
+  assert.equal(runtime.creates.length, 1);
+
+  const agent = signAgentToken(fx.secret, { site: fx.siteId, thread: threadId });
+  const reply = await postComment(
+    fx.app,
+    { pagePath: "/", body: "done, the page is live", parentCommentId: threadId },
+    agent,
+  );
+  assert.equal(reply.status, 200);
+  const replyBody = (await reply.json()) as { comment: { authorRole: string; authorName: string } };
+  assert.equal(replyBody.comment.authorRole, "agent");
+  assert.equal(replyBody.comment.authorName, "agent");
+
+  const resolve = await fx.app.request(`/v1/sites/quickpage/threads/${threadId}/resolve`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${agent}` },
+  });
+  assert.equal(resolve.status, 200);
+
+  const list = await fx.app.request("/v1/sites/quickpage/threads?path=/");
+  const body = (await list.json()) as {
+    threads: Array<{ id: string; status: string; comments: Array<{ authorRole: string }> }>;
+  };
+  const thread = body.threads.find((candidate) => candidate.id === threadId);
+  assert.ok(thread, "the thread should be listed");
+  assert.equal(thread.status, "resolved");
+  assert.equal(thread.comments.length, 2);
+  assert.equal(thread.comments[0].authorRole, "reviewer");
+  assert.equal(thread.comments[1].authorRole, "agent");
+  await runtime.close();
+});
