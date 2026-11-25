@@ -74,3 +74,38 @@ export function enforceProjectOrigin(store: ProjectStore) {
     await next();
   };
 }
+
+/**
+ * Enforce a site's `allowed_origins` for the `/v1/sites/:siteId/*` routes. The
+ * site is read from the path, not from a token, so this runs for public reads
+ * and preflights alike. Registered before the CORS middleware so a disallowed
+ * origin never gets an `Access-Control-Allow-Origin` header reflected back.
+ */
+export function enforceSiteOrigin(store: ProjectStore) {
+  return async (c: Context, next: Next) => {
+    const origin = c.req.header("Origin");
+    if (!origin) {
+      await next();
+      return;
+    }
+    // c.req.path looks like "/v1/sites/<siteId>/...".
+    const siteId = c.req.path.split("/")[3] ?? "";
+    if (!siteId) {
+      await next();
+      return;
+    }
+    const project = store.get(siteId);
+    if (!project || project.kind !== "site") {
+      await next();
+      return;
+    }
+    if (project.allowedOrigins.length > 0) {
+      const allowed =
+        project.allowedOrigins.includes(origin) || project.allowedOrigins.includes("*");
+      if (!allowed) {
+        return c.json({ error: "Origin not allowed for this site" }, 403);
+      }
+    }
+    await next();
+  };
+}

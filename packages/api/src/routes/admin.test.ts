@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAdminRoutes } from "./admin.js";
 import { createAdminSession, SESSION_COOKIE } from "../admin-auth.js";
+import { Invitations } from "../invitations.js";
+import { ProjectMembers } from "../members.js";
 import { ProjectStore } from "../projects.js";
 import { UserStore } from "../users.js";
 import type { ProjectPlugins } from "@slopkit/roast-providers";
@@ -14,14 +16,17 @@ const OWNER = "user-1";
 
 function makeStores() {
   const dir = mkdtempSync(join(tmpdir(), "roast-admin-"));
-  const store = new ProjectStore(join(dir, "projects.db"), KEY);
-  const userStore = new UserStore(join(dir, "users.db"));
-  return { store, userStore };
+  const path = join(dir, "test.db");
+  const store = new ProjectStore(path, KEY);
+  const userStore = new UserStore(path);
+  const members = new ProjectMembers(path);
+  const invitations = new Invitations(path, members);
+  return { store, userStore, members, invitations };
 }
 
 function makeApp() {
-  const { store, userStore } = makeStores();
-  const app = createAdminRoutes(store, userStore);
+  const { store, userStore, members, invitations } = makeStores();
+  const app = createAdminRoutes(store, userStore, members, invitations);
   const session = createAdminSession(OWNER);
   return { app, store, headers: { Cookie: `${SESSION_COOKIE}=${session}` } };
 }

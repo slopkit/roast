@@ -7,6 +7,7 @@ export interface OAuthState {
   purpose: OAuthPurpose;
   userId: string;
   remoteUrl: string;
+  returnTo?: string;
   expiresAt: number;
 }
 
@@ -70,12 +71,14 @@ export function createOAuthState(
   userId: string,
   remoteUrl: string,
   purpose: OAuthPurpose = "connect",
+  returnTo?: string,
 ): string {
   const state = randomBytes(24).toString("base64url");
   oauthStates.set(state, {
     purpose,
     userId,
     remoteUrl: normalizeGitLabUrl(remoteUrl),
+    returnTo,
     expiresAt: Date.now() + 10 * 60 * 1000,
   });
   return state;

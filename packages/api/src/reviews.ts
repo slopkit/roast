@@ -108,6 +108,29 @@ export interface SessionEvent {
   update: unknown;
 }
 
+/** A site comment in the shape the HTTP contracts promise. */
+export interface SiteComment {
+  id: string;
+  authorId: string | null;
+  authorName: string | null;
+  authorRole: "reviewer" | "agent" | "system";
+  body: string;
+  createdAt: string;
+  attachments: Array<{ id: string; url: string }>;
+}
+
+/** A page comment thread for a site. */
+export interface SiteThread {
+  id: string;
+  status: "open" | "resolved";
+  pagePath: string;
+  selector: string | null;
+  comments: SiteComment[];
+}
+
+/** The constant change-request id of the synthetic review that hosts site comments. */
+export const SITE_CHANGE_REQUEST_ID = "site";
+
 function newId(prefix: string): string {
   return `${prefix}-${randomBytes(8).toString("hex")}`;
 }
@@ -219,6 +242,18 @@ export class ReviewStore {
         update_json TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS session_events_review ON session_events (review_id, seq);
+
+      CREATE TABLE IF NOT EXISTS comment_attachments (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL,
+        uploader_id TEXT,
+        comment_id TEXT,
+        content_type TEXT NOT NULL,
+        bytes BLOB NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS comment_attachments_comment
+        ON comment_attachments (comment_id);
     `);
     this.ensureAgentColumns();
   }
@@ -681,6 +716,166 @@ export class ReviewStore {
       }
     }
     return parents.map((parent) => ({ parent, replies: byParent.get(parent.id) ?? [] }));
+  }
+
+  /** The synthetic review that hosts a site's comments, created on first use. */
+  ensureSiteReview(projectId: string): Review {
+    return this.upsertReview({ projectId, changeRequestId: SITE_CHANGE_REQUEST_ID });
+  }
+
+  listPageThreads(projectId: string, pagePath: string): SiteThread[] {
+    const review = this.getReviewByChangeRequest(projectId, SITE_CHANGE_REQUEST_ID);
+    if (!review) {
+      return [];
+    }
+    const rows = this.db
+      .prepare(
+        "SELECT * FROM comments WHERE review_id = ? AND page_path = ? AND status != 'draft' ORDER BY created_at",
+      )
+      .all(review.id, pagePath) as unknown as CommentRow[];
+    const comments = rows.map((row) => this.commentFromRow(row));
+    const byParent = new Map<string, Comment[]>();
+    const roots: Comment[] = [];
+    for (const comment of comments) {
+      if (comment.parentCommentId) {
+        const list = byParent.get(comment.parentCommentId) ?? [];
+        list.push(comment);
+        byParent.set(comment.parentCommentId, list);
+      } else {
+        roots.push(comment);
+      }
+    }
+    return roots.map((root) => ({
+      id: root.id,
+      status: root.status === "resolved" ? "resolved" : "open",
+      pagePath: root.pagePath,
+      selector: root.selector === "" ? null : root.selector,
+      comments: [root, ...(byParent.get(root.id) ?? [])].map((comment) =>
+        this.siteCommentFromComment(comment),
+      ),
+    }));
+  }
+
+  private siteCommentFromComment(comment: Comment): SiteComment {
+    const rows = this.db
+      .prepare("SELECT id FROM comment_attachments WHERE comment_id = ? ORDER BY created_at")
+      .all(comment.id) as unknown as Array<{ id: string }>;
+    return {
+      id: comment.id,
+      authorId: comment.authorId ?? null,
+      authorName: comment.authorName ?? null,
+      authorRole: comment.authorRole,
+      body: comment.body,
+      createdAt: comment.createdAt,
+      attachments: rows.map((row) => ({
+        id: row.id,
+        url: `/v1/sites/${comment.projectId}/uploads/${row.id}`,
+      })),
+    };
+  }
+
+  addPageComment(input: {
+    projectId: string;
+    pagePath: string;
+    selector?: string;
+    parentCommentId?: string;
+    body: string;
+    authorId: string | null;
+    authorName: string | null;
+    authorRole: "reviewer" | "agent" | "system";
+    uploadIds?: string[];
+  }): SiteComment {
+    const review = this.ensureSiteReview(input.projectId);
+    if (input.parentCommentId) {
+      const parent = this.getComment(input.parentCommentId);
+      if (
+        !parent ||
+        parent.reviewId !== review.id ||
+        parent.parentCommentId !== null ||
+        parent.pagePath !== input.pagePath
+      ) {
+        throw new Error("Reply must target a root comment on the same page");
+      }
+    }
+    const uploadIds = input.uploadIds ?? [];
+    this.assertAttachable(input.projectId, input.authorId, uploadIds);
+    const now = new Date().toISOString();
+    const id = newId("c");
+    this.db
+      .prepare(
+        `INSERT INTO comments (
+          id, review_id, project_id, session_id, parent_comment_id, status, type, page_path, selector,
+          body, author_id, author_name, author_role, external_refs_json, created_at, updated_at
+        ) VALUES (?, ?, ?, NULL, ?, 'submitted', 'comment', ?, ?, ?, ?, ?, ?, '[]', ?, ?)`,
+      )
+      .run(
+        id,
+        review.id,
+        input.projectId,
+        input.parentCommentId ?? null,
+        input.pagePath,
+        input.selector ?? "",
+        input.body,
+        input.authorId,
+        input.authorName,
+        input.authorRole,
+        now,
+        now,
+      );
+    for (const uploadId of uploadIds) {
+      this.db
+        .prepare("UPDATE comment_attachments SET comment_id = ? WHERE id = ?")
+        .run(id, uploadId);
+    }
+    return this.siteCommentFromComment(this.getComment(id)!);
+  }
+
+  private assertAttachable(projectId: string, authorId: string | null, uploadIds: string[]): void {
+    for (const uploadId of uploadIds) {
+      const upload = this.db
+        .prepare("SELECT site_id, uploader_id, comment_id FROM comment_attachments WHERE id = ?")
+        .get(uploadId) as
+        | { site_id: string; uploader_id: string | null; comment_id: string | null }
+        | undefined;
+      if (!upload || upload.site_id !== projectId) {
+        throw new Error("Unknown upload");
+      }
+      if (upload.comment_id !== null) {
+        throw new Error("Upload is already attached");
+      }
+      if (upload.uploader_id !== authorId) {
+        throw new Error("Upload belongs to another user");
+      }
+    }
+  }
+
+  setThreadStatus(
+    projectId: string,
+    threadId: string,
+    status: "resolved" | "submitted",
+    actor: string,
+  ): SiteThread {
+    const review = this.getReviewByChangeRequest(projectId, SITE_CHANGE_REQUEST_ID);
+    const comment = this.getComment(threadId);
+    if (!review || !comment || comment.reviewId !== review.id || comment.parentCommentId !== null) {
+      throw new Error("Thread not found");
+    }
+    this.updateCommentStatus(comment.id, status);
+    this.appendEvent({
+      reviewId: review.id,
+      commentId: comment.id,
+      type: "status_changed",
+      actor,
+      plugin: null,
+      payload: { status },
+    });
+    const thread = this.listPageThreads(projectId, comment.pagePath).find(
+      (candidate) => candidate.id === threadId,
+    );
+    if (!thread) {
+      throw new Error("Thread not found");
+    }
+    return thread;
   }
 
   setReviewPendingPrompt(reviewId: string, text: string | null): void {
