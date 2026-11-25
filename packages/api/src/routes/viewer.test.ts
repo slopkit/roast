@@ -10,11 +10,18 @@ import { ProjectStore } from "../projects.js";
 import { ReviewStore } from "../reviews.js";
 import { UserStore } from "../users.js";
 import { signViewerToken, verifyViewerToken } from "../site-tokens.js";
+import { SitePages } from "../site-pages.js";
+import type { RuntimeClient } from "../runtime-client.js";
 import { createSiteRoutes } from "./sites.js";
 import { createViewerRoutes } from "./viewer.js";
 
 const KEY = "test-encryption-key";
 const ORIGIN = "https://quickpage.example";
+
+const noopRuntimeClient: RuntimeClient = {
+  getSessionAgent: async () => null,
+  createSession: async () => null,
+};
 
 function makeFixture() {
   const dir = mkdtempSync(join(tmpdir(), "roast-viewer-"));
@@ -23,6 +30,7 @@ function makeFixture() {
   const reviewStore = new ReviewStore(path);
   const userStore = new UserStore(path);
   const members = new ProjectMembers(path);
+  const sitePages = new SitePages(path);
   const site = store.createSite(
     { id: "quickpage", allowedOrigins: [ORIGIN], siteTokenHash: "hash", config: { name: "Quickpage" } },
     "owner-1",
@@ -30,7 +38,11 @@ function makeFixture() {
 
   const app = new Hono();
   app.route("/viewer", createViewerRoutes(store, userStore, members));
-  app.route("/v1/sites", createSiteRoutes(store, reviewStore, members, userStore));
+  app.route("/v1/sites", createSiteRoutes(store, reviewStore, members, userStore, {
+    sitePages,
+    runtimeClient: noopRuntimeClient,
+    roastUrl: "https://roast.example",
+  }));
   return { app, store, userStore, members, site };
 }
 

@@ -6,6 +6,8 @@ import type { ReviewStore } from "../reviews.js";
 import type { UserStore } from "../users.js";
 import { getBearerToken, jsonResponse } from "../review-auth.js";
 import { verifyAgentToken, verifyViewerToken } from "../site-tokens.js";
+import { parseAuthorEmail, type SitePages } from "../site-pages.js";
+import type { RuntimeClient } from "../runtime-client.js";
 
 const MAX_BODY_LENGTH = 8000;
 const MAX_PAGE_PATH_LENGTH = 512;
@@ -21,11 +23,19 @@ function isMemberRole(role: string | null): boolean {
   return role === "commenter" || role === "admin";
 }
 
+/** Extra collaborators the site routes need for R3 (registry, mentions, uploads). */
+export interface SiteRouteDeps {
+  sitePages: SitePages;
+  runtimeClient: RuntimeClient;
+  roastUrl: string;
+}
+
 export function createSiteRoutes(
   store: ProjectStore,
   reviewStore: ReviewStore,
   members: ProjectMembers,
   userStore: UserStore,
+  deps: SiteRouteDeps,
 ) {
   const app = new Hono();
 
@@ -68,6 +78,47 @@ export function createSiteRoutes(
     }
     const pagePath = c.req.query("path") || "/";
     return jsonResponse({ threads: reviewStore.listPageThreads(project.id, pagePath) });
+  });
+
+  app.post("/:siteId/pages", async (c) => {
+    const project = siteProject(c.req.param("siteId"));
+    if (!project) {
+      return jsonResponse({ error: "Site not found" }, 404);
+    }
+    const token = getBearerToken(c);
+    if (!token || !store.verifySiteToken(project.id, token)) {
+      return jsonResponse({ error: "Unauthorized" }, 401);
+    }
+    const body = await c.req
+      .json<{ pagePath?: unknown; authorEmail?: unknown; commit?: unknown }>()
+      .catch(() => ({} as { pagePath?: unknown; authorEmail?: unknown; commit?: unknown }));
+    const pagePath = String(body.pagePath ?? "");
+    if (!pagePath.startsWith("/") || pagePath.length > MAX_PAGE_PATH_LENGTH) {
+      return jsonResponse({ error: "pagePath must start with / and be at most 512 characters" }, 400);
+    }
+    const authorEmail = String(body.authorEmail ?? "").trim();
+    const commit = body.commit ? String(body.commit) : null;
+
+    const parsed = parseAuthorEmail(authorEmail);
+    const config = store.getSiteConfig(project.id);
+    let agent: string | null = null;
+    if (parsed) {
+      // Never contact a host that is not listed in the site config.
+      const runtime = (config?.runtimes ?? []).find((entry) => entry.host === parsed.host);
+      if (runtime) {
+        agent = await deps.runtimeClient.getSessionAgent(runtime, parsed.sessionId);
+      }
+    }
+
+    const result = deps.sitePages.register({
+      siteId: project.id,
+      pagePath,
+      sessionId: parsed?.sessionId ?? null,
+      runtimeHost: parsed?.host ?? null,
+      agent,
+      commitSha: commit,
+    });
+    return jsonResponse({ registered: result.registered, agent: result.agent });
   });
 
   app.post("/:siteId/comments", async (c) => {

@@ -6,6 +6,7 @@ import type {
   ProviderKind,
 } from "@slopkit/roast-providers";
 import { decryptSecret, encryptSecret, generateProjectId, generateReviewSecret } from "./crypto.js";
+import { verifySiteToken as verifySiteTokenValue } from "./site-tokens.js";
 
 export interface ProjectInput {
   provider: ProviderKind;
@@ -746,6 +747,17 @@ export class ProjectStore {
       return null;
     }
     return this.siteConfigFromRow(row);
+  }
+
+  /** Verify a bearer token against the site's stored token hash. */
+  verifySiteToken(id: string, token: string): boolean {
+    const row = this.db
+      .prepare("SELECT site_token_hash FROM projects WHERE id = ?")
+      .get(id) as { site_token_hash: string | null } | undefined;
+    if (!row || !row.site_token_hash) {
+      return false;
+    }
+    return verifySiteTokenValue(token, row.site_token_hash);
   }
 
   getSiteConfigRedacted(id: string): SiteConfigRedacted | null {

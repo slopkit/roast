@@ -30,6 +30,8 @@ import { enforceProjectOrigin, enforceSiteOrigin } from "./origin-guard.js";
 import { ProjectStore } from "./projects.js";
 import { ProjectMembers } from "./members.js";
 import { Invitations } from "./invitations.js";
+import { SitePages } from "./site-pages.js";
+import { fetchRuntimeClient } from "./runtime-client.js";
 import { createSiteRoutes } from "./routes/sites.js";
 import { createViewerRoutes } from "./routes/viewer.js";
 import { createAcpRuntime } from "./services/acp.js";
@@ -72,6 +74,7 @@ const reviewStore = new ReviewStore(databasePath);
 const userStore = new UserStore(databasePath);
 const members = new ProjectMembers(databasePath);
 const invitations = new Invitations(databasePath, members);
+const sitePages = new SitePages(databasePath);
 configureAdminSessions(databasePath);
 
 ensureSampleProject(store, { databasePath, publicOrigin });
@@ -131,7 +134,11 @@ app.route("/", createMcpRoutes({ store, reviewStore, hub, runtime: acpRuntime })
 
 app.route("/v1", createReviewRoutes(store, reviewStore, { runtime: acpRuntime }));
 app.route("/v1", createAcpRoutes(acpDeps));
-app.route("/v1/sites", createSiteRoutes(store, reviewStore, members, userStore));
+app.route("/v1/sites", createSiteRoutes(store, reviewStore, members, userStore, {
+  sitePages,
+  runtimeClient: fetchRuntimeClient(),
+  roastUrl: publicOrigin,
+}));
 
 // The WS URL carries `?projectId=<remote project id>&t=<token>`; the project id
 // is required to resolve the review secret before verifying the token.
@@ -294,6 +301,7 @@ function shutdown(signal: string): void {
       userStore.close();
       members.close();
       invitations.close();
+      sitePages.close();
       store.close();
       closeAdminSessions();
     } finally {
