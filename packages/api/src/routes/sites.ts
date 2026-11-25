@@ -1,12 +1,14 @@
 import { Hono } from "hono";
 import type { ProjectRecord } from "@slopkit/roast-providers";
 import type { ProjectMembers } from "../members.js";
-import type { ProjectStore } from "../projects.js";
-import type { ReviewStore } from "../reviews.js";
+import type { ProjectStore, SiteConfig, SiteRuntime } from "../projects.js";
+import type { ReviewStore, SiteComment, SiteThread } from "../reviews.js";
 import type { UserStore } from "../users.js";
 import { getBearerToken, jsonResponse } from "../review-auth.js";
 import { verifyAgentToken, verifyViewerToken } from "../site-tokens.js";
 import { parseAuthorEmail, type SitePages } from "../site-pages.js";
+import { parseMentions, resolveTarget } from "../site-mentions.js";
+import { deliverMention } from "../site-delivery.js";
 import type { RuntimeClient } from "../runtime-client.js";
 
 const MAX_BODY_LENGTH = 8000;
@@ -42,6 +44,77 @@ export function createSiteRoutes(
   function siteProject(siteId: string): ProjectRecord | null {
     const project = store.get(siteId);
     return project && project.kind === "site" ? project : null;
+  }
+
+  /** The runtime a mention on `pagePath` should start a session on. */
+  function resolveRuntime(config: SiteConfig | null, siteId: string, pagePath: string): SiteRuntime | null {
+    const runtimes = config?.runtimes ?? [];
+    if (runtimes.length === 0) {
+      return null;
+    }
+    if (pagePath === "/") {
+      // The front-page agent is not a registered session, so it runs on the
+      // project's (first) runtime.
+      return runtimes[0] ?? null;
+    }
+    const page = deps.sitePages.get(siteId, pagePath);
+    if (!page?.runtimeHost) {
+      return null;
+    }
+    return runtimes.find((runtime) => runtime.host === page.runtimeHost) ?? null;
+  }
+
+  /**
+   * After a person's comment is stored, start an agent session when it mentions
+   * the page's creating agent. A failure never fails the comment; it is logged
+   * and recorded as a `system` comment on the thread.
+   */
+  async function maybeDeliverMention(
+    project: ProjectRecord,
+    pagePath: string,
+    threadId: string,
+    comment: SiteComment,
+  ): Promise<void> {
+    const config = store.getSiteConfig(project.id);
+    const thread = reviewStore.listPageThreads(project.id, pagePath).find((t) => t.id === threadId);
+    if (!thread) {
+      return;
+    }
+    const mentions = parseMentions(comment.body);
+    if (mentions.length === 0) {
+      return;
+    }
+    const pageAgent = pagePath === "/" ? null : (deps.sitePages.get(project.id, pagePath)?.agent ?? null);
+    const target = resolveTarget(
+      { frontPageAgent: config?.frontPageAgent ?? null, pageAgent },
+      pagePath,
+      mentions,
+    );
+    if (!target) {
+      return;
+    }
+    const runtime = resolveRuntime(config, project.id, pagePath);
+    const result = await deliverMention({
+      site: project,
+      thread,
+      comment,
+      target,
+      config: config ?? { name: project.projectPath },
+      runtime,
+      runtimeClient: deps.runtimeClient,
+      roastUrl: deps.roastUrl,
+    });
+    if (!result) {
+      reviewStore.addPageComment({
+        projectId: project.id,
+        pagePath,
+        parentCommentId: threadId,
+        body: "Could not reach the agent.",
+        authorId: null,
+        authorName: null,
+        authorRole: "system",
+      });
+    }
   }
 
   app.get("/:siteId/me", (c) => {
@@ -170,10 +243,9 @@ export function createSiteRoutes(
         return jsonResponse({ error: "Invalid parent comment" }, 400);
       }
       const threadId = parentCommentId ?? comment.id;
-      return jsonResponse({
-        comment,
-        thread: reviewStore.listPageThreads(project.id, pagePath).find((t) => t.id === threadId),
-      });
+      const thread = reviewStore.listPageThreads(project.id, pagePath).find((t) => t.id === threadId);
+      await maybeDeliverMention(project, pagePath, threadId, comment);
+      return jsonResponse({ comment, thread });
     }
 
     const agent = verifyAgentToken(project.reviewSecret, token);
