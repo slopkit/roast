@@ -20,6 +20,34 @@ stages:
 variables:
   DOCKER_REGISTRY: $CI_REGISTRY_IMAGE
 
+# Rust compilation cache: mr boxington (`mbx`) restores compiler outputs from the
+# cache server on omega (`mbx-cache.techtailors.net`) in namespace
+# `slopkit/roast`, so a dependency is compiled once instead of once per job and
+# runner. `scripts/install-mbx.sh` pins the client (same pin as slopkit/rig).
+#
+# A merge-request pipeline inherits the read-only `slopkit` group variable; only
+# a protected branch with this project's MBX_CACHE_WRITE_TOKEN publishes. A
+# pipeline with neither builds with the local cache.
+.mbx:
+  before_script:
+    - export PATH="$HOME/.local/bin:$PATH"
+    - bash scripts/install-mbx.sh
+    - |
+      if [ -n "${MBX_CACHE_WRITE_TOKEN:-}" ]; then
+        export MBX_REMOTE_TOKEN="$MBX_CACHE_WRITE_TOKEN"
+        export MBX_REMOTE_MODE="read-write"
+      elif [ -n "${MBX_CACHE_TOKEN:-}" ]; then
+        export MBX_REMOTE_TOKEN="$MBX_CACHE_TOKEN"
+        export MBX_REMOTE_MODE="read-only"
+      fi
+      if [ -n "${MBX_REMOTE_TOKEN:-}" ]; then
+        export MBX_REMOTE_URL="https://mbx-cache.techtailors.net"
+        export MBX_REMOTE_NAMESPACE="slopkit/roast"
+        echo "mbx: remote cache $MBX_REMOTE_URL ($MBX_REMOTE_MODE)"
+      else
+        echo "mbx: no cache token in this pipeline; local cache only"
+      fi
+
 test:node:
   stage: test
   image: node:26
@@ -36,6 +64,8 @@ test:rust:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  before_script:
+    - !reference [.mbx, before_script]
   script:
     - |
       set -euo pipefail
@@ -43,10 +73,18 @@ test:rust:
       # rebuilding the whole graph.
       export CARGO_HOME="$HOME/.cache/roast-cargo/home"
       export CARGO_TARGET_DIR="$HOME/.cache/roast-cargo/host"
-      nix --extra-experimental-features 'nix-command flakes' shell \
-        nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc -c bash -c '
+      # The stable release in rust/rust-toolchain.toml, from rev-pinned flakes
+      # (the same ones scripts/build-direct-api-musl.sh uses).
+      nix --extra-experimental-features 'nix-command flakes' shell --impure --expr '
+        let
+          overlay = import (builtins.getFlake "github:oxalica/rust-overlay/67f1944c7c99d8dbb57fa3d83043bc0a92cbcc56");
+          pkgs = import (builtins.getFlake "github:NixOS/nixpkgs/d2f67949798825fe853f7c5d0492b8bf016d3f88") { overlays = [ overlay ]; };
+        in [ pkgs.rust-bin.stable."1.99.1".default pkgs.gcc ]
+      ' -c bash -c '
           set -euo pipefail
-          cargo test --manifest-path rust/Cargo.toml
+          rustc -V
+          mbx --version
+          mbx test --manifest-path rust/Cargo.toml
         '
 
 publish:npm:
@@ -88,6 +126,8 @@ build:direct-api:
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  before_script:
+    - !reference [.mbx, before_script]
   script:
     - chmod +x scripts/build-direct-api-musl.sh
     - scripts/build-direct-api-musl.sh x86_64-unknown-linux-musl dist/roast-direct-api

@@ -10,6 +10,11 @@
 # Rust. Persistent per-target cargo caches on the runner's home volume mean
 # re-runs reuse compiled dependencies instead of rebuilding them.
 #
+# The compiler is the stable release in rust/rust-toolchain.toml, and both
+# flake references are rev-pinned (the same revs slopkit/rig uses) so nothing
+# re-resolves mid-build. With `mbx` on PATH (CI installs it with
+# scripts/install-mbx.sh) compiler outputs come from the shared mbx cache.
+#
 # Usage: scripts/build-direct-api-musl.sh [target] [out]
 set -euo pipefail
 
@@ -34,11 +39,20 @@ mkdir -p "$(dirname "$out")"
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cache/roast-cargo/home}"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/.cache/roast-cargo/$target}"
 
+# `share_out_dir` stays off so rustc keeps Cargo's OUT_DIR instead of one under
+# mbx's cache directory.
+export MBX_SHARE_OUT_DIR=0
+cargo_build="cargo build"
+if command -v mbx >/dev/null 2>&1; then
+  cargo_build="mbx build"
+fi
+echo "compilation cache: $cargo_build"
+
 exec nix --extra-experimental-features 'nix-command flakes' shell --impure --expr '
 let
-  overlay = import (builtins.getFlake "github:oxalica/rust-overlay");
-  pkgs = import (builtins.getFlake "github:NixOS/nixpkgs/nixos-unstable") { overlays = [ overlay ]; };
-  rust = pkgs.rust-bin.stable.latest.default.override {
+  overlay = import (builtins.getFlake "github:oxalica/rust-overlay/67f1944c7c99d8dbb57fa3d83043bc0a92cbcc56");
+  pkgs = import (builtins.getFlake "github:NixOS/nixpkgs/d2f67949798825fe853f7c5d0492b8bf016d3f88") { overlays = [ overlay ]; };
+  rust = pkgs.rust-bin.stable."1.99.1".default.override {
     targets = [ "x86_64-unknown-linux-musl" ];
   };
 in [
@@ -50,6 +64,6 @@ in [
   set -euo pipefail
   export $cc_env=$cc
   export $linker_env=$cc
-  cargo build --manifest-path '$root/rust/Cargo.toml' --release -p roast-direct-api --target '$target'
+  $cargo_build --manifest-path '$root/rust/Cargo.toml' --release -p roast-direct-api --target '$target'
   install -m 0755 '$CARGO_TARGET_DIR/$target/release/roast-direct-api' '$out'
 "
