@@ -3,6 +3,7 @@ include:
     inputs:
       deploy_nix: deploy.nix
       push_root_domain: slopkit.dev
+      environment_url: https://roast.slopkit.dev
 
   - project: "slopkit/agency"
     ref: "main"
@@ -62,7 +63,7 @@ test:node:
   image: node:26
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
   script:
     - npm ci
     - npm test
@@ -72,7 +73,7 @@ test:rust:
   tags: [nix]
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
   before_script:
     - !reference [.mbx, before_script]
   script:
@@ -100,7 +101,7 @@ publish:npm:
   stage: package
   image: node:26
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
   script:
     - npm ci
     - npm run build -w @slopkit/roast-providers
@@ -133,7 +134,7 @@ build:direct-api:
   tags: [nix]
   needs: []
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   before_script:
     - !reference [.mbx, before_script]
@@ -147,23 +148,14 @@ build:direct-api:
       - dist/roast-direct-api
 
 deploy:
-  extends: .push:deploy
+  # The Push component supplies the script, tags, stage, rules and environment.
   needs:
     - test:node
     - test:rust
     - build:direct-api
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  environment:
-    name: production
-    url: https://roast.slopkit.dev
 
 deploy_review:
-  extends: .push:review
   needs:
     - test:node
     - test:rust
     - build:direct-api
-
-stop_review:
-  extends: .push:stop-review
