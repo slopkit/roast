@@ -40,8 +40,12 @@ variables:
 # pipeline with neither builds with the local cache.
 .mbx:
   before_script:
-    - export PATH="$HOME/.local/bin:$PATH"
-    - bash scripts/install-mbx.sh
+    # A pinned path of its own, not $HOME/.local/bin: a checkout that predates
+    # this pin still rewrites that file in place, and starting mbx while it is
+    # being extracted fails with ETXTBSY.
+    - export MBX_BIN_DIR="$(bash scripts/install-mbx.sh --path)"
+    - export PATH="$MBX_BIN_DIR:$PATH"
+    - bash scripts/install-mbx.sh "$MBX_BIN_DIR"
     - |
       if [ -n "${MBX_CACHE_WRITE_TOKEN:-}" ]; then
         export MBX_REMOTE_TOKEN="$MBX_CACHE_WRITE_TOKEN"
