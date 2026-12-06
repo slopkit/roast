@@ -1,3 +1,14 @@
+# The landing page (roast.slopkit.dev/) is an Astro site built with bun.
+FROM oven/bun:1.4-alpine AS landing
+
+WORKDIR /app/landing
+
+COPY landing/package.json landing/bunfig.toml landing/bun.lock ./
+RUN bun install --frozen-lockfile
+
+COPY landing ./
+RUN bun run build
+
 FROM node:26-alpine
 
 WORKDIR /app
@@ -12,7 +23,7 @@ COPY packages/providers packages/providers
 COPY packages/api packages/api
 COPY packages/admin packages/admin
 COPY packages/toolbar packages/toolbar
-COPY packages/landing packages/landing
+COPY --from=landing /app/landing/dist landing/dist
 COPY packages/sample packages/sample
 COPY scripts scripts
 

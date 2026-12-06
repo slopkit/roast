@@ -1,0 +1,379 @@
+---
+import Layout from '@slopkit/brand/Layout.astro';
+import PreviewMock from '../components/PreviewMock.astro';
+
+const embed = `<link rel="stylesheet" href="https://roast.slopkit.dev/toolbar.css">
+<script
+  src="https://roast.slopkit.dev/toolbar/toolbar.js"
+  type="module"
+  data-review-api-url="https://roast.slopkit.dev"
+  data-project-id="291"
+  data-change-request-id="35"
+  data-remote-url="https://gitlab.example.com"
+  data-project-path="group/site"
+  data-review-token="…"
+  data-mode="preview"
+></script>`;
+
+const token = `npm run generate-token -- \\
+  --secret="$VISUAL_REVIEW_SECRET" \\
+  --project-id=291 \\
+  --mr=35`;
+
+const schema = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Roast',
+  applicationCategory: 'DeveloperApplication',
+  operatingSystem: 'Web',
+  url: 'https://roast.slopkit.dev/',
+};
+---
+<Layout description="Roast puts a review toolbar on your preview deploys. Pin comments to elements on the page and submit them to the GitLab merge request.">
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(schema)} />
+
+  <section class="hero sk-wrap">
+    <div class="hero__copy">
+      <h1>Review comments pinned to live previews</h1>
+      <p class="sk-lede">
+        Roast puts a review toolbar on your preview deploys. Click an element, write what is wrong
+        with it, and submit the comments to the GitLab merge request. Check the pipeline, approve
+        and merge from the same panel.
+      </p>
+      <div class="actions">
+        <a class="sk-button sk-button--primary" href="/sample/">Try the sample</a>
+        <a class="sk-button" href="/admin/">Register a project</a>
+      </div>
+      <p class="hero__meta">Pre-alpha. Self-hosted. GitLab merge requests only for now.</p>
+    </div>
+    <PreviewMock />
+  </section>
+
+  <section class="section sk-wrap" id="how" aria-labelledby="how-title">
+    <div class="section__intro">
+      <h2 id="how-title">Review the page, not the diff</h2>
+      <p>
+        Your agents ship a preview with three gradients and a hero that says "Welcome to the
+        future". The diff looks fine. Roast lets you comment on what the page actually shows.
+      </p>
+    </div>
+    <ol class="steps">
+      <li>
+        <h3>Preview deploys</h3>
+        <p>CI mints a token for the merge request and the preview loads the toolbar.</p>
+      </li>
+      <li>
+        <h3>Pin comments</h3>
+        <p>Click an element and write a comment. Drafts stay in the panel until you send them.</p>
+      </li>
+      <li>
+        <h3>Submit to the merge request</h3>
+        <p>The comments land on the merge request with the page and element they point at.</p>
+      </li>
+      <li>
+        <h3>Approve and merge</h3>
+        <p>Watch the pipeline, then approve or merge without leaving the preview.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="section sk-wrap" aria-labelledby="what-title">
+    <div class="section__intro">
+      <h2 id="what-title">What you get</h2>
+    </div>
+    <div class="values">
+      <article class="value">
+        <h3>One script tag</h3>
+        <p>
+          Add it to any HTML preview. The toolbar runs in a shadow DOM, so your CSS and its CSS stay
+          apart, and pins attach to elements on your page.
+        </p>
+      </article>
+      <article class="value">
+        <h3>A review panel on the page</h3>
+        <p>
+          Draft comments, submit them, follow the pipeline, approve or merge. The panel pushes the
+          page aside on wide screens and overlays it on phones.
+        </p>
+      </article>
+      <article class="value">
+        <h3>Projects in an admin</h3>
+        <p>
+          Connect GitLab with OAuth or an access token. Roast keeps tokens encrypted in SQLite and
+          gives you the CI variables, project secrets and a review link for every merge request.
+        </p>
+      </article>
+      <article class="value">
+        <h3>Status labels on the merge request</h3>
+        <p>
+          Roast moves the merge request through <code>changing</code>, <code>ready</code> and
+          <code>approved</code>, so people and CI can see where the review stands.
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section split sk-wrap" id="embed" aria-labelledby="embed-title">
+    <div class="section__intro">
+      <h2 id="embed-title">Add it to a preview</h2>
+      <p>
+        Register the project in the admin, mint a token in CI and add the script to your preview
+        layout. In <code>preview</code> mode the toolbar loads only with a merge request ID.
+      </p>
+      <ul class="checks">
+        <li>HMAC tokens scoped to one merge request, or to production.</li>
+        <li><code>/open/…</code> links open the preview at the page a comment is on.</li>
+        <li>No GitLab account needed to try <a href="/sample/">the sample</a>.</li>
+      </ul>
+    </div>
+    <div class="files">
+      <figure class="file">
+        <figcaption>preview layout</figcaption>
+        <pre><code>{embed}</code></pre>
+      </figure>
+      <figure class="file">
+        <figcaption>CI: mint a review token</figcaption>
+        <pre><code>{token}</code></pre>
+      </figure>
+    </div>
+  </section>
+
+  <section class="close sk-wrap" aria-labelledby="run-title">
+    <div>
+      <h2 id="run-title">Run Roast</h2>
+      <p>
+        Free and open source under the EUPL-1.2. One container serves the API, the admin, the
+        toolbar and this page. Pre-alpha, and in use on SlopKit's own sites.
+      </p>
+    </div>
+    <div class="actions">
+      <a class="sk-button sk-button--primary" href="/admin/">Register a project</a>
+      <a class="sk-button" href="https://github.com/slopkit/roast">Source on GitHub</a>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 3rem;
+    align-items: center;
+    padding-block: clamp(3.5rem, 9vw, 6.5rem) clamp(3rem, 7vw, 5rem);
+  }
+
+  .hero h1 {
+    margin: 0 0 1.25rem;
+    font-size: clamp(2.5rem, 6vw, 4.25rem);
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1;
+  }
+
+  .hero .sk-lede {
+    margin: 0 0 1.75rem;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .hero__meta {
+    margin: 1.25rem 0 0;
+    color: var(--sk-ink-3);
+    font-family: var(--sk-font-mono);
+    font-size: 0.8125rem;
+  }
+
+  @media (max-width: 60rem) {
+    .hero {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .section {
+    padding-block: clamp(3rem, 7vw, 5rem);
+    border-top: 1px solid var(--sk-line);
+  }
+
+  .section__intro h2 {
+    margin: 0 0 1rem;
+    font-size: clamp(1.75rem, 3.5vw, 2.25rem);
+  }
+
+  .section__intro p {
+    max-width: 60ch;
+    margin: 0;
+    color: var(--sk-ink-2);
+  }
+
+  code {
+    font-size: 0.875em;
+  }
+
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 2.5rem 0 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+  }
+
+  .steps li {
+    padding: 1.25rem;
+    border: 1px solid var(--sk-line);
+    border-radius: 12px;
+    counter-increment: step;
+  }
+
+  .steps li::before {
+    content: counter(step);
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-bottom: 0.875rem;
+    border-radius: 50% 50% 50% 0;
+    background: var(--sk-accent);
+    color: #fff;
+    font-size: 0.8125rem;
+    font-weight: 700;
+  }
+
+  .steps h3,
+  .value h3 {
+    margin: 0 0 0.5rem;
+    font-size: 1.125rem;
+  }
+
+  .steps p,
+  .value p {
+    margin: 0;
+    color: var(--sk-ink-2);
+  }
+
+  @media (max-width: 60rem) {
+    .steps {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .values {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-top: 2rem;
+  }
+
+  .value {
+    padding: 1.5rem;
+    border: 1px solid var(--sk-line);
+    border-radius: 12px;
+  }
+
+  @media (max-width: 44rem) {
+    .steps,
+    .values {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: 2rem 4rem;
+    align-items: start;
+  }
+
+  @media (max-width: 60rem) {
+    .split {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .checks {
+    display: grid;
+    gap: 0.625rem;
+    margin: 1.5rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .checks li {
+    position: relative;
+    padding-left: 1.25rem;
+    color: var(--sk-ink-2);
+  }
+
+  .checks li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.6em;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 2px;
+    background: var(--sk-accent);
+  }
+
+  .checks a {
+    color: var(--vk-color-link, var(--sk-accent));
+    text-underline-offset: 0.2em;
+  }
+
+  .files {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .file {
+    margin: 0;
+    min-width: 0;
+  }
+
+  .file figcaption {
+    margin-bottom: 0.375rem;
+    color: var(--sk-ink-3);
+    font-family: var(--sk-font-mono);
+    font-size: 0.75rem;
+  }
+
+  .file pre {
+    margin: 0;
+    overflow-x: auto;
+  }
+
+  .close {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1.5rem 3rem;
+    align-items: center;
+    margin-block: 1rem 2rem;
+    padding: clamp(1.75rem, 4vw, 2.5rem);
+    border: 1px solid var(--sk-line);
+    border-radius: 12px;
+    background: var(--sk-raised);
+  }
+
+  .close h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.75rem;
+  }
+
+  .close p {
+    max-width: 52ch;
+    margin: 0;
+    color: var(--sk-ink-2);
+  }
+
+  @media (max-width: 52rem) {
+    .close {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
