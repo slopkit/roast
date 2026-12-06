@@ -217,21 +217,10 @@ app.route("/viewer", createViewerRoutes(store, userStore, members));
 
 const adminDir = join(repoRoot, "packages/admin");
 const toolbarDir = join(repoRoot, "packages/toolbar");
-const landingDir = join(repoRoot, "packages/landing");
+// The landing page is an Astro site in landing/; this serves its build.
+const landingDir = join(repoRoot, "landing/dist");
 const sampleDir = join(repoRoot, "packages/sample");
 const sampleConfigFile = sampleConfigPath(databasePath);
-
-app.get("/", serveStatic({ root: landingDir, path: "index.html" }));
-app.use(
-  "/landing/*",
-  serveStatic({
-    root: landingDir,
-    rewriteRequestPath: (path) => path.replace(/^\/landing\/?/, "") || "index.html",
-  }),
-);
-app.get("/landing.css", serveStatic({ root: landingDir, path: "landing.css" }));
-app.get("/landing.js", serveStatic({ root: landingDir, path: "landing.js" }));
-app.get("/og-image.png", serveStatic({ root: landingDir, path: "og-image.png" }));
 
 app.use(
   "/admin/*",
@@ -281,6 +270,24 @@ app.get("/sample/config.json", (c) => {
     return c.json(JSON.parse(config));
   } catch {
     return c.json({ error: "Sample config unavailable" }, 503);
+  }
+});
+
+// Everything no route above claims comes from the landing build: /, /brand/,
+// /og-image.png, the icons and sitemap. A directory path serves its
+// index.html; anything else missing gets the site's 404 page.
+app.use(
+  "*",
+  serveStatic({
+    root: landingDir,
+    rewriteRequestPath: (path) => (path.endsWith("/") ? `${path}index.html` : path),
+  }),
+);
+app.notFound((c) => {
+  try {
+    return c.html(readFileSync(join(landingDir, "404.html"), "utf8"), 404);
+  } catch {
+    return c.text("Not found", 404);
   }
 });
 

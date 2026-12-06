@@ -110,8 +110,8 @@ packages/
 ├── providers/  Capability plugins (ReviewProvider is a compatibility shim)
 ├── toolbar/    Embed script (toolbar.js)
 ├── admin/      Admin UI at /admin/
-├── landing/    Marketing site at /
 └── sample/     Demo page at /sample/
+landing/        Landing page at / (Astro + @slopkit/brand; the API serves landing/dist)
 rust/           Direct-agent service (OAuth AS + session API)
 docs/           Deploy, embed, and admin guides
 scripts/        generate-token.mjs, sample seed
