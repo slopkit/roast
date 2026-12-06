@@ -21,4 +21,4 @@ Self-hosted visual review service — embeddable toolbar, Hono API, GitLab integ
 
 ## License
 
-This repo (`slopkit/roast`) is [AGPL-3.0-or-later](../LICENSE). Related Slopkit repos: `slopkit/ui` (MPL-2.0), `slopkit/push` (AGPL-3.0-or-later).
+This repo (`slopkit/roast`) is [EUPL-1.2](../LICENSE), like the other SlopKit repos.

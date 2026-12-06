@@ -119,12 +119,4 @@ scripts/        generate-token.mjs, sample seed
 
 ## License
 
-Slopkit projects use different licenses by repo:
-
-| Project | Repo | License |
-|---|---|---|
-| **Roast** (this repo) | `slopkit/roast` | [AGPL-3.0-or-later](LICENSE) |
-| **Push** (deploy) | `slopkit/push` | AGPL-3.0-or-later |
-| **UI** (Viber Kit) | `slopkit/ui` | MPL-2.0 |
-
-Roast embeds SlopKit UI components from `ui.slopkit.dev`; UI changes are governed by MPL file-level copyleft. Network use of a modified Roast deployment triggers AGPL source-sharing obligations.
+[EUPL-1.2](LICENSE). Other SlopKit projects (`slopkit/push`, `slopkit/ui`) use the same licence.
