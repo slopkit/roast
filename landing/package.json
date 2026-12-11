@@ -10,7 +10,7 @@
     "og": "slopkit-render"
   },
   "dependencies": {
-    "@slopkit/brand": "^0.1.1",
+    "@slopkit/brand": "^0.2.0",
     "astro": "^7.4.14"
   }
 }

@@ -5,7 +5,7 @@
     "": {
       "name": "slopkit-roast-landing",
       "dependencies": {
-        "@slopkit/brand": "^0.1.1",
+        "@slopkit/brand": "^0.2.0",
         "astro": "^7.4.14",
       },
     },
@@ -203,7 +203,7 @@
 
     "@shikijs/vscode-textmate": ["@shikijs/vscode-textmate@10.1.0", "", {}, "sha512-cVBuhDQjBZaNMTwBquYfPydrUP+E3hE6oYGasx8h6ZrODIM7/r+gxLDXdd66oszbrggZHEntdE6j+5gYIVyMWQ=="],
 
-    "@slopkit/brand": ["@slopkit/brand@0.1.1", "https://gitlab.techtailors.net/api/v4/projects/299/packages/npm/@slopkit/brand/-/@slopkit/brand-0.1.1.tgz", { "dependencies": { "@astrojs/sitemap": "^3.7.7" }, "peerDependencies": { "astro": ">=7.4" }, "bin": { "slopkit-audit": "bin/audit.ts", "slopkit-render": "bin/render.ts" } }, "sha1-FTwRzwROg454kV5Dov4IjQUHYTI="],
+    "@slopkit/brand": ["@slopkit/brand@0.2.0", "https://gitlab.techtailors.net/api/v4/projects/299/packages/npm/@slopkit/brand/-/@slopkit/brand-0.2.0.tgz", { "dependencies": { "@astrojs/sitemap": "^3.7.7" }, "peerDependencies": { "astro": ">=7.4" }, "bin": { "slopkit-audit": "bin/audit.ts", "slopkit-render": "bin/render.ts" } }, "sha1-LnGODXMCS9urub8boU0Jk8FzsH0="],
 
     "@tybys/wasm-util": ["@tybys/wasm-util@0.10.5", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA=="],
 
