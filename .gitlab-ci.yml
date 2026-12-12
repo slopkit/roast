@@ -11,12 +11,12 @@ include:
       node_image: "node:26"
       agency_ref: "main"
       agency_project: "slopkit/agency"
-stages:
-  - sync
-  - test
-  - package
-  - deploy
-  - maintenance
+# No `stages:` here. The agency template included above declares the stage order
+# for every enrolled project (`sync` … `deploy`, `integration`, `maintenance`),
+# and a project's own list overrides it. Declaring a shorter list here leaves the
+# template's scheduled jobs (`kit:guardian-review`, `kit:janitor-review`, …) in a
+# stage that does not exist, which makes the whole config invalid and stops
+# GitLab from creating any pipeline at all.
 
 variables:
   DOCKER_REGISTRY: $CI_REGISTRY_IMAGE
