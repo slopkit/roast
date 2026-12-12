@@ -67,9 +67,19 @@ variables:
         echo "mbx: no cache token in this pipeline; local cache only"
       fi
 
+# Node 26 from the nixpkgs revision test:rust pins, on the NixOS shell runners.
+# In the node:26 image on the Kubernetes runner these jobs shared omega's four
+# cores with GitLab itself and took 14-30 min; here the suite runs in seconds
+# and npm's cache stays on the runner.
+.node:
+  tags: [nix]
+  before_script:
+    - export PATH="$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths 'github:NixOS/nixpkgs/d2f67949798825fe853f7c5d0492b8bf016d3f88#nodejs_26')/bin:$PATH"
+    - node --version
+
 test:node:
+  extends: .node
   stage: test
-  image: node:26
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
@@ -107,8 +117,8 @@ test:rust:
         '
 
 publish:npm:
+  extends: .node
   stage: package
-  image: node:26
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
   script:
