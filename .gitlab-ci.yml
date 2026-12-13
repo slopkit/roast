@@ -17,20 +17,21 @@ include:
       node_image: "node:26"
       agency_ref: "main"
       agency_project: "slopkit/agency"
-# Mirrors templates/gitlab-ci/agentic.yml in slopkit/agency. It stays only
-# because this file includes that template from `main`; delete it once the
-# template's list is on `main` and the pipeline proves the inheritance.
-stages:
-  - sync
-  - check
-  - test
-  - build
-  - package
-  - publish
-  - release
-  - deploy
-  - integration
-  - maintenance
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # A branch with an open merge request already gets the MR pipeline.
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+default:
+  interruptible: true
+  retry:
+    max: 2
+    when: [runner_system_failure, scheduler_failure]
 
 variables:
   DOCKER_REGISTRY: $CI_REGISTRY_IMAGE
@@ -51,21 +52,7 @@ variables:
     - export MBX_BIN_DIR="$(bash scripts/install-mbx.sh --path)"
     - export PATH="$MBX_BIN_DIR:$PATH"
     - bash scripts/install-mbx.sh "$MBX_BIN_DIR"
-    - |
-      if [ -n "${MBX_CACHE_WRITE_TOKEN:-}" ]; then
-        export MBX_REMOTE_TOKEN="$MBX_CACHE_WRITE_TOKEN"
-        export MBX_REMOTE_MODE="read-write"
-      elif [ -n "${MBX_CACHE_TOKEN:-}" ]; then
-        export MBX_REMOTE_TOKEN="$MBX_CACHE_TOKEN"
-        export MBX_REMOTE_MODE="read-only"
-      fi
-      if [ -n "${MBX_REMOTE_TOKEN:-}" ]; then
-        export MBX_REMOTE_URL="https://mbx-cache.techtailors.net"
-        export MBX_REMOTE_NAMESPACE="slopkit/roast"
-        echo "mbx: remote cache $MBX_REMOTE_URL ($MBX_REMOTE_MODE)"
-      else
-        echo "mbx: no cache token in this pipeline; local cache only"
-      fi
+    - . scripts/ci/mbx-env.sh slopkit/roast
 
 # Node 26 from the nixpkgs revision test:rust pins, on the NixOS shell runners.
 # In the node:26 image on the Kubernetes runner these jobs shared omega's four
@@ -96,54 +83,19 @@ test:rust:
   before_script:
     - !reference [.mbx, before_script]
   script:
-    - |
-      set -euo pipefail
-      # Persistent host cargo caches: re-runs reuse compiled deps instead of
-      # rebuilding the whole graph.
-      export CARGO_HOME="$HOME/.cache/roast-cargo/home"
-      export CARGO_TARGET_DIR="$HOME/.cache/roast-cargo/host"
-      # The stable release in rust/rust-toolchain.toml, from rev-pinned flakes
-      # (the same ones scripts/build-direct-api-musl.sh uses).
-      nix --extra-experimental-features 'nix-command flakes' shell --impure --expr '
-        let
-          overlay = import (builtins.getFlake "github:oxalica/rust-overlay/67f1944c7c99d8dbb57fa3d83043bc0a92cbcc56");
-          pkgs = import (builtins.getFlake "github:NixOS/nixpkgs/d2f67949798825fe853f7c5d0492b8bf016d3f88") { overlays = [ overlay ]; };
-        in [ pkgs.rust-bin.stable."1.99.1".default pkgs.gcc ]
-      ' -c bash -c '
-          set -euo pipefail
-          rustc -V
-          mbx --version
-          mbx test --manifest-path rust/Cargo.toml
-        '
+    - bash scripts/ci/test-rust.sh
 
 publish:npm:
   extends: .node
   stage: package
+  interruptible: false
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
   script:
     - npm ci
     - npm run build -w @slopkit/roast-providers
     - npm run build -w @slopkit/roast-mcp
-    - |
-      set -euo pipefail
-      REGISTRY="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/npm/"
-      npm config set "@slopkit:registry" "$REGISTRY" --location=project
-      npm config set "//${REGISTRY#https://}:_authToken" "$CI_JOB_TOKEN" --location=project
-      base=$(node -e "console.log(require('./packages/providers/package.json').version)")
-      version="${base}-dev.${CI_PIPELINE_IID}"
-      publish() {
-        if out=$(npm publish --registry "$REGISTRY" --tag dev 2>&1); then
-          printf '%s\n' "$out"
-        elif printf '%s\n' "$out" | grep -qi "cannot publish over"; then
-          echo "already published"
-        else
-          printf '%s\n' "$out"
-          exit 1
-        fi
-      }
-      ( cd packages/providers && npm version "$version" --no-git-tag-version --allow-same-version && publish )
-      ( cd packages/mcp && npm pkg set "dependencies.@slopkit/roast-providers=$version" && npm version "$version" --no-git-tag-version --allow-same-version && publish )
+    - bash scripts/ci/publish-npm-dev.sh
 
 # Cross-compile the Rust direct-agent service once, with a persistent cargo
 # cache, and hand the static binary to the Docker image. The image just copies
