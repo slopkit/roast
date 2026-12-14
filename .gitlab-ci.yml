@@ -1,8 +1,14 @@
 include:
+  # Lighthouse budget for the landing page in landing/ (≥95 in every category).
+  - project: slopkit/site
+    ref: main
+    file: /ci/audit.yml
+
   - component: $CI_SERVER_FQDN/slopkit/push/deploy@main
     inputs:
       deploy_nix: deploy.nix
       push_root_domain: slopkit.dev
+      environment_url: https://roast.slopkit.dev
 
   - project: "slopkit/agency"
     ref: "main"
@@ -11,22 +17,59 @@ include:
       node_image: "node:26"
       agency_ref: "main"
       agency_project: "slopkit/agency"
-# No `stages:` here. The agency template included above declares the stage order
-# for every enrolled project (`sync` … `deploy`, `integration`, `maintenance`),
-# and a project's own list overrides it. Declaring a shorter list here leaves the
-# template's scheduled jobs (`kit:guardian-review`, `kit:janitor-review`, …) in a
-# stage that does not exist, which makes the whole config invalid and stops
-# GitLab from creating any pipeline at all.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # A branch with an open merge request already gets the MR pipeline.
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+default:
+  interruptible: true
+  retry:
+    max: 2
+    when: [runner_system_failure, scheduler_failure]
 
 variables:
   DOCKER_REGISTRY: $CI_REGISTRY_IMAGE
 
+# Rust compilation cache: mr boxington (`mbx`) restores compiler outputs from the
+# cache server on omega (`mbx-cache.techtailors.net`) in namespace
+# `slopkit/roast`, so a dependency is compiled once instead of once per job and
+# runner. `scripts/install-mbx.sh` pins the client (same pin as slopkit/rig).
+#
+# A merge-request pipeline inherits the read-only `slopkit` group variable; only
+# a protected branch with this project's MBX_CACHE_WRITE_TOKEN publishes. A
+# pipeline with neither builds with the local cache.
+.mbx:
+  before_script:
+    # A pinned path of its own, not $HOME/.local/bin: a checkout that predates
+    # this pin still rewrites that file in place, and starting mbx while it is
+    # being extracted fails with ETXTBSY.
+    - export MBX_BIN_DIR="$(bash scripts/install-mbx.sh --path)"
+    - export PATH="$MBX_BIN_DIR:$PATH"
+    - bash scripts/install-mbx.sh "$MBX_BIN_DIR"
+    - . scripts/ci/mbx-env.sh slopkit/roast
+
+# Node 26 from the nixpkgs revision test:rust pins, on the NixOS shell runners.
+# In the node:26 image on the Kubernetes runner these jobs shared omega's four
+# cores with GitLab itself and took 14-30 min; here the suite runs in seconds
+# and npm's cache stays on the runner.
+.node:
+  tags: [nix]
+  before_script:
+    - export PATH="$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths 'github:NixOS/nixpkgs/d2f67949798825fe853f7c5d0492b8bf016d3f88#nodejs_26')/bin:$PATH"
+    - node --version
+
 test:node:
+  extends: .node
   stage: test
-  image: node:26
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
   script:
     - npm ci
     - npm test
@@ -36,48 +79,23 @@ test:rust:
   tags: [nix]
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
+  before_script:
+    - !reference [.mbx, before_script]
   script:
-    - |
-      set -euo pipefail
-      # Persistent host cargo caches: re-runs reuse compiled deps instead of
-      # rebuilding the whole graph.
-      export CARGO_HOME="$HOME/.cache/roast-cargo/home"
-      export CARGO_TARGET_DIR="$HOME/.cache/roast-cargo/host"
-      nix --extra-experimental-features 'nix-command flakes' shell \
-        nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc -c bash -c '
-          set -euo pipefail
-          cargo test --manifest-path rust/Cargo.toml
-        '
+    - bash scripts/ci/test-rust.sh
 
 publish:npm:
+  extends: .node
   stage: package
-  image: node:26
+  interruptible: false
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
   script:
     - npm ci
     - npm run build -w @slopkit/roast-providers
     - npm run build -w @slopkit/roast-mcp
-    - |
-      set -euo pipefail
-      REGISTRY="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/npm/"
-      npm config set "@slopkit:registry" "$REGISTRY" --location=project
-      npm config set "//${REGISTRY#https://}:_authToken" "$CI_JOB_TOKEN" --location=project
-      base=$(node -e "console.log(require('./packages/providers/package.json').version)")
-      version="${base}-dev.${CI_PIPELINE_IID}"
-      publish() {
-        if out=$(npm publish --registry "$REGISTRY" --tag dev 2>&1); then
-          printf '%s\n' "$out"
-        elif printf '%s\n' "$out" | grep -qi "cannot publish over"; then
-          echo "already published"
-        else
-          printf '%s\n' "$out"
-          exit 1
-        fi
-      }
-      ( cd packages/providers && npm version "$version" --no-git-tag-version --allow-same-version && publish )
-      ( cd packages/mcp && npm pkg set "dependencies.@slopkit/roast-providers=$version" && npm version "$version" --no-git-tag-version --allow-same-version && publish )
+    - bash scripts/ci/publish-npm-dev.sh
 
 # Cross-compile the Rust direct-agent service once, with a persistent cargo
 # cache, and hand the static binary to the Docker image. The image just copies
@@ -87,8 +105,10 @@ build:direct-api:
   tags: [nix]
   needs: []
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  before_script:
+    - !reference [.mbx, before_script]
   script:
     - chmod +x scripts/build-direct-api-musl.sh
     - scripts/build-direct-api-musl.sh x86_64-unknown-linux-musl dist/roast-direct-api
@@ -99,23 +119,18 @@ build:direct-api:
       - dist/roast-direct-api
 
 deploy:
-  extends: .push:deploy
+  # The Push component supplies the script, tags, stage, rules and environment.
   needs:
     - test:node
     - test:rust
     - build:direct-api
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  environment:
-    name: production
-    url: https://roast.slopkit.dev
 
 deploy_review:
-  extends: .push:review
   needs:
     - test:node
     - test:rust
     - build:direct-api
 
-stop_review:
-  extends: .push:stop-review
+audit:
+  variables:
+    SLOPKIT_AUDIT_DIR: landing

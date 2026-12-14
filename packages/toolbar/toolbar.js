@@ -1,5 +1,6 @@
 import { bootstrapReviewShell } from "./review-shell.js";
 import { bootstrapDirectShell, readDirectConfig } from "./direct-shell.js";
+import { bootstrapPageShell, readPageConfig } from "./page-shell.js";
 import { applyDeepLinkToScript, findToolbarScript } from "./deep-link.js";
 
 const script = findToolbarScript();
@@ -10,6 +11,10 @@ if (script) {
     // button) can call open() immediately; calls made before the dock is built
     // are queued, and a loading state shows until the chat connects.
     globalThis.SlopKitRoast = bootstrapDirectShell(readDirectConfig(script));
+  } else if ((script.dataset.mode || "") === "page") {
+    // Page mode exposes a synchronous controller too, so gawk can call
+    // setPage(path) on every route change without waiting for the kit.
+    globalThis.SlopKitRoast = bootstrapPageShell(readPageConfig(script));
   } else {
     bootstrapReviewShell(script).catch((error) => {
       console.error("[slopkit-roast] Failed to start:", error);

@@ -1,0 +1,3 @@
+# @slopkit/brand is published to the slopkit/site package registry on GitLab.
+[install.scopes]
+"@slopkit" = "https://gitlab.techtailors.net/api/v4/projects/slopkit%2Fsite/packages/npm/"

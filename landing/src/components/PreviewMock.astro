@@ -1,0 +1,294 @@
+---
+/**
+ * The landing page's one illustration: a preview deploy with the Roast
+ * toolbar loaded. Three comments are pinned to elements on the page and wait
+ * in the review panel as drafts, ready to submit to the merge request.
+ */
+const drafts = [
+  { n: 1, el: 'h1.hero', text: 'Third gradient on this hero. Pick one.' },
+  { n: 2, el: '.card:nth-child(2)', text: 'Card copy says "Lorem ipsum".' },
+  { n: 3, el: 'footer a', text: 'Link goes to localhost:3000.' },
+];
+---
+<figure class="mock">
+  <div class="mock__frame" aria-hidden="true">
+    <div class="mock__chrome">
+      <span class="mock__dots"><span></span><span></span><span></span></span>
+      <span class="mock__url">preview-42.example.com/about</span>
+      <span class="mock__mr">MR !42</span>
+    </div>
+    <div class="mock__body">
+      <div class="mock__page">
+        <div class="mock__nav"></div>
+        <div class="mock__hero"><span>Welcome to the future</span></div>
+        <div class="mock__cards">
+          <div></div>
+          <div class="is-flagged"></div>
+          <div></div>
+        </div>
+        <div class="mock__foot"></div>
+        <span class="mock__pin mock__pin--1">1</span>
+        <span class="mock__pin mock__pin--2">2</span>
+        <span class="mock__pin mock__pin--3">3</span>
+      </div>
+      <div class="mock__panel">
+        <div class="mock__panel-head">
+          <span>Roast</span>
+          <span class="mock__count">3 drafts</span>
+        </div>
+        <ol class="mock__drafts">
+          {drafts.map((d) => (
+            <li>
+              <span class="mock__badge">{d.n}</span>
+              <span class="mock__draft">
+                <code>{d.el}</code>
+                {d.text}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <span class="mock__submit">Submit 3 comments</span>
+      </div>
+    </div>
+  </div>
+  <figcaption>
+    Three comments pinned to a preview deploy, waiting as drafts. Submit sends them to merge
+    request !42.
+  </figcaption>
+</figure>
+
+<style>
+  .mock {
+    margin: 0;
+    min-width: 0;
+  }
+
+  .mock__frame {
+    overflow: hidden;
+    border: 1px solid var(--sk-line);
+    border-radius: 14px;
+    background: var(--sk-ground);
+    box-shadow: 0 24px 48px -28px rgb(15 23 42 / 0.35);
+  }
+
+  .mock__chrome {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.625rem 0.875rem;
+    border-bottom: 1px solid var(--sk-line);
+    background: var(--sk-raised);
+    font-family: var(--sk-font-mono);
+    font-size: 0.75rem;
+  }
+
+  .mock__dots {
+    display: flex;
+    gap: 0.3rem;
+  }
+
+  .mock__dots span {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: var(--sk-line);
+  }
+
+  .mock__url {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--sk-line);
+    border-radius: 6px;
+    background: var(--sk-ground);
+    color: var(--sk-ink-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mock__mr {
+    color: var(--sk-ink-2);
+    white-space: nowrap;
+  }
+
+  .mock__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 15rem);
+    min-height: 19rem;
+  }
+
+  .mock__page {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 0.75rem;
+    padding: 1.125rem;
+  }
+
+  .mock__nav {
+    width: 55%;
+    height: 0.625rem;
+    border-radius: 999px;
+    background: var(--sk-raised);
+  }
+
+  .mock__hero {
+    display: flex;
+    align-items: end;
+    height: 5.5rem;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--sk-line);
+    border-radius: 10px;
+    background: linear-gradient(120deg, #f0abfc55, #93c5fd55 50%, #fde04755);
+    color: var(--sk-ink-2);
+    font-size: 0.8125rem;
+    font-style: italic;
+  }
+
+  .mock__cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .mock__cards div {
+    height: 3.25rem;
+    border: 1px solid var(--sk-line);
+    border-radius: 8px;
+    background: var(--sk-raised);
+  }
+
+  .mock__cards .is-flagged,
+  .mock__hero {
+    outline: 2px dashed var(--sk-accent);
+    outline-offset: 2px;
+  }
+
+  .mock__foot {
+    width: 35%;
+    height: 0.5rem;
+    margin-top: 0.75rem;
+    border-radius: 999px;
+    background: var(--sk-raised);
+  }
+
+  .mock__pin,
+  .mock__badge {
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50% 50% 50% 0;
+    background: var(--sk-accent);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .mock__pin {
+    position: absolute;
+    box-shadow: 0 0 0 3px var(--sk-ground);
+  }
+
+  .mock__pin--1 {
+    top: 2.5rem;
+    left: 62%;
+  }
+
+  .mock__pin--2 {
+    top: 8.75rem;
+    left: 46%;
+  }
+
+  .mock__pin--3 {
+    top: 12.25rem;
+    left: 30%;
+  }
+
+  .mock__panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.875rem;
+    border-left: 1px solid var(--sk-line);
+    background: var(--sk-raised);
+  }
+
+  .mock__panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 700;
+  }
+
+  .mock__count {
+    color: var(--sk-ink-2);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+
+  .mock__drafts {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .mock__drafts li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.5rem;
+    padding: 0.5rem;
+    border: 1px solid var(--sk-line);
+    border-radius: 8px;
+    background: var(--sk-ground);
+    font-size: 0.75rem;
+    line-height: 1.4;
+  }
+
+  .mock__badge {
+    width: 1.25rem;
+    height: 1.25rem;
+    font-size: 0.6875rem;
+  }
+
+  .mock__draft code {
+    display: block;
+    overflow: hidden;
+    color: var(--sk-ink-2);
+    font-size: 0.6875rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mock__submit {
+    margin-top: auto;
+    padding: 0.5rem;
+    border-radius: 8px;
+    background: var(--sk-accent);
+    color: #fff;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  figcaption {
+    margin-top: 0.75rem;
+    color: var(--sk-ink-2);
+    font-size: 0.875rem;
+  }
+
+  @media (max-width: 36rem) {
+    .mock__body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .mock__panel {
+      border-top: 1px solid var(--sk-line);
+      border-left: 0;
+    }
+  }
+</style>

@@ -148,3 +148,71 @@ export function createApiClient(config, options = {}) {
     },
   };
 }
+
+/**
+ * API client for a roast *site* (page comments). The viewer token is read
+ * through `getToken` on every call, so a sign-in that happens after the client
+ * is created takes effect without rebuilding it.
+ */
+export function createSiteApiClient(config, options = {}) {
+  const base = (config.roastUrl || config.apiUrl || "").replace(/\/$/, "");
+  const siteId = config.siteId || "";
+  const getToken = options.getToken || (() => config.token || "");
+
+  async function request(path, { method = "GET", body, token } = {}) {
+    const bearer = token ?? getToken();
+    const headers = {};
+    if (bearer) headers.Authorization = `Bearer ${bearer}`;
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const response = await fetch(`${base}${path}`, { method, headers, body });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || `Request failed (${response.status})`);
+    }
+    return data;
+  }
+
+  return {
+    listThreads(pagePath) {
+      return request(
+        `/v1/sites/${encodeURIComponent(siteId)}/threads?path=${encodeURIComponent(pagePath || "/")}`,
+      );
+    },
+    me() {
+      return request(`/v1/sites/${encodeURIComponent(siteId)}/me`);
+    },
+    addComment({ pagePath, body, selector, parentCommentId, uploadIds } = {}) {
+      return request(`/v1/sites/${encodeURIComponent(siteId)}/comments`, {
+        method: "POST",
+        body: JSON.stringify({ pagePath, body, selector, parentCommentId, uploadIds }),
+      });
+    },
+    resolveThread(threadId) {
+      return request(`/v1/sites/${encodeURIComponent(siteId)}/threads/${encodeURIComponent(threadId)}/resolve`, {
+        method: "POST",
+      });
+    },
+    reopenThread(threadId) {
+      return request(`/v1/sites/${encodeURIComponent(siteId)}/threads/${encodeURIComponent(threadId)}/reopen`, {
+        method: "POST",
+      });
+    },
+    async upload(file) {
+      const form = new FormData();
+      form.append("file", file);
+      const bearer = getToken();
+      const headers = {};
+      if (bearer) headers.Authorization = `Bearer ${bearer}`;
+      const response = await fetch(`${base}/v1/sites/${encodeURIComponent(siteId)}/uploads`, {
+        method: "POST",
+        headers,
+        body: form,
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || `Request failed (${response.status})`);
+      }
+      return data;
+    },
+  };
+}

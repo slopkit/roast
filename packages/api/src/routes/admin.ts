@@ -15,7 +15,10 @@ import {
 import type { ProjectStore } from "../projects.js";
 import { jsonResponse } from "../review-auth.js";
 import type { UserStore } from "../users.js";
+import type { ProjectMembers } from "../members.js";
+import { InvitationError, type Invitations } from "../invitations.js";
 import { generateConnectorToken } from "../crypto.js";
+import { createSiteToken } from "../site-tokens.js";
 import { buildReviewOpenPath } from "../review-link.js";
 import { publicOriginFromRequest } from "../request-origin.js";
 import {
@@ -35,13 +38,20 @@ function requestOrigin(c: Context): string {
   return publicOriginFromRequest(c.req.url, (name) => c.req.header(name));
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/"/g, "&quot;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 }
+
+function siteNameForProject(store: ProjectStore, projectId: string): string {
+  const project = store.get(projectId);
+  return store.getSiteConfig(projectId)?.name ?? project?.projectPath ?? projectId;
+}
+
+export { siteNameForProject };
 
 function styledOAuthRedirect(c: Context, targetUrl: string, message: string, detail = "Please wait…") {
   const safeUrl = escapeHtml(targetUrl);
@@ -130,6 +140,21 @@ function gitlabOAuthRedirectUri(c: Context): string {
   return `${requestOrigin(c)}${gitlabOAuthCallbackPath()}`;
 }
 
+/**
+ * Only internal invite and viewer paths may be used as a post-OAuth return
+ * target, so a crafted `returnTo` cannot turn the callback into an open
+ * redirect.
+ */
+function sanitizeReturnTo(value: string): string | null {
+  if (!value.startsWith("/") || value.startsWith("//")) {
+    return null;
+  }
+  if (!value.startsWith("/admin/invite/") && !value.startsWith("/viewer/")) {
+    return null;
+  }
+  return value;
+}
+
 interface SettingsField {
   required?: boolean;
   secret?: boolean;
@@ -211,6 +236,8 @@ function validatePluginRef(
 export function createAdminRoutes(
   store: ProjectStore,
   userStore: UserStore,
+  members: ProjectMembers,
+  invitations: Invitations,
   options: { signupDisabled?: boolean } = {},
 ) {
   const app = new Hono();
@@ -231,7 +258,8 @@ export function createAdminRoutes(
     }
 
     const remoteUrl = normalizeGitLabUrl(String(c.req.query("remoteUrl") || defaultGitLabUrl()));
-    const state = createOAuthState("", remoteUrl, "auth");
+    const returnTo = sanitizeReturnTo(String(c.req.query("returnTo") || ""));
+    const state = createOAuthState("", remoteUrl, "auth", returnTo ?? undefined);
     const redirectUri = gitlabOAuthRedirectUri(c);
     const authorizeUrl = buildGitLabAuthorizeUrl(remoteUrl, redirectUri, state);
     return styledOAuthRedirect(
@@ -315,6 +343,65 @@ export function createAdminRoutes(
     return c.json({ ok: true }, 200, { "Cache-Control": "no-store" });
   });
 
+  app.post("/invitations/:token/signup", async (c) => {
+    const token = c.req.param("token");
+    const invitation = invitations.peekInvitation(token);
+    if (!invitation) {
+      return jsonResponse({ error: "Invitation is invalid, used, or expired" }, 409);
+    }
+    const body = await c.req
+      .json<{ email?: string; name?: string; password?: string }>()
+      .catch(() => ({} as { email?: string; name?: string; password?: string }));
+    try {
+      // A valid invitation lets a person sign up even when signup is disabled.
+      const user = await userStore.create({
+        email: body.email || "",
+        name: body.name,
+        password: body.password || "",
+      });
+      const sessionId = createAdminSession(user.id);
+      setAdminSessionCookie(c, sessionId);
+      invitations.acceptInvitation(token, user.id);
+      return c.json(
+        { ok: true, siteName: siteNameForProject(store, invitation.projectId) },
+        200,
+        { "Cache-Control": "no-store" },
+      );
+    } catch (error) {
+      if (error instanceof InvitationError) {
+        return jsonResponse({ error: error.message }, 409);
+      }
+      const message = error instanceof Error ? error.message : "Signup failed";
+      return jsonResponse({ error: message }, 400);
+    }
+  });
+
+  app.post("/invitations/:token/login", async (c) => {
+    const token = c.req.param("token");
+    const invitation = invitations.peekInvitation(token);
+    if (!invitation) {
+      return jsonResponse({ error: "Invitation is invalid, used, or expired" }, 409);
+    }
+    const body = await c.req
+      .json<{ email?: string; password?: string }>()
+      .catch(() => ({} as { email?: string; password?: string }));
+    const email = (body.email || "").trim().toLowerCase();
+    const password = body.password || "";
+
+    const user = userStore.getByEmail(email);
+    if (!user || !(await userStore.verifyPassword(user, password))) {
+      return jsonResponse({ error: "Invalid email or password" }, 401);
+    }
+    const sessionId = createAdminSession(user.id);
+    setAdminSessionCookie(c, sessionId);
+    invitations.acceptInvitation(token, user.id);
+    return c.json(
+      { ok: true, siteName: siteNameForProject(store, invitation.projectId) },
+      200,
+      { "Cache-Control": "no-store" },
+    );
+  });
+
   app.get("/gitlab/oauth/callback", async (c) => {
     if (!isGitLabOAuthConfigured()) {
       return adminRedirect(c, "/admin/?gitlab_oauth=error&message=GitLab+OAuth+is+not+configured");
@@ -363,7 +450,7 @@ export function createAdminRoutes(
 
         const sessionId = createAdminSession(user.id);
         setAdminSessionCookie(c, sessionId);
-        return styledAdminReturn(c, "/admin/", "Signed in with GitLab");
+        return styledAdminReturn(c, oauthState.returnTo ?? "/admin/", "Signed in with GitLab");
       }
 
       storePendingOAuthToken(oauthState.userId, access_token, oauthState.remoteUrl);
@@ -729,6 +816,369 @@ export function createAdminRoutes(
         previewError: message,
       });
     }
+  });
+
+  interface SiteBody {
+    id?: string;
+    name?: string;
+    allowedOrigins?: unknown;
+    frontPageAgent?: string;
+    repoUrl?: string;
+    pushUrl?: string;
+    runtimes?: Array<{ host?: string; url?: string; token?: string }>;
+    pushToken?: string;
+  }
+
+  function siteConfigFromBody(body: SiteBody) {
+    return {
+      name: String(body.name ?? ""),
+      frontPageAgent: body.frontPageAgent || undefined,
+      repoUrl: body.repoUrl || undefined,
+      pushUrl: body.pushUrl || undefined,
+      runtimes: Array.isArray(body.runtimes)
+        ? body.runtimes
+            .filter((runtime) => runtime && runtime.host)
+            .map((runtime) => ({
+              host: String(runtime.host),
+              url: String(runtime.url ?? ""),
+              token: runtime.token || undefined,
+            }))
+        : undefined,
+      pushToken: body.pushToken || undefined,
+    };
+  }
+
+  app.post("/sites", async (c) => {
+    const userId = sessionUserIdFromContext(c)!;
+    const body = await c.req.json<SiteBody>();
+    const id = String(body.id ?? "").trim();
+    if (!id) {
+      return jsonResponse({ error: "id is required" }, 400);
+    }
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id)) {
+      return jsonResponse({ error: "id must be a slug of letters, digits, _ and -" }, 400);
+    }
+    if (!String(body.name ?? "").trim()) {
+      return jsonResponse({ error: "name is required" }, 400);
+    }
+
+    const { token, hash } = createSiteToken();
+    try {
+      const project = store.createSite(
+        {
+          id,
+          allowedOrigins: Array.isArray(body.allowedOrigins)
+            ? body.allowedOrigins.map(String)
+            : [],
+          siteTokenHash: hash,
+          config: siteConfigFromBody(body),
+        },
+        userId,
+      );
+      return jsonResponse({ ok: true, id: project.id, siteToken: token });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Create failed";
+      return jsonResponse({ error: message }, 400);
+    }
+  });
+
+  app.get("/sites/:id", (c) => {
+    const userId = sessionUserIdFromContext(c)!;
+    const id = c.req.param("id");
+    const project = store.get(id, userId);
+    if (!project || project.kind !== "site") {
+      return jsonResponse({ error: "Site not found" }, 404);
+    }
+    const config = store.getSiteConfigRedacted(id);
+    return jsonResponse({
+      ok: true,
+      site: { id, allowedOrigins: project.allowedOrigins, ...config },
+    });
+  });
+
+  app.patch("/sites/:id", async (c) => {
+    const userId = sessionUserIdFromContext(c)!;
+    const id = c.req.param("id");
+    const body = await c.req.json<SiteBody>();
+    const updated = store.updateSite(
+      id,
+      {
+        name: body.name ? String(body.name) : undefined,
+        allowedOrigins: Array.isArray(body.allowedOrigins)
+          ? body.allowedOrigins.map(String)
+          : undefined,
+        config: {
+          name: body.name ? String(body.name) : undefined,
+          frontPageAgent: body.frontPageAgent || undefined,
+          repoUrl: body.repoUrl || undefined,
+          pushUrl: body.pushUrl || undefined,
+          runtimes: Array.isArray(body.runtimes)
+            ? body.runtimes
+                .filter((runtime) => runtime && runtime.host)
+                .map((runtime) => ({
+                  host: String(runtime.host),
+                  url: String(runtime.url ?? ""),
+                  token: runtime.token || undefined,
+                }))
+            : undefined,
+          pushToken: body.pushToken || undefined,
+        },
+      },
+      userId,
+    );
+    if (!updated) {
+      return jsonResponse({ error: "Site not found" }, 404);
+    }
+    const redacted = store.getSiteConfigRedacted(id);
+    return jsonResponse({
+      ok: true,
+      site: { id, allowedOrigins: updated.allowedOrigins, ...redacted },
+    });
+  });
+
+  function projectAdminOrError(
+    c: Context,
+    id: string,
+  ): { ok: true; userId: string } | { ok: false; status: number; error: string } {
+    const userId = sessionUserIdFromContext(c)!;
+    const project = store.get(id);
+    if (!project) {
+      return { ok: false, status: 404, error: "Project not found" };
+    }
+    if (members.get(id, userId) !== "admin") {
+      return { ok: false, status: 403, error: "Forbidden" };
+    }
+    return { ok: true, userId };
+  }
+
+  app.post("/projects/:id/invitations", async (c) => {
+    const id = c.req.param("id");
+    const auth = projectAdminOrError(c, id);
+    if (!auth.ok) {
+      return jsonResponse({ error: auth.error }, auth.status);
+    }
+    const body = await c.req.json<{ role?: unknown }>().catch(() => ({} as { role?: unknown }));
+    const role = body.role;
+    if (role !== "admin" && role !== "commenter") {
+      return jsonResponse({ error: "role must be admin or commenter" }, 400);
+    }
+    const { url } = invitations.createInvitation(id, role, auth.userId, {
+      baseUrl: requestOrigin(c),
+    });
+    return jsonResponse({ ok: true, url });
+  });
+
+  app.get("/projects/:id/members", (c) => {
+    const id = c.req.param("id");
+    const auth = projectAdminOrError(c, id);
+    if (!auth.ok) {
+      return jsonResponse({ error: auth.error }, auth.status);
+    }
+    return jsonResponse({ ok: true, members: members.list(id) });
+  });
+
+  app.delete("/projects/:id/members/:userId", (c) => {
+    const id = c.req.param("id");
+    const targetUserId = c.req.param("userId");
+    const auth = projectAdminOrError(c, id);
+    if (!auth.ok) {
+      return jsonResponse({ error: auth.error }, auth.status);
+    }
+    if (members.get(id, targetUserId) === "admin") {
+      const admins = members.list(id).filter((member) => member.role === "admin");
+      if (admins.length <= 1) {
+        return jsonResponse({ error: "Cannot remove the last admin" }, 400);
+      }
+    }
+    members.remove(id, targetUserId);
+    return jsonResponse({ ok: true });
+  });
+
+  app.post("/invitations/:token/accept", (c) => {
+    const userId = sessionUserIdFromContext(c)!;
+    const token = c.req.param("token");
+    try {
+      const result = invitations.acceptInvitation(token, userId);
+      return jsonResponse({ ok: true, projectId: result.projectId, role: result.role });
+    } catch (error) {
+      if (error instanceof InvitationError) {
+        return jsonResponse({ error: error.message }, 409);
+      }
+      throw error;
+    }
+  });
+
+  return app;
+}
+
+/** Shared auth form fields, reused by the invitation page and the viewer popup. */
+export function renderSignInFields(gitlabHref: string | null): string {
+  return `
+      <label>Email
+        <input type="email" name="email" required autocomplete="email" placeholder="you@company.com">
+      </label>
+      <label>Password
+        <input type="password" name="password" required autocomplete="current-password" minlength="8">
+      </label>
+      <button type="submit" class="btn primary">Sign in</button>
+      ${gitlabHref ? `<a class="btn gitlab" href="${escapeHtml(gitlabHref)}">Continue with GitLab</a>` : ""}
+      <p class="error" id="signin-error" hidden></p>`;
+}
+
+function renderSignUpFields(gitlabHref: string | null): string {
+  return `
+      <label>Email
+        <input type="email" name="email" required autocomplete="email" placeholder="you@company.com">
+      </label>
+      <label>Password
+        <input type="password" name="password" required autocomplete="new-password" minlength="8">
+      </label>
+      <label>Confirm password
+        <input type="password" name="confirmPassword" required autocomplete="new-password" minlength="8">
+      </label>
+      <button type="submit" class="btn primary">Create account</button>
+      ${gitlabHref ? `<a class="btn gitlab" href="${escapeHtml(gitlabHref)}">Continue with GitLab</a>` : ""}
+      <p class="error" id="signup-error" hidden></p>`;
+}
+
+export const AUTH_PAGE_CSS = `
+    html, body { margin: 0; min-height: 100vh; background: #0a0c10; color: #e8e8ec; font-family: system-ui, sans-serif; }
+    body { display: flex; align-items: center; justify-content: center; padding: 2rem; }
+    .card { width: min(24rem, 100%); padding: 2rem 2.25rem; border-radius: 1rem; border: 1px solid #252a36; background: #12151c; box-shadow: 0 24px 48px -12px rgba(0,0,0,0.7); }
+    h1 { margin: 0 0 0.5rem; font-size: 1.25rem; font-weight: 600; }
+    .lede { margin: 0 0 1.5rem; color: #8b92a0; line-height: 1.5; font-size: 0.875rem; }
+    label { display: block; margin-bottom: 0.75rem; font-size: 0.875rem; color: #aab0bc; }
+    input { display: block; width: 100%; margin-top: 0.3rem; padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #2a3040; background: #0a0c10; color: #e8e8ec; box-sizing: border-box; }
+    .btn { display: inline-block; margin-top: 0.5rem; padding: 0.625rem 1rem; border-radius: 8px; border: 0; text-decoration: none; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+    .btn.primary { background: #ea580c; color: #fff; }
+    .btn.gitlab { background: #2a3040; color: #e8e8ec; margin-left: 0.5rem; }
+    .error { color: #fca5a5; font-size: 0.875rem; margin: 0.75rem 0 0; }
+    .tabs { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; }
+    .tabs button { flex: 1; padding: 0.5rem; border-radius: 8px; border: 1px solid #252a36; background: transparent; color: #8b92a0; cursor: pointer; }
+    .tabs button.active { background: #1f2430; color: #e8e8ec; }
+`;
+
+export function authPageShell(title: string, body: string): string {
+  return `<!DOCTYPE html>
+<html lang="en" data-vk-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(title)}</title>
+  <style>${AUTH_PAGE_CSS}</style>
+</head>
+<body>
+  <div class="card">${body}</div>
+</body>
+</html>`;
+}
+
+function renderInviteErrorPage(): string {
+  return authPageShell(
+    "Invitation unavailable",
+    `<h1>Invitation unavailable</h1>
+     <p class="lede">This invitation link is invalid, has already been used, or has expired. Ask a project admin for a new one.</p>`,
+  );
+}
+
+function renderInviteSuccessPage(siteName: string): string {
+  return authPageShell(
+    "Invitation accepted",
+    `<h1>You can now comment on ${escapeHtml(siteName || "this site")}</h1>
+     <p class="lede">Head back to ${escapeHtml(siteName || "the site")} and reload the comments to start a thread.</p>`,
+  );
+}
+
+function renderInvitePage(token: string, siteName: string, gitlabHref: string | null): string {
+  const body = `
+    <h1>Join ${escapeHtml(siteName || "this site")}</h1>
+    <p class="lede">Sign in or create an account to start commenting.</p>
+    <div class="tabs">
+      <button type="button" data-tab="signin" class="active">Sign in</button>
+      <button type="button" data-tab="signup">Sign up</button>
+    </div>
+    <form id="signin-form">${renderSignInFields(gitlabHref)}</form>
+    <form id="signup-form" hidden>${renderSignUpFields(gitlabHref)}</form>`;
+  return authPageShell(
+    `Join ${siteName || "this site"}`,
+    `${body}
+  <script>
+    var TOKEN = ${JSON.stringify(token)};
+    var signin = document.getElementById("signin-form");
+    var signup = document.getElementById("signup-form");
+    document.querySelectorAll("[data-tab]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var isSignup = button.dataset.tab === "signup";
+        document.querySelectorAll("[data-tab]").forEach(function (b) { b.classList.toggle("active", b === button); });
+        signin.hidden = isSignup;
+        signup.hidden = !isSignup;
+      });
+    });
+    signin.addEventListener("submit", submit("login", "signin-error", signin));
+    signup.addEventListener("submit", submit("signup", "signup-error", signup));
+    function submit(kind, errorId, form) {
+      return async function (event) {
+        event.preventDefault();
+        var fd = new FormData(form);
+        var err = document.getElementById(errorId);
+        err.hidden = true;
+        var payload = { email: fd.get("email"), password: fd.get("password") };
+        if (kind === "signup") {
+          if (fd.get("password") !== fd.get("confirmPassword")) {
+            err.textContent = "Passwords do not match.";
+            err.hidden = false;
+            return;
+          }
+        }
+        var res = await fetch("/admin/api/invitations/" + encodeURIComponent(TOKEN) + "/" + kind, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok) {
+          err.textContent = data.error || "Something went wrong.";
+          err.hidden = false;
+          return;
+        }
+        location.href = "/admin/invite/success?site=" + encodeURIComponent(data.siteName || "");
+      };
+    }
+  </script>`,
+  );
+}
+
+export function createInviteRoutes(store: ProjectStore, invitations: Invitations) {
+  const app = new Hono();
+
+  app.get("/success", (c) => {
+    return c.html(renderInviteSuccessPage(String(c.req.query("site") || "")), 200);
+  });
+
+  app.get("/:token", (c) => {
+    const token = c.req.param("token");
+    const invitation = invitations.peekInvitation(token);
+    const siteName = invitation ? siteNameForProject(store, invitation.projectId) : "";
+
+    // Already signed in: accept the invitation and land on the success page.
+    const sessionUserId = getSessionUserId(getCookie(c, SESSION_COOKIE));
+    if (invitation && sessionUserId) {
+      try {
+        invitations.acceptInvitation(token, sessionUserId);
+        return c.redirect(`/admin/invite/success?site=${encodeURIComponent(siteName)}`, 302);
+      } catch {
+        // Fall through to the error page for a stale invitation.
+      }
+    }
+
+    if (!invitation) {
+      return c.html(renderInviteErrorPage(), 200);
+    }
+
+    const gitlabHref = isGitLabOAuthConfigured()
+      ? `/admin/api/gitlab/oauth/auth/start?returnTo=${encodeURIComponent(`/admin/invite/${token}`)}`
+      : null;
+    return c.html(renderInvitePage(token, siteName, gitlabHref), 200);
   });
 
   return app;

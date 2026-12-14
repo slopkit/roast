@@ -1,5 +1,22 @@
 const PREFIX = "slopkit-roast";
 
+// The page-mode viewer token lives in module memory only. It is never written
+// to browser storage, so a sign-in on one page never leaks to another tab or
+// survives a reload.
+let viewerToken = "";
+
+export function setViewerToken(token) {
+  viewerToken = token || "";
+}
+
+export function getViewerToken() {
+  return viewerToken;
+}
+
+export function clearViewerToken() {
+  viewerToken = "";
+}
+
 export function storageKeys(projectId, changeRequestId, sessionId = "") {
   const sessionSuffix = sessionId ? `:${sessionId}` : "";
   const base = `${PREFIX}:${projectId}:${changeRequestId || "production"}${sessionSuffix}`;

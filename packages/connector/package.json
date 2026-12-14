@@ -1,7 +1,7 @@
 {
   "name": "@slopkit/roast-connector",
   "version": "0.1.0",
-  "license": "AGPL-3.0-or-later",
+  "license": "EUPL-1.2",
   "type": "module",
   "bin": { "roast-connector": "./dist/cli.js" },
   "main": "./dist/index.js",
