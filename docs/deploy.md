@@ -125,9 +125,11 @@ resolve the current build; see [embed](embed.md).
 
 `packages/admin` ships as plain files, and `/admin/` is served from that
 directory. The page's inline `data-kit-base` script resolves the UI kit base
-(`data-kit-base` → `__SLOPKIT_UI_BASE__` → `SLOPKIT_UI_BASE` →
-`https://ui.slopkit.dev/`) and publishes it as `globalThis.__SLOPKIT_UI_BASE__`.
-`admin.js` imports the kit from that base as an absolute URL.
+(`data-kit-base` → `__SLOPKIT_UI_BASE__` → `https://ui.slopkit.dev/`) and
+publishes it as `globalThis.__SLOPKIT_UI_BASE__`. The page is static, so
+`SLOPKIT_UI_BASE` from the environment does not reach it; that variable serves
+the `/open/...` launcher and the other server-rendered pages. `admin.js` imports
+the kit from that base as an absolute URL.
 
 Do not load the kit through an import map here. A bare `@slopkit/vk-all.js`
 specifier needs a map, and a browser ignores a map that is added after a module
