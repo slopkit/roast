@@ -9,3 +9,9 @@ data/sample-config.json
 .idea/
 .cursor/hooks/state
 rust/target/
+
+# Protector: generated, never committed. Committed: .protector/stack.nix,
+# flake.nix, flake.lock, expect.nix, proofs/, metrics/.
+/.protector/build
+/.protector/cache
+/.protector/reports
