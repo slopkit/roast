@@ -6,6 +6,7 @@ parent: review-token-and-admin-lockdown
 spec: review-token-and-admin-lockdown
 source_mr_iid: 1
 split_from_mr_iid: 1
+mr_iid: 22
 ---
 # Review API honors project origins, scopes MR listing, and secures the admin cookie
 
