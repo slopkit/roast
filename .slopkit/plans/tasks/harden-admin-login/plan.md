@@ -6,6 +6,7 @@ parent: review-token-and-admin-lockdown
 spec: review-token-and-admin-lockdown
 source_mr_iid: 1
 split_from_mr_iid: 1
+mr_iid: 21
 ---
 # Admin login is rate-limited and the GitLab OAuth token stays on the server
 
