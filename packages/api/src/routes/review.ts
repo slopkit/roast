@@ -18,6 +18,7 @@ import {
   jsonResponse,
   metaFromBody,
   resolveReviewContext,
+  tokenSeesChangeRequest,
 } from "../review-auth.js";
 import type { ReviewContext } from "../review-auth.js";
 import { derivePhase } from "../services/phase.js";
@@ -684,7 +685,10 @@ export function createReviewRoutes(
     const missing = requireHost(plugins);
     if (missing) return missing;
     const items = await plugins.host!.list();
-    return jsonResponse({ ok: true, items });
+    return jsonResponse({
+      ok: true,
+      items: items.filter((item) => tokenSeesChangeRequest(ctx.auth, item.mrIid)),
+    });
   });
 
   app.get("/mrs", async (c) => {
@@ -698,7 +702,10 @@ export function createReviewRoutes(
     const missing = requireHost(plugins);
     if (missing) return missing;
     const items = await plugins.host!.list();
-    return jsonResponse({ ok: true, items });
+    return jsonResponse({
+      ok: true,
+      items: items.filter((item) => tokenSeesChangeRequest(ctx.auth, item.mrIid)),
+    });
   });
 
   app.get("/drafts", async (c) => {
@@ -855,7 +862,10 @@ export function createReviewRoutes(
     if ("error" in ctx) {
       return jsonResponse({ error: ctx.error }, ctx.status);
     }
-    const reviews = reviewStore.listReviews(ctx.project.id).map(reviewToWire);
+    const reviews = reviewStore
+      .listReviews(ctx.project.id)
+      .filter((review) => tokenSeesChangeRequest(ctx.auth, review.changeRequestId))
+      .map(reviewToWire);
     return jsonResponse({ ok: true, reviews });
   });
 
@@ -868,6 +878,9 @@ export function createReviewRoutes(
     const review = reviewStore.getReview(c.req.param("id"));
     if (!review || review.projectId !== ctx.project.id) {
       return jsonResponse({ error: "Review not found" }, 404);
+    }
+    if (!tokenSeesChangeRequest(ctx.auth, review.changeRequestId)) {
+      return jsonResponse({ error: "Token does not match change request" }, 403);
     }
     await reconcileInbound(pluginsFor(ctx), reviewStore, review).catch(() => []);
     return jsonResponse({

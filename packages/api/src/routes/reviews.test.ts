@@ -1,8 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Hono } from "hono";
-import { issueChangeRequestToken, type ProjectRecord } from "@slopkit/roast-providers";
+import {
+  issueChangeRequestToken,
+  issueProductionBootstrapToken,
+  type ProjectRecord,
+} from "@slopkit/roast-providers";
 import { createReviewRoutes } from "./review.js";
+import { tokenSeesChangeRequest } from "../review-auth.js";
 import { ReviewStore } from "../reviews.js";
 
 const project: ProjectRecord = {
@@ -180,4 +185,97 @@ test("host-less issue-token returns 409 without creating a review", async () => 
   assert.equal(list.status, 200);
   const body = (await list.json()) as { reviews: unknown[] };
   assert.equal(body.reviews.length, 0);
+});
+
+test("MR-scoped token lists only its own change request; bootstrap token lists all", async () => {
+  const reviewStore = new ReviewStore(":memory:");
+  const items = [
+    { mrIid: "41", branch: "b41", title: "Forty one", mrUrl: "https://gitlab.example.com/mr/41", previewUrl: null, previewStatus: null, deployed: false },
+    { mrIid: "42", branch: "b42", title: "Forty two", mrUrl: "https://gitlab.example.com/mr/42", previewUrl: null, previewStatus: null, deployed: false },
+    { mrIid: "43", branch: "b43", title: "Forty three", mrUrl: "https://gitlab.example.com/mr/43", previewUrl: null, previewStatus: null, deployed: false },
+  ];
+  const app = appWithPlugins(reviewStore, () => ({
+    sinks: [],
+    host: {
+      list: async () => items,
+      approve: async () => ({}),
+      merge: async () => ({}),
+      create: async () => ({}),
+    },
+  }));
+  const scoped = issueChangeRequestToken("secret", "291", "42");
+  const bootstrap = issueProductionBootstrapToken("secret", "291");
+
+  for (const path of ["/v1/mrs?projectId=291", "/v1/change-requests?projectId=291"]) {
+    const limited = await app.request(path, { headers: { Authorization: `Bearer ${scoped}` } });
+    assert.equal(limited.status, 200);
+    const limitedBody = (await limited.json()) as { items: Array<{ mrIid: string; title: string }> };
+    assert.deepEqual(limitedBody.items.map((item) => item.mrIid), ["42"]);
+    assert.equal(limitedBody.items[0].title, "Forty two");
+
+    const full = await app.request(path, { headers: { Authorization: `Bearer ${bootstrap}` } });
+    assert.equal(full.status, 200);
+    const fullBody = (await full.json()) as { items: Array<{ mrIid: string }> };
+    assert.deepEqual(fullBody.items.map((item) => item.mrIid), ["41", "42", "43"]);
+  }
+});
+
+test("MR-scoped token lists and reads only its own stored review", async () => {
+  const reviewStore = new ReviewStore(":memory:");
+  const review41 = reviewStore.upsertReview({ projectId: "p1", changeRequestId: "41", title: "Forty one" });
+  const review42 = reviewStore.upsertReview({ projectId: "p1", changeRequestId: "42", title: "Forty two" });
+  const review43 = reviewStore.upsertReview({ projectId: "p1", changeRequestId: "43", title: "Forty three" });
+  const app = appWithPlugins(reviewStore, () => ({ sinks: [] }));
+  const scoped = issueChangeRequestToken("secret", "291", "42");
+  const bootstrap = issueProductionBootstrapToken("secret", "291");
+
+  const limitedList = await app.request("/v1/reviews?projectId=291", {
+    headers: { Authorization: `Bearer ${scoped}` },
+  });
+  assert.equal(limitedList.status, 200);
+  const limitedBody = (await limitedList.json()) as {
+    reviews: Array<{ id: string; changeRequestId: string }>;
+  };
+  assert.deepEqual(limitedBody.reviews.map((review) => review.changeRequestId), ["42"]);
+
+  const hidden = await app.request(`/v1/reviews/${review43.id}?projectId=291`, {
+    headers: { Authorization: `Bearer ${scoped}` },
+  });
+  assert.equal(hidden.status, 403);
+  const hiddenBody = (await hidden.json()) as { error: string; review?: unknown };
+  assert.equal(hiddenBody.review, undefined);
+
+  const visible = await app.request(`/v1/reviews/${review42.id}?projectId=291`, {
+    headers: { Authorization: `Bearer ${scoped}` },
+  });
+  assert.equal(visible.status, 200);
+  assert.equal(((await visible.json()) as { review: { id: string } }).review.id, review42.id);
+
+  const fullList = await app.request("/v1/reviews?projectId=291", {
+    headers: { Authorization: `Bearer ${bootstrap}` },
+  });
+  const fullBody = (await fullList.json()) as {
+    reviews: Array<{ id: string; changeRequestId: string }>;
+  };
+  assert.deepEqual(
+    fullBody.reviews.map((review) => review.changeRequestId).sort(),
+    ["41", "42", "43"],
+  );
+
+  for (const review of [review41, review43]) {
+    const read = await app.request(`/v1/reviews/${review.id}?projectId=291`, {
+      headers: { Authorization: `Bearer ${bootstrap}` },
+    });
+    assert.equal(read.status, 200);
+  }
+});
+
+test("change request ids compare as strings", () => {
+  const scoped = { pid: "291", mr: "42", exp: Math.floor(Date.now() / 1000) + 60 };
+  assert.equal(tokenSeesChangeRequest(scoped, 42), true);
+  assert.equal(tokenSeesChangeRequest(scoped, "42"), true);
+  assert.equal(tokenSeesChangeRequest(scoped, "43"), false);
+  assert.equal(tokenSeesChangeRequest(scoped, null), false);
+  const bootstrap = { pid: "291", scope: "production", exp: Math.floor(Date.now() / 1000) + 60 };
+  assert.equal(tokenSeesChangeRequest(bootstrap, "43"), true);
 });
