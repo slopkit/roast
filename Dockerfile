@@ -11,6 +11,10 @@ RUN bun run build
 
 FROM node:26-alpine
 
+# roast-direct-api verifies TLS against the system CA bundle
+# (rustls-platform-verifier) and cannot build its HTTP client without one.
+RUN apk add --no-cache ca-certificates
+
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
