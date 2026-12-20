@@ -1,0 +1,588 @@
+import test, { afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createAdminRoutes } from "./admin.js";
+import { createAdminSession, SESSION_COOKIE } from "../admin-auth.js";
+import { Invitations } from "../invitations.js";
+import { ProjectMembers } from "../members.js";
+import { ProjectStore } from "../projects.js";
+import { UserStore } from "../users.js";
+import {
+  resetGitLabOAuthState,
+  storePendingOAuthToken,
+} from "../gitlab-oauth.js";
+import type { AuthRateLimitConfig } from "../auth-rate-limit.js";
+
+const KEY = "test-encryption-key";
+
+afterEach(() => {
+  resetGitLabOAuthState();
+});
+
+function makeApp(authRateLimit?: AuthRateLimitConfig) {
+  const dir = mkdtempSync(join(tmpdir(), "roast-admin-hardening-"));
+  const path = join(dir, "test.db");
+  const store = new ProjectStore(path, KEY);
+  const userStore = new UserStore(path);
+  const members = new ProjectMembers(path);
+  const invitations = new Invitations(path, members);
+  const app = createAdminRoutes(store, userStore, members, invitations, {
+    authRateLimit,
+  });
+  return { app, store, userStore, members, invitations };
+}
+
+function sessionHeaders(userId: string): Record<string, string> {
+  const session = createAdminSession(userId);
+  return { Cookie: `${SESSION_COOKIE}=${session}` };
+}
+
+function postJson(
+  app: ReturnType<typeof makeApp>["app"],
+  path: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+) {
+  return app.request(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
+function installGitLabStub(remoteUrl: string, accessToken: string) {
+  const original = globalThis.fetch;
+  const calls: Array<{ url: string; authorization: string }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url =
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const headers = new Headers(init?.headers);
+    const authorization = headers.get("authorization") || "";
+    calls.push({ url, authorization });
+
+    if (url === `${remoteUrl}/oauth/token`) {
+      return new Response(JSON.stringify({ access_token: accessToken }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (url.startsWith(`${remoteUrl}/api/v4/projects?`)) {
+      return new Response(
+        JSON.stringify([
+          { id: 42, path_with_namespace: "group/site", name: "Site" },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url === `${remoteUrl}/api/v4/projects/42`) {
+      return new Response(
+        JSON.stringify({ id: 42, path_with_namespace: "group/site" }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url === `${remoteUrl}/api/v4/projects/999`) {
+      return new Response("not found", { status: 404 });
+    }
+    return new Response("unexpected request", { status: 500 });
+  }) as typeof fetch;
+
+  return {
+    calls,
+    restore() {
+      globalThis.fetch = original;
+    },
+  };
+}
+
+async function withOAuthEnv(fn: () => Promise<void>) {
+  const previousId = process.env.GITLAB_OAUTH_CLIENT_ID;
+  const previousSecret = process.env.GITLAB_OAUTH_CLIENT_SECRET;
+  process.env.GITLAB_OAUTH_CLIENT_ID = "client-id";
+  process.env.GITLAB_OAUTH_CLIENT_SECRET = "client-secret";
+  try {
+    await fn();
+  } finally {
+    if (previousId === undefined) delete process.env.GITLAB_OAUTH_CLIENT_ID;
+    else process.env.GITLAB_OAUTH_CLIENT_ID = previousId;
+    if (previousSecret === undefined) delete process.env.GITLAB_OAUTH_CLIENT_SECRET;
+    else process.env.GITLAB_OAUTH_CLIENT_SECRET = previousSecret;
+    resetGitLabOAuthState();
+  }
+}
+
+test("failed logins past the limit return 429 until the window passes, even with the right password", async () => {
+  let clock = 1_000_000;
+  const fixture = makeApp({ maxFailures: 3, windowMs: 60_000, now: () => clock });
+  await fixture.userStore.create({
+    email: "admin@example.com",
+    name: "Admin",
+    password: "password123",
+  });
+
+  const login = (password: string, headers?: Record<string, string>) =>
+    postJson(
+      fixture.app,
+      "/login",
+      { email: "admin@example.com", password },
+      headers,
+    );
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const response = await login("wrong-password");
+    assert.equal(response.status, 401);
+  }
+
+  const blocked = await login("password123");
+  assert.equal(blocked.status, 429);
+  const retryAfter = Number(blocked.headers.get("Retry-After"));
+  assert.ok(Number.isInteger(retryAfter) && retryAfter >= 1 && retryAfter <= 60);
+  const blockedBody = (await blocked.json()) as { error: string };
+  assert.match(blockedBody.error, /too many/i);
+
+  clock += 60_000;
+  const afterWindow = await login("password123");
+  assert.equal(afterWindow.status, 200);
+});
+
+test("a successful login clears the failed-attempt streak", async () => {
+  let clock = 2_000_000;
+  const fixture = makeApp({ maxFailures: 3, windowMs: 60_000, now: () => clock });
+  await fixture.userStore.create({
+    email: "admin@example.com",
+    name: "Admin",
+    password: "password123",
+  });
+
+  const login = (password: string) =>
+    postJson(fixture.app, "/login", { email: "admin@example.com", password });
+
+  assert.equal((await login("wrong-password")).status, 401);
+  assert.equal((await login("wrong-password")).status, 401);
+  assert.equal((await login("password123")).status, 200);
+
+  // Without the reset, the third failure below would already be a 429.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    assert.equal((await login("wrong-password")).status, 401);
+  }
+  assert.equal((await login("password123")).status, 429);
+});
+
+test("proxy clients are counted separately and a forged forwarding header cannot lift a lockout", async () => {
+  const fixture = makeApp({ maxFailures: 2, windowMs: 60_000 });
+  await fixture.userStore.create({
+    email: "alice@example.com",
+    name: "Alice",
+    password: "password123",
+  });
+  await fixture.userStore.create({
+    email: "bob@example.com",
+    name: "Bob",
+    password: "password123",
+  });
+
+  const login = (email: string, password: string, forwardedFor: string) =>
+    postJson(
+      fixture.app,
+      "/login",
+      { email, password },
+      { "X-Forwarded-For": forwardedFor },
+    );
+
+  assert.equal((await login("alice@example.com", "wrong-password", "203.0.113.10")).status, 401);
+  assert.equal((await login("alice@example.com", "wrong-password", "203.0.113.10")).status, 401);
+  assert.equal((await login("alice@example.com", "password123", "203.0.113.10")).status, 429);
+
+  // A second client behind the same proxy is unaffected.
+  assert.equal((await login("bob@example.com", "wrong-password", "203.0.113.20")).status, 401);
+  assert.equal((await login("bob@example.com", "password123", "203.0.113.20")).status, 200);
+
+  // A forged fresh header does not reset the limited account.
+  assert.equal((await login("alice@example.com", "password123", "198.51.100.77")).status, 429);
+  // A prepended forged entry is ignored in favour of the proxy-appended address.
+  assert.equal(
+    (await login("alice@example.com", "password123", "198.51.100.77, 203.0.113.10")).status,
+    429,
+  );
+});
+
+test("signup failures from one client are throttled while another client can still sign up", async () => {
+  const fixture = makeApp({ maxFailures: 2, windowMs: 60_000 });
+  await fixture.userStore.create({
+    email: "taken@example.com",
+    name: "Taken",
+    password: "password123",
+  });
+
+  const signup = (email: string, forwardedFor: string) =>
+    postJson(
+      fixture.app,
+      "/signup",
+      { email, name: "New", password: "password123" },
+      { "X-Forwarded-For": forwardedFor },
+    );
+
+  assert.equal((await signup("taken@example.com", "203.0.113.30")).status, 400);
+  assert.equal((await signup("taken@example.com", "203.0.113.30")).status, 400);
+
+  const throttled = await signup("fresh@example.com", "203.0.113.30");
+  assert.equal(throttled.status, 429);
+  assert.ok(Number(throttled.headers.get("Retry-After")) >= 1);
+  assert.match(((await throttled.json()) as { error: string }).error, /too many/i);
+
+  const otherClient = await signup("other@example.com", "203.0.113.31");
+  assert.equal(otherClient.status, 200);
+  assert.ok(fixture.userStore.getByEmail("other@example.com"));
+});
+
+test("invitation signup failures are throttled and a valid invitation within the limit still creates an account", async () => {
+  const allowed = makeApp({ maxFailures: 3, windowMs: 60_000 });
+  const site = allowed.store.createSite(
+    { id: "quickpage", allowedOrigins: [], siteTokenHash: "hash", config: { name: "Quickpage" } },
+    "owner-1",
+  );
+  const invitation = allowed.invitations.createInvitation(site.id, "commenter", "owner-1");
+  const invitationSignup = (app: ReturnType<typeof makeApp>["app"], token: string, body: unknown, forwardedFor: string) =>
+    postJson(app, `/invitations/${token}/signup`, body, { "X-Forwarded-For": forwardedFor });
+
+  const firstFailure = await invitationSignup(
+    allowed.app,
+    invitation.token,
+    { email: "newbie@example.com", name: "Newbie", password: "short" },
+    "203.0.113.40",
+  );
+  assert.equal(firstFailure.status, 400);
+
+  const success = await invitationSignup(
+    allowed.app,
+    invitation.token,
+    { email: "newbie@example.com", name: "Newbie", password: "password123" },
+    "203.0.113.40",
+  );
+  assert.equal(success.status, 200);
+  assert.ok(allowed.userStore.getByEmail("newbie@example.com"));
+
+  const blocked = makeApp({ maxFailures: 2, windowMs: 60_000 });
+  const blockedSite = blocked.store.createSite(
+    { id: "quickpage", allowedOrigins: [], siteTokenHash: "hash", config: { name: "Quickpage" } },
+    "owner-1",
+  );
+  const blockedInvitation = blocked.invitations.createInvitation(
+    blockedSite.id,
+    "commenter",
+    "owner-1",
+  );
+  await blocked.userStore.create({
+    email: "exists@example.com",
+    name: "Exists",
+    password: "password123",
+  });
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const failed = await invitationSignup(
+      blocked.app,
+      blockedInvitation.token,
+      { email: "exists@example.com", name: "Exists", password: "password123" },
+      "203.0.113.41",
+    );
+    assert.equal(failed.status, 400);
+  }
+  const throttled = await invitationSignup(
+    blocked.app,
+    blockedInvitation.token,
+    { email: "blocked@example.com", name: "Blocked", password: "password123" },
+    "203.0.113.41",
+  );
+  assert.equal(throttled.status, 429);
+  assert.ok(Number(throttled.headers.get("Retry-After")) >= 1);
+});
+
+test("invitation login is throttled like the main login", async () => {
+  const fixture = makeApp({ maxFailures: 2, windowMs: 60_000 });
+  const site = fixture.store.createSite(
+    { id: "quickpage", allowedOrigins: [], siteTokenHash: "hash", config: { name: "Quickpage" } },
+    "owner-1",
+  );
+  const invitation = fixture.invitations.createInvitation(site.id, "commenter", "owner-1");
+  await fixture.userStore.create({
+    email: "existing@example.com",
+    name: "Existing",
+    password: "password123",
+  });
+
+  const login = (password: string) =>
+    postJson(fixture.app, `/invitations/${invitation.token}/login`, {
+      email: "existing@example.com",
+      password,
+    });
+
+  assert.equal((await login("wrong-password")).status, 401);
+  assert.equal((await login("wrong-password")).status, 401);
+  const blocked = await login("password123");
+  assert.equal(blocked.status, 429);
+  assert.ok(Number(blocked.headers.get("Retry-After")) >= 1);
+});
+
+test("GitLab OAuth connect, project listing, and creation keep the access token on the server", async () => {
+  await withOAuthEnv(async () => {
+    const fixture = makeApp();
+    const user = await fixture.userStore.create({
+      email: "owner@example.com",
+      name: "Owner",
+      password: "password123",
+    });
+    const headers = sessionHeaders(user.id);
+    const remoteUrl = "https://gitlab.stub.test";
+    const rawToken = "raw-oauth-token-123";
+    const stub = installGitLabStub(remoteUrl, rawToken);
+
+    try {
+      const start = await fixture.app.request(
+        `/gitlab/oauth/start?remoteUrl=${encodeURIComponent(remoteUrl)}`,
+        { headers },
+      );
+      assert.equal(start.status, 200);
+      const startHtml = await start.text();
+      assert.equal(startHtml.includes(rawToken), false);
+      const replaceMatch = /location\.replace\(("[^"]+")\)/.exec(startHtml);
+      assert.ok(replaceMatch);
+      const authorizeUrl = JSON.parse(replaceMatch[1]) as string;
+      const state = new URL(authorizeUrl).searchParams.get("state");
+      assert.ok(state);
+
+      const callback = await fixture.app.request(
+        `/gitlab/oauth/callback?code=test-code&state=${encodeURIComponent(state)}`,
+      );
+      assert.equal(callback.status, 200);
+      const callbackText = await callback.text();
+      assert.equal(callbackText.includes(rawToken), false);
+      assert.match(callbackText, /gitlab_oauth=connected/);
+
+      const statusResponse = await fixture.app.request("/gitlab/oauth/token", { headers });
+      const statusText = await statusResponse.text();
+      assert.equal(statusText.includes(rawToken), false);
+      const statusBody = JSON.parse(statusText) as Record<string, unknown>;
+      assert.equal(statusBody.connected, true);
+      assert.equal(statusBody.remoteUrl, remoteUrl);
+      assert.equal("accessToken" in statusBody, false);
+
+      const listResponse = await postJson(
+        fixture.app,
+        "/gitlab/projects",
+        { remoteUrl },
+        headers,
+      );
+      const listText = await listResponse.text();
+      assert.equal(listResponse.status, 200);
+      assert.equal(listText.includes(rawToken), false);
+      const listBody = JSON.parse(listText) as {
+        ok: boolean;
+        projects: Array<{ id: number; path_with_namespace: string }>;
+      };
+      assert.equal(listBody.projects.length, 1);
+      assert.equal(listBody.projects[0].path_with_namespace, "group/site");
+
+      const createResponse = await postJson(
+        fixture.app,
+        "/projects",
+        { remoteUrl, remoteProjectId: "42", projectPath: "group/site" },
+        headers,
+      );
+      const createText = await createResponse.text();
+      assert.equal(createResponse.status, 200);
+      assert.equal(createText.includes(rawToken), false);
+      const createBody = JSON.parse(createText) as { project: { id: string } };
+      const stored = fixture.store.get(createBody.project.id);
+      assert.equal(stored?.accessToken, rawToken);
+      assert.equal(stored?.remoteUrl, remoteUrl);
+      assert.ok(stub.calls.some((call) => call.authorization === `Bearer ${rawToken}`));
+
+      // A successful create consumes the pending connection.
+      const after = await fixture.app.request("/gitlab/oauth/token", { headers });
+      assert.deepEqual(await after.json(), { ok: true, connected: false });
+      const missing = await postJson(fixture.app, "/gitlab/projects", { remoteUrl }, headers);
+      assert.equal(missing.status, 400);
+      const missingBody = (await missing.json()) as { error: string };
+      assert.match(missingBody.error, /connect with gitlab|access token/i);
+    } finally {
+      stub.restore();
+    }
+  });
+});
+
+test("a failed project create leaves the pending OAuth connection usable", async () => {
+  const fixture = makeApp();
+  const user = await fixture.userStore.create({
+    email: "owner@example.com",
+    name: "Owner",
+    password: "password123",
+  });
+  const headers = sessionHeaders(user.id);
+  const remoteUrl = "https://gitlab.stub.test";
+  const rawToken = "raw-oauth-token-456";
+  storePendingOAuthToken(user.id, rawToken, remoteUrl);
+  const stub = installGitLabStub(remoteUrl, rawToken);
+
+  try {
+    const failed = await postJson(
+      fixture.app,
+      "/projects",
+      { remoteUrl, remoteProjectId: "999", projectPath: "group/missing" },
+      headers,
+    );
+    assert.equal(failed.status, 400);
+    assert.equal(fixture.store.list(user.id).length, 0);
+
+    const statusResponse = await fixture.app.request("/gitlab/oauth/token", { headers });
+    const statusBody = (await statusResponse.json()) as { connected: boolean };
+    assert.equal(statusBody.connected, true);
+
+    const created = await postJson(
+      fixture.app,
+      "/projects",
+      { remoteUrl, remoteProjectId: "42", projectPath: "group/site" },
+      headers,
+    );
+    assert.equal(created.status, 200);
+  } finally {
+    stub.restore();
+  }
+});
+
+test("an expired pending OAuth token asks the admin to reconnect", async () => {
+  const fixture = makeApp();
+  const user = await fixture.userStore.create({
+    email: "owner@example.com",
+    name: "Owner",
+    password: "password123",
+  });
+  const headers = sessionHeaders(user.id);
+  const remoteUrl = "https://gitlab.stub.test";
+  storePendingOAuthToken(user.id, "raw-expired-token", remoteUrl);
+
+  const realNow = Date.now;
+  Date.now = () => realNow() + 6 * 60 * 1000;
+  try {
+    const statusResponse = await fixture.app.request("/gitlab/oauth/token", { headers });
+    assert.deepEqual(await statusResponse.json(), { ok: true, connected: false });
+
+    const listResponse = await postJson(
+      fixture.app,
+      "/gitlab/projects",
+      { remoteUrl },
+      headers,
+    );
+    assert.equal(listResponse.status, 400);
+    const body = (await listResponse.json()) as { error: string };
+    assert.match(body.error, /connect with gitlab|access token/i);
+
+    const createResponse = await postJson(
+      fixture.app,
+      "/projects",
+      { remoteUrl, remoteProjectId: "42", projectPath: "group/site" },
+      headers,
+    );
+    assert.equal(createResponse.status, 400);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("one admin cannot use another admin's pending OAuth connection", async () => {
+  const fixture = makeApp();
+  const owner = await fixture.userStore.create({
+    email: "owner@example.com",
+    name: "Owner",
+    password: "password123",
+  });
+  const other = await fixture.userStore.create({
+    email: "other@example.com",
+    name: "Other",
+    password: "password123",
+  });
+  const remoteUrl = "https://gitlab.stub.test";
+  const rawToken = "raw-oauth-token-owner";
+  storePendingOAuthToken(owner.id, rawToken, remoteUrl);
+  const stub = installGitLabStub(remoteUrl, rawToken);
+
+  try {
+    const otherHeaders = sessionHeaders(other.id);
+    const statusResponse = await fixture.app.request("/gitlab/oauth/token", {
+      headers: otherHeaders,
+    });
+    assert.deepEqual(await statusResponse.json(), { ok: true, connected: false });
+
+    const listResponse = await postJson(
+      fixture.app,
+      "/gitlab/projects",
+      { remoteUrl },
+      otherHeaders,
+    );
+    assert.equal(listResponse.status, 400);
+
+    const createResponse = await postJson(
+      fixture.app,
+      "/projects",
+      { remoteUrl, remoteProjectId: "42", projectPath: "group/site" },
+      otherHeaders,
+    );
+    assert.equal(createResponse.status, 400);
+    assert.equal(stub.calls.length, 0);
+
+    // The owner's connection is still intact.
+    const ownerList = await postJson(
+      fixture.app,
+      "/gitlab/projects",
+      { remoteUrl },
+      sessionHeaders(owner.id),
+    );
+    assert.equal(ownerList.status, 200);
+  } finally {
+    stub.restore();
+  }
+});
+
+test("manual personal access token entry still lists and creates projects", async () => {
+  const fixture = makeApp();
+  const user = await fixture.userStore.create({
+    email: "owner@example.com",
+    name: "Owner",
+    password: "password123",
+  });
+  const headers = sessionHeaders(user.id);
+  const remoteUrl = "https://gitlab.stub.test";
+  const manualToken = "glpat-manual-789";
+  const stub = installGitLabStub(remoteUrl, "unused-oauth-token");
+
+  try {
+    const listResponse = await postJson(
+      fixture.app,
+      "/gitlab/projects",
+      { remoteUrl, accessToken: manualToken },
+      headers,
+    );
+    const listText = await listResponse.text();
+    assert.equal(listResponse.status, 200);
+    assert.equal(listText.includes(manualToken), false);
+    assert.ok(stub.calls.some((call) => call.authorization === `Bearer ${manualToken}`));
+
+    const createResponse = await postJson(
+      fixture.app,
+      "/projects",
+      {
+        remoteUrl,
+        remoteProjectId: "42",
+        projectPath: "group/site",
+        accessToken: manualToken,
+      },
+      headers,
+    );
+    const createText = await createResponse.text();
+    assert.equal(createResponse.status, 200);
+    assert.equal(createText.includes(manualToken), false);
+    const created = JSON.parse(createText) as { project: { id: string } };
+    assert.equal(fixture.store.get(created.project.id)?.accessToken, manualToken);
+  } finally {
+    stub.restore();
+  }
+});

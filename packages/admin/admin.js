@@ -706,7 +706,6 @@ function projectFormFields(project = null) {
           <div id="oauth-connected" class="hidden">
             <vk-callout variant="success">Connected to ${escapeHtml(host)}. Pick a project below.</vk-callout>
           </div>
-          <input name="accessToken" type="hidden" value="">
         </div>
 
         <div id="auth-manual-panel" class="auth-method-panel hidden" role="tabpanel" hidden>
@@ -732,16 +731,15 @@ async function loadGitlabProjectOptions(form, button) {
   const errorEl = formErrorEl(form);
   const picker = getProjectPicker(form);
   const remoteUrlInput = form.querySelector('[name="remoteUrl"]');
-  const accessToken = getAccessTokenFromForm(form);
+  const oauthPanel = form.querySelector("#auth-oauth-panel");
+  const onOAuth = Boolean(oauthPanel && !oauthPanel.classList.contains("hidden"));
+  const accessToken = onOAuth ? "" : getAccessTokenFromForm(form);
 
   errorEl.classList.add("hidden");
 
-  if (!accessToken) {
-    const oauthPanel = form.querySelector("#auth-oauth-panel");
-    const onOAuth = oauthPanel && !oauthPanel.classList.contains("hidden");
-    errorEl.textContent = onOAuth
-      ? "Connect with GitLab first, then choose a project."
-      : gitlabOAuthConfigured
+  if (!onOAuth && !accessToken) {
+    errorEl.textContent =
+      gitlabOAuthConfigured && oauthPanel
         ? "Enter an access token, then load projects."
         : "Enter an access token before loading projects.";
     errorEl.classList.remove("hidden");
@@ -757,16 +755,21 @@ async function loadGitlabProjectOptions(form, button) {
     picker.setAttribute("disabled", "");
   }
 
+  const requestBody = { remoteUrl: normalizeGitLabUrl(remoteUrlInput.value) };
+  if (!onOAuth) {
+    requestBody.accessToken = String(accessToken);
+  }
+
   try {
     const { projects, remoteUrl } = await api("/gitlab/projects", {
       method: "POST",
-      body: JSON.stringify({
-        remoteUrl: normalizeGitLabUrl(remoteUrlInput.value),
-        accessToken: String(accessToken),
-      }),
+      body: JSON.stringify(requestBody),
     });
 
     remoteUrlInput.value = remoteUrl;
+    if (onOAuth) {
+      form.querySelector("#oauth-connected")?.classList.remove("hidden");
+    }
 
     if (projects.length === 0) {
       picker?.setAttribute("options", "[]");
@@ -790,20 +793,20 @@ async function loadGitlabProjectOptions(form, button) {
 }
 
 function getAccessTokenFromForm(form) {
-  const hidden = form.querySelector('[name="accessToken"]');
   const manual = form.querySelector("#access-token-manual");
-  const value = manual?.value || hidden?.value || "";
+  const field = form.querySelector('[name="accessToken"]');
+  const value = manual?.value || field?.value || "";
   return String(value).trim();
 }
 
-function setAccessTokenOnForm(form, token) {
-  const hidden = form.querySelector('[name="accessToken"]');
+function clearAccessTokenOnForm(form) {
   const manual = form.querySelector("#access-token-manual");
-  if (hidden) {
-    hidden.value = token;
-  }
+  const field = form.querySelector('[name="accessToken"]');
   if (manual) {
-    manual.value = token;
+    manual.value = "";
+  }
+  if (field && field !== manual) {
+    field.value = "";
   }
 }
 
@@ -827,8 +830,7 @@ function setAuthMode(form, mode, { preserveToken = false } = {}) {
   });
 
   if (isOAuth && !preserveToken) {
-    form.querySelector("#oauth-connected")?.classList.add("hidden");
-    setAccessTokenOnForm(form, "");
+    clearAccessTokenOnForm(form);
   }
 }
 
@@ -838,11 +840,6 @@ function wireGitlabProjectForm(form) {
 
   form.querySelectorAll(".auth-method-option").forEach((option) => {
     option.addEventListener("click", () => setAuthMode(form, option.dataset.authMode));
-  });
-
-  const manualInput = form.querySelector("#access-token-manual");
-  manualInput?.addEventListener("input", () => {
-    setAccessTokenOnForm(form, manualInput.value);
   });
 
   const connectButton = form.querySelector("#connect-gitlab-oauth");
@@ -866,7 +863,6 @@ async function applyOAuthTokenToForm(form) {
     }
 
     form.querySelector('[name="remoteUrl"]').value = data.remoteUrl;
-    setAccessTokenOnForm(form, data.accessToken);
     setAuthMode(form, "oauth", { preserveToken: true });
     form.querySelector("#oauth-connected")?.classList.remove("hidden");
     await loadGitlabProjectOptions(form, loadBtn);
@@ -879,7 +875,9 @@ async function applyOAuthTokenToForm(form) {
 function projectPayloadFromForm(form, { isEdit }) {
   const formData = new FormData(form);
   const picker = getProjectPicker(form);
-  const accessToken = getAccessTokenFromForm(form);
+  const oauthPanel = form.querySelector("#auth-oauth-panel");
+  const onOAuth = Boolean(oauthPanel && !oauthPanel.classList.contains("hidden"));
+  const accessToken = onOAuth ? "" : getAccessTokenFromForm(form);
 
   const payload = {
     remoteUrl: normalizeGitLabUrl(formData.get("remoteUrl")),
@@ -889,20 +887,16 @@ function projectPayloadFromForm(form, { isEdit }) {
 
   if (accessToken) {
     payload.accessToken = accessToken;
-  } else if (!isEdit) {
-    const oauthPanel = form.querySelector("#auth-oauth-panel");
-    const onOAuth = oauthPanel && !oauthPanel.classList.contains("hidden");
+  } else if (!isEdit && !onOAuth) {
     throw new Error(
-      onOAuth
-        ? "Connect with GitLab and select a project."
-        : gitlabOAuthConfigured
-          ? "Enter an access token and load projects."
-          : "Access token is required.",
+      gitlabOAuthConfigured
+        ? "Enter an access token and load projects."
+        : "Access token is required.",
     );
   }
 
   if (!payload.remoteProjectId || !payload.projectPath) {
-    throw new Error("Select a GitLab project.");
+    throw new Error(onOAuth ? "Connect with GitLab and select a project." : "Select a GitLab project.");
   }
 
   return payload;

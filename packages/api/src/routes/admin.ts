@@ -21,6 +21,8 @@ import { generateConnectorToken } from "../crypto.js";
 import { createSiteToken } from "../site-tokens.js";
 import { buildReviewOpenPath } from "../review-link.js";
 import { publicOriginFromRequest } from "../request-origin.js";
+import { AuthRateLimiter, resolveClientAddress } from "../auth-rate-limit.js";
+import type { AuthRateLimitConfig } from "../auth-rate-limit.js";
 import {
   buildGitLabAuthorizeUrl,
   consumeOAuthState,
@@ -233,15 +235,82 @@ function validatePluginRef(
   return null;
 }
 
+export interface AdminRouteOptions {
+  signupDisabled?: boolean;
+  authRateLimit?: AuthRateLimitConfig;
+}
+
+const MISSING_GITLAB_TOKEN_ERROR = "Connect with GitLab or enter an access token.";
+
+function normalizedAccount(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function loginRateLimitKeys(account: string, client: string) {
+  const pairPrefix = `login:pair:${account}:`;
+  const pairKey = `${pairPrefix}${client}`;
+  const accountKey = account ? `login:account:${account}` : null;
+  return {
+    keys: accountKey ? [pairKey, accountKey] : [pairKey],
+    pairPrefix,
+  };
+}
+
+function signupRateLimitKeys(account: string, client: string): string[] {
+  const keys = [`signup:client:${client}`];
+  if (account) {
+    keys.push(`signup:account:${account}`);
+  }
+  return keys;
+}
+
+function resetLoginRateLimit(limiter: AuthRateLimiter, account: string, client: string): void {
+  const limitKeys = loginRateLimitKeys(account, client);
+  limiter.resetKeys(limitKeys.keys);
+  limiter.resetPrefix(limitKeys.pairPrefix);
+}
+
+function resolveGitLabAccessToken(
+  userId: string,
+  bodyToken: string,
+  bodyRemoteUrl: string,
+): { accessToken: string; remoteUrl: string } | null {
+  const provided = bodyToken.trim();
+  if (provided) {
+    return {
+      accessToken: provided,
+      remoteUrl: normalizeGitLabUrl(bodyRemoteUrl || defaultGitLabUrl()),
+    };
+  }
+  const pending = peekPendingOAuthToken(userId);
+  if (!pending) {
+    return null;
+  }
+  return {
+    accessToken: pending.accessToken,
+    remoteUrl: normalizeGitLabUrl(bodyRemoteUrl || pending.remoteUrl),
+  };
+}
+
 export function createAdminRoutes(
   store: ProjectStore,
   userStore: UserStore,
   members: ProjectMembers,
   invitations: Invitations,
-  options: { signupDisabled?: boolean } = {},
+  options: AdminRouteOptions = {},
 ) {
   const app = new Hono();
   const signupDisabled = options.signupDisabled ?? false;
+  const authLimiter = new AuthRateLimiter(options.authRateLimit);
+
+  function rateLimited(c: Context, retryAfterSeconds: number) {
+    const retryAfter = Math.max(1, Math.ceil(retryAfterSeconds));
+    return c.json(
+      { error: `Too many attempts. Try again in ${retryAfter} seconds.` },
+      429,
+      { "Retry-After": String(retryAfter), "Cache-Control": "no-store" },
+    );
+  }
 
   app.get("/gitlab/oauth/config", (c) => {
     return jsonResponse({
@@ -292,6 +361,13 @@ export function createAdminRoutes(
       name?: string;
       password?: string;
     }>();
+    const account = normalizedAccount(body.email || "");
+    const client = resolveClientAddress(c);
+    const keys = signupRateLimitKeys(account, client);
+    const limit = authLimiter.checkAll(keys);
+    if (!limit.allowed) {
+      return rateLimited(c, limit.retryAfterSeconds);
+    }
 
     try {
       const user = await userStore.create({
@@ -299,6 +375,8 @@ export function createAdminRoutes(
         name: body.name,
         password: body.password || "",
       });
+      authLimiter.resetKeys(keys);
+      resetLoginRateLimit(authLimiter, account, client);
       const sessionId = createAdminSession(user.id);
       setAdminSessionCookie(c, sessionId);
       return c.json(
@@ -307,6 +385,7 @@ export function createAdminRoutes(
         { "Cache-Control": "no-store" },
       );
     } catch (error) {
+      authLimiter.recordFailures(keys);
       const message = error instanceof Error ? error.message : "Signup failed";
       return jsonResponse({ error: message }, 400);
     }
@@ -318,17 +397,26 @@ export function createAdminRoutes(
       password?: string;
     }>();
 
-    const email = (body.email || "").trim().toLowerCase();
+    const email = normalizedAccount(body.email || "");
     const password = body.password || "";
 
     if (!email) {
       return jsonResponse({ error: "Email is required" }, 400);
     }
 
+    const client = resolveClientAddress(c);
+    const limitKeys = loginRateLimitKeys(email, client);
+    const limit = authLimiter.checkAll(limitKeys.keys);
+    if (!limit.allowed) {
+      return rateLimited(c, limit.retryAfterSeconds);
+    }
+
     const user = userStore.getByEmail(email);
     if (!user || !(await userStore.verifyPassword(user, password))) {
+      authLimiter.recordFailures(limitKeys.keys);
       return jsonResponse({ error: "Invalid email or password" }, 401);
     }
+    resetLoginRateLimit(authLimiter, email, client);
     const sessionId = createAdminSession(user.id);
     setAdminSessionCookie(c, sessionId);
     return c.json(
@@ -345,13 +433,22 @@ export function createAdminRoutes(
 
   app.post("/invitations/:token/signup", async (c) => {
     const token = c.req.param("token");
-    const invitation = invitations.peekInvitation(token);
-    if (!invitation) {
-      return jsonResponse({ error: "Invitation is invalid, used, or expired" }, 409);
-    }
     const body = await c.req
       .json<{ email?: string; name?: string; password?: string }>()
       .catch(() => ({} as { email?: string; name?: string; password?: string }));
+    const account = normalizedAccount(body.email || "");
+    const client = resolveClientAddress(c);
+    const keys = signupRateLimitKeys(account, client);
+    const limit = authLimiter.checkAll(keys);
+    if (!limit.allowed) {
+      return rateLimited(c, limit.retryAfterSeconds);
+    }
+
+    const invitation = invitations.peekInvitation(token);
+    if (!invitation) {
+      authLimiter.recordFailures(keys);
+      return jsonResponse({ error: "Invitation is invalid, used, or expired" }, 409);
+    }
     try {
       // A valid invitation lets a person sign up even when signup is disabled.
       const user = await userStore.create({
@@ -362,6 +459,8 @@ export function createAdminRoutes(
       const sessionId = createAdminSession(user.id);
       setAdminSessionCookie(c, sessionId);
       invitations.acceptInvitation(token, user.id);
+      authLimiter.resetKeys(keys);
+      resetLoginRateLimit(authLimiter, account, client);
       return c.json(
         { ok: true, siteName: siteNameForProject(store, invitation.projectId) },
         200,
@@ -371,6 +470,7 @@ export function createAdminRoutes(
       if (error instanceof InvitationError) {
         return jsonResponse({ error: error.message }, 409);
       }
+      authLimiter.recordFailures(keys);
       const message = error instanceof Error ? error.message : "Signup failed";
       return jsonResponse({ error: message }, 400);
     }
@@ -378,23 +478,33 @@ export function createAdminRoutes(
 
   app.post("/invitations/:token/login", async (c) => {
     const token = c.req.param("token");
-    const invitation = invitations.peekInvitation(token);
-    if (!invitation) {
-      return jsonResponse({ error: "Invitation is invalid, used, or expired" }, 409);
-    }
     const body = await c.req
       .json<{ email?: string; password?: string }>()
       .catch(() => ({} as { email?: string; password?: string }));
-    const email = (body.email || "").trim().toLowerCase();
+    const email = normalizedAccount(body.email || "");
     const password = body.password || "";
 
+    const client = resolveClientAddress(c);
+    const limitKeys = loginRateLimitKeys(email, client);
+    const limit = authLimiter.checkAll(limitKeys.keys);
+    if (!limit.allowed) {
+      return rateLimited(c, limit.retryAfterSeconds);
+    }
+
+    const invitation = invitations.peekInvitation(token);
+    if (!invitation) {
+      authLimiter.recordFailures(limitKeys.keys);
+      return jsonResponse({ error: "Invitation is invalid, used, or expired" }, 409);
+    }
     const user = userStore.getByEmail(email);
     if (!user || !(await userStore.verifyPassword(user, password))) {
+      authLimiter.recordFailures(limitKeys.keys);
       return jsonResponse({ error: "Invalid email or password" }, 401);
     }
     const sessionId = createAdminSession(user.id);
     setAdminSessionCookie(c, sessionId);
     invitations.acceptInvitation(token, user.id);
+    resetLoginRateLimit(authLimiter, email, client);
     return c.json(
       { ok: true, siteName: siteNameForProject(store, invitation.projectId) },
       200,
@@ -596,22 +706,29 @@ export function createAdminRoutes(
       ok: true,
       connected: true,
       remoteUrl: pending.remoteUrl,
-      accessToken: pending.accessToken,
     });
   });
 
   app.post("/gitlab/projects", async (c) => {
-    const body = await c.req.json<{ remoteUrl?: string; accessToken?: string }>();
-    const accessToken = String(body.accessToken || "");
-    if (!accessToken) {
-      return jsonResponse({ error: "Access token is required" }, 400);
+    const userId = sessionUserIdFromContext(c)!;
+    const body = await c.req
+      .json<{ remoteUrl?: string; accessToken?: string }>()
+      .catch(() => ({} as { remoteUrl?: string; accessToken?: string }));
+    const resolved = resolveGitLabAccessToken(
+      userId,
+      String(body.accessToken || ""),
+      String(body.remoteUrl || ""),
+    );
+    if (!resolved) {
+      return jsonResponse({ error: MISSING_GITLAB_TOKEN_ERROR }, 400);
     }
 
-    const remoteUrl = normalizeGitLabUrl(String(body.remoteUrl || defaultGitLabUrl()));
-
     try {
-      const projects = await listAccessibleGitLabProjects(remoteUrl, accessToken);
-      return jsonResponse({ ok: true, remoteUrl, projects });
+      const projects = await listAccessibleGitLabProjects(
+        resolved.remoteUrl,
+        resolved.accessToken,
+      );
+      return jsonResponse({ ok: true, remoteUrl: resolved.remoteUrl, projects });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to load GitLab projects";
       return jsonResponse({ error: message }, 400);
@@ -621,14 +738,22 @@ export function createAdminRoutes(
   app.post("/projects", async (c) => {
     const userId = sessionUserIdFromContext(c)!;
     const body = await c.req.json<Record<string, unknown>>();
+    const resolved = resolveGitLabAccessToken(
+      userId,
+      String(body.accessToken || ""),
+      String(body.remoteUrl || ""),
+    );
+    if (!resolved) {
+      return jsonResponse({ error: MISSING_GITLAB_TOKEN_ERROR }, 400);
+    }
     try {
       const project = store.create(
         {
           provider: "gitlab",
-          remoteUrl: normalizeGitLabUrl(String(body.remoteUrl || defaultGitLabUrl())),
+          remoteUrl: resolved.remoteUrl,
           remoteProjectId: String(body.remoteProjectId || ""),
           projectPath: String(body.projectPath || ""),
-          accessToken: String(body.accessToken || ""),
+          accessToken: resolved.accessToken,
           allowedOrigins: [],
           routeMap: {},
           automationWebhookUrl: null,

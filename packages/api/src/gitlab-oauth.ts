@@ -108,6 +108,9 @@ export function storePendingOAuthToken(
 export function peekPendingOAuthToken(userId: string): PendingOAuthToken | null {
   const entry = pendingTokens.get(userId);
   if (!entry || entry.expiresAt < Date.now()) {
+    if (entry) {
+      pendingTokens.delete(userId);
+    }
     return null;
   }
   return entry;
@@ -120,6 +123,12 @@ export function consumePendingOAuthToken(userId: string): PendingOAuthToken | nu
     return null;
   }
   return entry;
+}
+
+/** Test hook: drop pending OAuth state and tokens between app instances. */
+export function resetGitLabOAuthState(): void {
+  oauthStates.clear();
+  pendingTokens.clear();
 }
 
 export function buildGitLabAuthorizeUrl(
