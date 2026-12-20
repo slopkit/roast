@@ -1,9 +1,21 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { issueChangeRequestToken, type ProjectPlugins } from "@slopkit/roast-providers";
 import type { ProjectStore } from "./projects.js";
 
 export const SAMPLE_REMOTE_PROJECT_ID = "999999";
+/** Ownership marker no admin user id can match, so no admin manages the sample project. */
+export const SAMPLE_OWNER_ID = "sample-project-owner";
+
+export interface SampleConfig {
+  apiUrl: string;
+  projectId: string;
+  changeRequestId: string;
+  remoteUrl: string;
+  projectPath: string;
+  reviewToken?: string;
+  projectDbId: string;
+}
 
 const SAMPLE = {
   remoteProjectId: process.env.SAMPLE_PROJECT_ID || SAMPLE_REMOTE_PROJECT_ID,
@@ -17,11 +29,24 @@ export function sampleConfigPath(databasePath: string): string {
   return join(dirname(databasePath), "sample-config.json");
 }
 
+export function readSampleConfig(configPath: string, production: boolean): SampleConfig | null {
+  try {
+    const config = JSON.parse(readFileSync(configPath, "utf8")) as SampleConfig;
+    if (production) {
+      delete config.reviewToken;
+    }
+    return config;
+  } catch {
+    return null;
+  }
+}
+
 export function ensureSampleProject(
   store: ProjectStore,
-  options: { databasePath: string; publicOrigin: string },
+  options: { databasePath: string; publicOrigin: string; production?: boolean },
 ) {
   const { databasePath, publicOrigin } = options;
+  const production = options.production ?? process.env.NODE_ENV === "production";
   const configPath = sampleConfigPath(databasePath);
   const apiUrl = publicOrigin.replace(/\/$/, "");
 
@@ -65,38 +90,42 @@ export function ensureSampleProject(
       plugins,
       pluginSecrets: { gitlab: { accessToken: SAMPLE.accessToken } },
     });
+    store.setOwner(project.id, SAMPLE_OWNER_ID);
     project = store.get(project.id)!;
   } else {
-    project = store.create({
-      provider: "gitlab",
-      remoteUrl: SAMPLE.remoteUrl,
-      remoteProjectId: SAMPLE.remoteProjectId,
-      projectPath: SAMPLE.projectPath,
-      accessToken: SAMPLE.accessToken,
-      allowedOrigins: [apiUrl],
-      routeMap: {},
-      automationWebhookUrl: null,
-      cursorBotUsername: "agentpol-bot",
-      plugins,
-      pluginSecrets: { gitlab: { accessToken: SAMPLE.accessToken } },
-    });
+    project = store.create(
+      {
+        provider: "gitlab",
+        remoteUrl: SAMPLE.remoteUrl,
+        remoteProjectId: SAMPLE.remoteProjectId,
+        projectPath: SAMPLE.projectPath,
+        accessToken: SAMPLE.accessToken,
+        allowedOrigins: [apiUrl],
+        routeMap: {},
+        automationWebhookUrl: null,
+        cursorBotUsername: "agentpol-bot",
+        plugins,
+        pluginSecrets: { gitlab: { accessToken: SAMPLE.accessToken } },
+      },
+      SAMPLE_OWNER_ID,
+    );
   }
 
-  const reviewToken = issueChangeRequestToken(
-    project.reviewSecret,
-    project.remoteProjectId,
-    SAMPLE.changeRequestId,
-  );
-
-  const config = {
+  const config: SampleConfig = {
     apiUrl,
     projectId: project.remoteProjectId,
     changeRequestId: SAMPLE.changeRequestId,
     remoteUrl: project.remoteUrl,
     projectPath: project.projectPath,
-    reviewToken,
     projectDbId: project.id,
   };
+  if (!production) {
+    config.reviewToken = issueChangeRequestToken(
+      project.reviewSecret,
+      project.remoteProjectId,
+      SAMPLE.changeRequestId,
+    );
+  }
 
   mkdirSync(dirname(configPath), { recursive: true });
   writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);

@@ -112,3 +112,37 @@ test("update mirrors legacy host fields into plugin settings", () => {
   assert.equal(loaded.plugins?.host?.settings.projectPath, "group/new");
   assert.equal(loaded.plugins?.host?.settings.remoteUrl, "https://gitlab2.example.com");
 });
+
+test("owner-scoped lookup refuses a project with no owner while an unscoped lookup finds it", () => {
+  const s = store();
+  const ownerless = s.create({
+    provider: "gitlab",
+    remoteUrl: "https://gitlab.example.com",
+    remoteProjectId: "301",
+    projectPath: "group/ownerless",
+    accessToken: "glpat-secret",
+  });
+
+  assert.equal(s.get(ownerless.id, "user-1"), null);
+  assert.equal(s.list("user-1").some((project) => project.id === ownerless.id), false);
+  assert.equal(s.get(ownerless.id)?.id, ownerless.id);
+});
+
+test("owner-scoped mutations leave an ownerless project unchanged", () => {
+  const s = store();
+  const ownerless = s.create({
+    provider: "gitlab",
+    remoteUrl: "https://gitlab.example.com",
+    remoteProjectId: "302",
+    projectPath: "group/ownerless",
+    accessToken: "glpat-secret",
+  });
+
+  assert.equal(s.update(ownerless.id, { projectPath: "group/changed" }, "user-1"), null);
+  assert.equal(s.rotateSecret(ownerless.id, "user-1"), null);
+  assert.equal(s.delete(ownerless.id, "user-1"), false);
+
+  const unchanged = s.get(ownerless.id)!;
+  assert.equal(unchanged.projectPath, "group/ownerless");
+  assert.equal(unchanged.reviewSecret, ownerless.reviewSecret);
+});

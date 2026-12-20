@@ -25,6 +25,7 @@ in
     env = {
       PORT = "80";
       NODE_ENV = "production";
+      SIGNUP_DISABLED = "true";
       DATABASE_PATH = "/data/slopkit-roast.db";
       SLOPKIT_ROAST_PUBLIC_URL = "https://roast.slopkit.dev";
       ADMIN_ENCRYPTION_KEY = variables.ADMIN_ENCRYPTION_KEY;

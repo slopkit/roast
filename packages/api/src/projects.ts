@@ -274,6 +274,7 @@ export class ProjectStore {
     }
     return {
       id: row.id,
+      ownerId: row.owner_id,
       provider: row.provider,
       remoteUrl: row.remote_url,
       remoteProjectId: row.remote_project_id,
@@ -295,13 +296,14 @@ export class ProjectStore {
   }
 
   list(ownerId?: string): ProjectRecord[] {
-    const rows = ownerId
-      ? (this.db
-          .prepare("SELECT * FROM projects WHERE owner_id = ? ORDER BY updated_at DESC")
-          .all(ownerId) as unknown as ProjectRow[])
-      : (this.db
-          .prepare("SELECT * FROM projects ORDER BY updated_at DESC")
-          .all() as unknown as ProjectRow[]);
+    const rows =
+      ownerId !== undefined
+        ? (this.db
+            .prepare("SELECT * FROM projects WHERE owner_id = ? ORDER BY updated_at DESC")
+            .all(ownerId) as unknown as ProjectRow[])
+        : (this.db
+            .prepare("SELECT * FROM projects ORDER BY updated_at DESC")
+            .all() as unknown as ProjectRow[]);
     return rows.map((row) => this.rowToRecord(row, false));
   }
 
@@ -312,7 +314,7 @@ export class ProjectStore {
     if (!row) {
       return null;
     }
-    if (ownerId && row.owner_id && row.owner_id !== ownerId) {
+    if (ownerId !== undefined && row.owner_id !== ownerId) {
       return null;
     }
     return this.rowToRecord(row);
@@ -329,6 +331,13 @@ export class ProjectStore {
     const result = this.db
       .prepare("DELETE FROM projects WHERE remote_project_id = ?")
       .run(remoteProjectId);
+    return result.changes > 0;
+  }
+
+  setOwner(id: string, ownerId: string): boolean {
+    const result = this.db
+      .prepare("UPDATE projects SET owner_id = ?, updated_at = ? WHERE id = ?")
+      .run(ownerId, new Date().toISOString(), id);
     return result.changes > 0;
   }
 
@@ -501,7 +510,7 @@ export class ProjectStore {
   }
 
   delete(id: string, ownerId?: string): boolean {
-    if (ownerId) {
+    if (ownerId !== undefined) {
       const existing = this.get(id, ownerId);
       if (!existing) {
         return false;
