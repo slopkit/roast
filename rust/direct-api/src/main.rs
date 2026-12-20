@@ -4,10 +4,11 @@ use roast_direct_api::app::{self, AppState};
 use roast_direct_api::config::Config;
 use roast_direct_api::db;
 use roast_direct_api::oauth::OAuthState;
-use roast_direct_api::sessions::RuntimeClient;
+use roast_direct_api::sessions::{self, RuntimeClient};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    sessions::install_crypto_provider();
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
