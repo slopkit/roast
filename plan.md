@@ -1,6 +1,7 @@
 # Slopkit Roast — Development Plan
 
 > Agentic page editor for Viber Kit static HTML pages.
+> (Historical plan: Viber Kit is now SlopKit UI, public name Clown, https://ui.slopkit.dev.)
 > Visual canvas, AI agent panel, component tree, GitLab integration, Cursor bridge.
 > Vanilla ESM, no build step, importmap-based (consumes `@viber-kit/components`).
 
@@ -154,5 +155,5 @@ Moved from viber-kit Phase 6:
 
 ## Related
 
-- [viber-kit](https://gitlab.techtailors.net/dev-agency/viber-kit) — component library and docs
-- [Viber Kit plan](https://gitlab.techtailors.net/dev-agency/viber-kit/-/blob/main/plan.md) — component roadmap (Phases 0–3c, Agent Skills for markup generation)
+- [SlopKit UI](https://ui.slopkit.dev) (formerly viber-kit; [github.com/slopkit/clown](https://github.com/slopkit/clown)) — component library and docs
+- [SlopKit UI plan](https://gitlab.techtailors.net/slopkit/ui/-/blob/main/plan.md) — component roadmap (Phases 0–3c, Agent Skills for markup generation)
