@@ -249,11 +249,11 @@ function normalizedAccount(email: string): string {
 function loginRateLimitKeys(account: string, client: string) {
   const pairPrefix = `login:pair:${account}:`;
   const pairKey = `${pairPrefix}${client}`;
-  const accountKey = account ? `login:account:${account}` : null;
-  return {
-    keys: accountKey ? [pairKey, accountKey] : [pairKey],
-    pairPrefix,
-  };
+  const keys = [pairKey, `login:client:${client}`];
+  if (account) {
+    keys.push(`login:account:${account}`);
+  }
+  return { keys, pairPrefix };
 }
 
 function signupRateLimitKeys(account: string, client: string): string[] {
@@ -274,21 +274,25 @@ function resolveGitLabAccessToken(
   userId: string,
   bodyToken: string,
   bodyRemoteUrl: string,
-): { accessToken: string; remoteUrl: string } | null {
+): { accessToken: string; remoteUrl: string; fromPending: boolean } | null {
   const provided = bodyToken.trim();
   if (provided) {
     return {
       accessToken: provided,
       remoteUrl: normalizeGitLabUrl(bodyRemoteUrl || defaultGitLabUrl()),
+      fromPending: false,
     };
   }
   const pending = peekPendingOAuthToken(userId);
   if (!pending) {
     return null;
   }
+  // Never pair the pending token with a caller-supplied host: the token was
+  // issued for the URL stored alongside it during the OAuth callback.
   return {
     accessToken: pending.accessToken,
-    remoteUrl: normalizeGitLabUrl(bodyRemoteUrl || pending.remoteUrl),
+    remoteUrl: normalizeGitLabUrl(pending.remoteUrl),
+    fromPending: true,
   };
 }
 
@@ -769,7 +773,9 @@ export function createAdminRoutes(
         return jsonResponse({ error: validation.error || "Invalid credentials" }, 400);
       }
 
-      consumePendingOAuthToken(userId);
+      if (resolved.fromPending) {
+        consumePendingOAuthToken(userId);
+      }
 
       return jsonResponse({
         ok: true,

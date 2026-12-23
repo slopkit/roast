@@ -207,6 +207,38 @@ test("proxy clients are counted separately and a forged forwarding header cannot
   );
 });
 
+test("one client cannot probe different accounts past the login limit", async () => {
+  const fixture = makeApp({ maxFailures: 2, windowMs: 60_000 });
+  await fixture.userStore.create({
+    email: "first@example.com",
+    name: "First",
+    password: "password123",
+  });
+  await fixture.userStore.create({
+    email: "second@example.com",
+    name: "Second",
+    password: "password123",
+  });
+
+  const login = (email: string, password: string, forwardedFor: string) =>
+    postJson(
+      fixture.app,
+      "/login",
+      { email, password },
+      { "X-Forwarded-For": forwardedFor },
+    );
+
+  assert.equal((await login("first@example.com", "wrong-password", "203.0.113.50")).status, 401);
+  assert.equal((await login("second@example.com", "wrong-password", "203.0.113.50")).status, 401);
+  assert.equal((await login("unknown@example.com", "wrong-password", "203.0.113.50")).status, 429);
+
+  // Another client on the same proxy still signs in normally.
+  assert.equal(
+    (await login("second@example.com", "password123", "203.0.113.51")).status,
+    200,
+  );
+});
+
 test("signup failures from one client are throttled while another client can still sign up", async () => {
   const fixture = makeApp({ maxFailures: 2, windowMs: 60_000 });
   await fixture.userStore.create({
@@ -408,6 +440,97 @@ test("GitLab OAuth connect, project listing, and creation keep the access token 
       stub.restore();
     }
   });
+});
+
+test("a pending OAuth token is never sent to a caller-supplied remote URL", async () => {
+  const fixture = makeApp();
+  const user = await fixture.userStore.create({
+    email: "owner@example.com",
+    name: "Owner",
+    password: "password123",
+  });
+  const headers = sessionHeaders(user.id);
+  const remoteUrl = "https://gitlab.stub.test";
+  const attackerUrl = "https://attacker.example";
+  const rawToken = "raw-oauth-token-remote-guard";
+  storePendingOAuthToken(user.id, rawToken, remoteUrl);
+  const stub = installGitLabStub(remoteUrl, rawToken);
+
+  try {
+    const listResponse = await postJson(
+      fixture.app,
+      "/gitlab/projects",
+      { remoteUrl: attackerUrl },
+      headers,
+    );
+    const listText = await listResponse.text();
+    assert.equal(listResponse.status, 200);
+    assert.equal(listText.includes(rawToken), false);
+    const listBody = JSON.parse(listText) as { remoteUrl: string; projects: unknown[] };
+    assert.equal(listBody.remoteUrl, remoteUrl);
+    assert.equal(
+      stub.calls.some((call) => call.url.includes("attacker.example")),
+      false,
+    );
+
+    const createResponse = await postJson(
+      fixture.app,
+      "/projects",
+      { remoteUrl: attackerUrl, remoteProjectId: "42", projectPath: "group/site" },
+      headers,
+    );
+    assert.equal(createResponse.status, 200);
+    const createBody = JSON.parse(await createResponse.text()) as {
+      project: { id: string };
+    };
+    const stored = fixture.store.get(createBody.project.id);
+    assert.equal(stored?.remoteUrl, remoteUrl);
+    assert.equal(stored?.accessToken, rawToken);
+    assert.equal(
+      stub.calls.some((call) => call.url.includes("attacker.example")),
+      false,
+    );
+  } finally {
+    stub.restore();
+  }
+});
+
+test("manual-token create does not consume an unrelated pending OAuth connection", async () => {
+  const fixture = makeApp();
+  const user = await fixture.userStore.create({
+    email: "owner@example.com",
+    name: "Owner",
+    password: "password123",
+  });
+  const headers = sessionHeaders(user.id);
+  const remoteUrl = "https://gitlab.stub.test";
+  storePendingOAuthToken(user.id, "raw-oauth-token-keep", remoteUrl);
+  const stub = installGitLabStub(remoteUrl, "unused-oauth-token");
+
+  try {
+    const createResponse = await postJson(
+      fixture.app,
+      "/projects",
+      {
+        remoteUrl,
+        remoteProjectId: "42",
+        projectPath: "group/site",
+        accessToken: "glpat-manual-kept",
+      },
+      headers,
+    );
+    assert.equal(createResponse.status, 200);
+
+    const statusResponse = await fixture.app.request("/gitlab/oauth/token", { headers });
+    const statusBody = (await statusResponse.json()) as {
+      connected: boolean;
+      remoteUrl: string;
+    };
+    assert.equal(statusBody.connected, true);
+    assert.equal(statusBody.remoteUrl, remoteUrl);
+  } finally {
+    stub.restore();
+  }
 });
 
 test("a failed project create leaves the pending OAuth connection usable", async () => {
