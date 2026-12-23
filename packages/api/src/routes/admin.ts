@@ -773,6 +773,7 @@ export function createAdminRoutes(
         return jsonResponse({ error: validation.error || "Invalid credentials" }, 400);
       }
 
+      // A manual-token create does not touch an unrelated pending OAuth link.
       if (resolved.fromPending) {
         consumePendingOAuthToken(userId);
       }
