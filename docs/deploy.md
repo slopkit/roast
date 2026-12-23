@@ -77,7 +77,13 @@ scripts/build-direct-api-musl.sh x86_64-unknown-linux-musl dist/roast-direct-api
 ```
 
 Alternatively, download `dist/roast-direct-api` from the latest `build:direct-api`
-job artifact. Then:
+job artifact.
+
+The binary verifies HTTPS certificates against the system trust store and
+refuses to start without one ("No CA certificates were loaded from the
+system"). The `node:26-alpine` image ships `/etc/ssl/certs/ca-certificates.crt`;
+to run the binary elsewhere, install the distro's CA bundle or set
+`SSL_CERT_FILE` to one. Then:
 
 ```bash
 docker build -t slopkit-roast .

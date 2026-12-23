@@ -50,6 +50,21 @@ impl std::fmt::Display for RuntimeError {
 
 impl std::error::Error for RuntimeError {}
 
+/// Install rustls' ring provider as the process default, unless one is
+/// already set. reqwest is built with `rustls-no-provider`, so HTTPS needs it
+/// in place before a client is built. main calls it at start;
+/// `RuntimeClient::new` calls it again for tests and other callers.
+pub fn install_crypto_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // rustls 0.23.48 deprecates ring's provider (no post-quantum key
+        // exchange); SlopKit standardises on ring over aws-lc.
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        // Losing a race to another thread's install is fine: one is in place.
+        let _ = provider.install_default();
+    }
+}
+
 #[derive(Clone)]
 pub struct RuntimeClient {
     http: reqwest::Client,
@@ -57,6 +72,7 @@ pub struct RuntimeClient {
 
 impl RuntimeClient {
     pub fn new() -> Self {
+        install_crypto_provider();
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
             .build()
@@ -212,4 +228,25 @@ fn path_segment_encode(value: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The client completes a TLS handshake with the ring provider and the
+    /// OS trust store. Needs network, so ignored by default:
+    /// `cargo test -- --ignored https_uses_ring`.
+    #[tokio::test]
+    #[ignore = "needs network"]
+    async fn https_uses_ring_and_system_roots() {
+        let client = RuntimeClient::new();
+        let response = client
+            .http
+            .get("https://gitlab.techtailors.net")
+            .send()
+            .await
+            .expect("https request");
+        assert!(response.status().as_u16() < 500);
+    }
 }
