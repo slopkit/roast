@@ -4,6 +4,9 @@ features = "features"
 steps = ["steps/**/*.ts"]
 runtime = ["node"]
 
+[browser]
+adapter = "agent-browser"
+
 [server]
 # The hosted Hunt service: Baseline images, runs and the Experience Map
 # (slopkit/hunt docs/hosted.md). The token is read from HUNT_TOKEN.
