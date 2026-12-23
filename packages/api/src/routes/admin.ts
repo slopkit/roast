@@ -249,11 +249,12 @@ function normalizedAccount(email: string): string {
 function loginRateLimitKeys(account: string, client: string) {
   const pairPrefix = `login:pair:${account}:`;
   const pairKey = `${pairPrefix}${client}`;
+  const accountKey = account ? `login:account:${account}` : null;
   const keys = [pairKey, `login:client:${client}`];
-  if (account) {
-    keys.push(`login:account:${account}`);
+  if (accountKey) {
+    keys.push(accountKey);
   }
-  return { keys, pairPrefix };
+  return { keys, pairPrefix, accountKey };
 }
 
 function signupRateLimitKeys(account: string, client: string): string[] {
@@ -266,8 +267,10 @@ function signupRateLimitKeys(account: string, client: string): string[] {
 
 function resetLoginRateLimit(limiter: AuthRateLimiter, account: string, client: string): void {
   const limitKeys = loginRateLimitKeys(account, client);
-  limiter.resetKeys(limitKeys.keys);
   limiter.resetPrefix(limitKeys.pairPrefix);
+  if (limitKeys.accountKey) {
+    limiter.reset(limitKeys.accountKey);
+  }
 }
 
 function resolveGitLabAccessToken(

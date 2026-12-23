@@ -155,18 +155,23 @@ test("a successful login clears the failed-attempt streak", async () => {
     password: "password123",
   });
 
-  const login = (password: string) =>
-    postJson(fixture.app, "/login", { email: "admin@example.com", password });
+  const login = (password: string, forwardedFor: string) =>
+    postJson(
+      fixture.app,
+      "/login",
+      { email: "admin@example.com", password },
+      { "X-Forwarded-For": forwardedFor },
+    );
 
-  assert.equal((await login("wrong-password")).status, 401);
-  assert.equal((await login("wrong-password")).status, 401);
-  assert.equal((await login("password123")).status, 200);
+  assert.equal((await login("wrong-password", "203.0.113.1")).status, 401);
+  assert.equal((await login("wrong-password", "203.0.113.1")).status, 401);
+  assert.equal((await login("password123", "203.0.113.2")).status, 200);
 
-  // Without the reset, the third failure below would already be a 429.
+  // Without the account reset, the second failure below would already be a 429.
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    assert.equal((await login("wrong-password")).status, 401);
+    assert.equal((await login("wrong-password", "203.0.113.2")).status, 401);
   }
-  assert.equal((await login("password123")).status, 429);
+  assert.equal((await login("password123", "203.0.113.2")).status, 429);
 });
 
 test("proxy clients are counted separately and a forged forwarding header cannot lift a lockout", async () => {
@@ -237,6 +242,31 @@ test("one client cannot probe different accounts past the login limit", async ()
     (await login("second@example.com", "password123", "203.0.113.51")).status,
     200,
   );
+});
+
+test("a successful login on a client does not clear its failures for other accounts", async () => {
+  const fixture = makeApp({ maxFailures: 3, windowMs: 60_000 });
+  await fixture.userStore.create({
+    email: "known@example.com",
+    name: "Known",
+    password: "password123",
+  });
+
+  const login = (email: string, password: string) =>
+    postJson(
+      fixture.app,
+      "/login",
+      { email, password },
+      { "X-Forwarded-For": "203.0.113.60" },
+    );
+
+  assert.equal((await login("first@example.com", "wrong-password")).status, 401);
+  assert.equal((await login("second@example.com", "wrong-password")).status, 401);
+  assert.equal((await login("known@example.com", "password123")).status, 200);
+
+  // The client bucket still holds the two failures; one more reaches the cap.
+  assert.equal((await login("third@example.com", "wrong-password")).status, 401);
+  assert.equal((await login("fourth@example.com", "wrong-password")).status, 429);
 });
 
 test("signup failures from one client are throttled while another client can still sign up", async () => {
