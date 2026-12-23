@@ -101,7 +101,7 @@ export function createViewerRoutes(
       return jsonResponse({ error: "Invalid email or password" }, 401);
     }
     setAdminSessionCookie(c, createAdminSession(user.id));
-    return jsonResponse({ ok: true });
+    return c.json({ ok: true }, 200, { "Cache-Control": "no-store" });
   });
 
   return app;
