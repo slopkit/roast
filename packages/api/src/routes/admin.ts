@@ -942,7 +942,9 @@ export function createAdminRoutes(
   ): { ok: true; userId: string } | { ok: false; status: number; error: string } {
     const userId = sessionUserIdFromContext(c)!;
     const project = store.get(id);
-    if (!project) {
+    // An ownerless project is unreachable through the admin API so legacy rows
+    // cannot be managed by any admin.
+    if (!project || !project.ownerId) {
       return { ok: false, status: 404, error: "Project not found" };
     }
     if (members.get(id, userId) !== "admin") {

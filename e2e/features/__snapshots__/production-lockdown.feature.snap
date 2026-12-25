@@ -1,0 +1,7 @@
+// Hunt Snapshot v1
+
+exports[`Public signup is refused in production › signup refusal`] = `
+{
+  "error": "Sign up is disabled on this server",
+}
+`;

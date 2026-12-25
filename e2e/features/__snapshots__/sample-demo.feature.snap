@@ -1,0 +1,8 @@
+// Hunt Snapshot v1
+
+exports[`A signed-in admin cannot manage the sample project they do not own › admin projects`] = `
+{
+  "ok": true,
+  "projects": [],
+}
+`;

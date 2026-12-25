@@ -12,4 +12,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Fixed `/admin/` failing to boot with "The specifier `@slopkit/vk-all.js` was a bare specifier, but was not remapped to anything"; the page now loads the SlopKit UI kit from an absolute URL built from the UI kit base.
 
+### Security
+
+- Production no longer serves a working review token at `/sample/config.json`, so the hosted sample page cannot submit comments.
+- Public signup is closed on roast.slopkit.dev. New accounts join through an invitation.
+- An admin sees and changes only the projects they own; the seeded sample project belongs to no admin.
+
 [Unreleased]: https://gitlab.techtailors.net/slopkit/roast/-/commits/main

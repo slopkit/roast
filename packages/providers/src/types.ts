@@ -4,6 +4,8 @@ export type ProviderKind = "gitlab" | "github" | "bitbucket";
 
 export interface ProjectRecord {
   id: string;
+  /** The admin user id that owns the project, or null when no owner is recorded. */
+  ownerId?: string | null;
   provider: ProviderKind;
   remoteUrl: string;
   remoteProjectId: string;

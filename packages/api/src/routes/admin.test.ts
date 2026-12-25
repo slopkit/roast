@@ -369,3 +369,54 @@ test("project list never includes the access token", async () => {
   assert.equal(text.includes("accessToken"), false);
   assert.equal(text.includes("glpat-secret"), false);
 });
+
+test("an ownerless project is absent from the list and unavailable through every admin route", async () => {
+  const { app, store, headers } = makeApp();
+  const project = store.create({
+    provider: "gitlab",
+    remoteUrl: "https://gitlab.example.com",
+    remoteProjectId: "299",
+    projectPath: "group/orphan",
+    accessToken: "glpat-secret",
+  });
+
+  const list = await app.request("/projects", { headers });
+  const listBody = (await list.json()) as { projects: Array<{ id: string }> };
+  assert.equal(listBody.projects.some((entry) => entry.id === project.id), false);
+
+  const read = await app.request(`/projects/${project.id}/plugins`, { headers });
+  assert.equal(read.status, 404);
+
+  const update = await app.request(`/projects/${project.id}`, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ projectPath: "group/changed" }),
+  });
+  assert.equal(update.status, 404);
+
+  const rotate = await app.request(`/projects/${project.id}/rotate-secret`, {
+    method: "POST",
+    headers,
+  });
+  assert.equal(rotate.status, 404);
+
+  const remove = await app.request(`/projects/${project.id}`, {
+    method: "DELETE",
+    headers,
+  });
+  assert.equal(remove.status, 404);
+
+  const members = await app.request(`/projects/${project.id}/members`, { headers });
+  assert.equal(members.status, 404);
+
+  const invitation = await app.request(`/projects/${project.id}/invitations`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ role: "commenter" }),
+  });
+  assert.equal(invitation.status, 404);
+
+  const stored = store.get(project.id)!;
+  assert.equal(stored.projectPath, "group/orphan");
+  assert.equal(stored.reviewSecret, project.reviewSecret);
+});

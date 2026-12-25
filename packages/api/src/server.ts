@@ -22,7 +22,7 @@ import { createReviewRoutes } from "./routes/review.js";
 import { createToolbarAssets, toolbarContentType } from "./toolbar-assets.js";
 import { getBearerToken, jsonResponse } from "./review-auth.js";
 import { ReviewStore } from "./reviews.js";
-import { ensureSampleProject, sampleConfigPath } from "./ensure-sample.js";
+import { ensureSampleProject, readSampleConfig, sampleConfigPath } from "./ensure-sample.js";
 import { formatGitLabOAuthStartupLog } from "./gitlab-oauth.js";
 import { closeAdminSessions, configureAdminSessions } from "./admin-auth.js";
 import { DIRECT_API_PATHS, directApiProxy } from "./direct-proxy.js";
@@ -79,7 +79,7 @@ const sitePages = new SitePages(databasePath);
 const uploads = new Uploads(databasePath);
 configureAdminSessions(databasePath);
 
-ensureSampleProject(store, { databasePath, publicOrigin });
+ensureSampleProject(store, { databasePath, publicOrigin, production: isProduction });
 
 const hub = createReviewHub();
 const connectorRegistry = createConnectorRegistry();
@@ -265,12 +265,10 @@ app.get("/sample/", serveStatic({ root: sampleDir, path: "index.html" }));
 app.get("/sample/sample.css", serveStatic({ root: sampleDir, path: "sample.css" }));
 app.get("/sample/sample.js", serveStatic({ root: sampleDir, path: "sample.js" }));
 app.get("/sample/config.json", (c) => {
-  try {
-    const config = readFileSync(sampleConfigFile, "utf8");
-    return c.json(JSON.parse(config));
-  } catch {
-    return c.json({ error: "Sample config unavailable" }, 503);
-  }
+  const config = readSampleConfig(sampleConfigFile, isProduction);
+  return config
+    ? c.json(config)
+    : c.json({ error: "Sample config unavailable" }, 503);
 });
 
 // Everything no route above claims comes from the landing build: /, /brand/,
