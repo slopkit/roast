@@ -4,7 +4,12 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { createAdminSession, SESSION_COOKIE } from "../admin-auth.js";
+import {
+  configureAdminCookie,
+  createAdminSession,
+  resetAdminSessions,
+  SESSION_COOKIE,
+} from "../admin-auth.js";
 import { ProjectMembers } from "../members.js";
 import { ProjectStore } from "../projects.js";
 import { ReviewStore } from "../reviews.js";
@@ -155,4 +160,79 @@ test("GET /me returns 401 for a missing or invalid token", async () => {
     headers: { Authorization: `Bearer ${foreign}` },
   });
   assert.equal(invalid.status, 401);
+});
+
+test("viewer sign-in sets the Secure session cookie when the public origin is HTTPS", async () => {
+  configureAdminCookie({ publicOrigin: "https://roast.example" });
+  try {
+    const { app, userStore, members, site } = makeFixture();
+    const member = await userStore.create({
+      email: "member@example.com",
+      name: "Member",
+      password: "password123",
+    });
+    members.add(site.id, member.id, "commenter");
+
+    const response = await app.request("/viewer/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "member@example.com",
+        password: "password123",
+        site: "quickpage",
+        origin: ORIGIN,
+      }),
+    });
+    assert.equal(response.status, 200);
+    const setCookie = response.headers.get("set-cookie") ?? "";
+    assert.match(setCookie, /^sr_admin_session=[^;]+/);
+    assert.match(setCookie, /(?:^|;\s*)Secure(?:;|$)/i);
+    assert.match(setCookie, /(?:^|;\s*)HttpOnly(?:;|$)/i);
+    assert.match(setCookie, /(?:^|;\s*)SameSite=Lax(?:;|$)/i);
+    assert.match(setCookie, /(?:^|;\s*)Path=\/(?:;|$)/i);
+
+    const cookie = setCookie.split(";")[0];
+    const signedIn = await app.request(
+      `/viewer/login?site=quickpage&origin=${encodeURIComponent(ORIGIN)}`,
+      { headers: { Cookie: cookie } },
+    );
+    assert.equal(signedIn.status, 200);
+    assert.match(await signedIn.text(), /"token":"/);
+  } finally {
+    configureAdminCookie({ publicOrigin: null });
+    resetAdminSessions();
+  }
+});
+
+test("viewer sign-in omits Secure on a local HTTP origin", async () => {
+  configureAdminCookie({ publicOrigin: "http://localhost:8787" });
+  try {
+    const { app, userStore } = makeFixture();
+    await userStore.create({
+      email: "member@example.com",
+      name: "Member",
+      password: "password123",
+    });
+
+    const response = await app.request("/viewer/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "member@example.com",
+        password: "password123",
+        site: "quickpage",
+        origin: ORIGIN,
+      }),
+    });
+    assert.equal(response.status, 200);
+    const setCookie = response.headers.get("set-cookie") ?? "";
+    assert.match(setCookie, /^sr_admin_session=[^;]+/);
+    assert.doesNotMatch(setCookie, /(?:^|;\s*)Secure(?:;|$)/i);
+    assert.match(setCookie, /(?:^|;\s*)HttpOnly(?:;|$)/i);
+    assert.match(setCookie, /(?:^|;\s*)SameSite=Lax(?:;|$)/i);
+    assert.match(setCookie, /(?:^|;\s*)Path=\/(?:;|$)/i);
+  } finally {
+    configureAdminCookie({ publicOrigin: null });
+    resetAdminSessions();
+  }
 });

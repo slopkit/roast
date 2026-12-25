@@ -4,9 +4,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { cors } from "hono/cors";
 import { ProjectMembers } from "../members.js";
-import { enforceSiteOrigin } from "../origin-guard.js";
+import { applyOriginPolicy } from "../origin-guard.js";
 import { ProjectStore } from "../projects.js";
 import { ReviewStore } from "../reviews.js";
 import { UserStore } from "../users.js";
@@ -65,15 +64,7 @@ async function makeFixture(): Promise<Fixture> {
   members.add(site.id, member.id, "commenter");
 
   const app = new Hono();
-  app.use("/v1/sites/*", enforceSiteOrigin(store));
-  app.use(
-    "/v1/sites/*",
-    cors({
-      origin: (origin) => origin || "*",
-      allowHeaders: ["Authorization", "Content-Type"],
-      allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    }),
-  );
+  applyOriginPolicy(app, store, { publicOrigin: "https://roast.example" });
   app.route("/v1/sites", createSiteRoutes(store, reviewStore, members, userStore, {
     sitePages,
     runtimeClient: noopRuntimeClient,

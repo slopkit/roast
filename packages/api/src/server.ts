@@ -7,7 +7,6 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { ConnectorAcpClient, HttpAcpClient, MCP_ENDPOINT } from "@slopkit/roast-providers";
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { cors } from "hono/cors";
 import {
   authorizeReviewWs,
   createAcpRoutes,
@@ -24,9 +23,13 @@ import { getBearerToken, jsonResponse } from "./review-auth.js";
 import { ReviewStore } from "./reviews.js";
 import { ensureSampleProject, readSampleConfig, sampleConfigPath } from "./ensure-sample.js";
 import { formatGitLabOAuthStartupLog } from "./gitlab-oauth.js";
-import { closeAdminSessions, configureAdminSessions } from "./admin-auth.js";
+import {
+  closeAdminSessions,
+  configureAdminCookie,
+  configureAdminSessions,
+} from "./admin-auth.js";
 import { DIRECT_API_PATHS, directApiProxy } from "./direct-proxy.js";
-import { enforceProjectOrigin, enforceSiteOrigin } from "./origin-guard.js";
+import { applyOriginPolicy } from "./origin-guard.js";
 import { ProjectStore } from "./projects.js";
 import { ProjectMembers } from "./members.js";
 import { Invitations } from "./invitations.js";
@@ -78,6 +81,7 @@ const invitations = new Invitations(databasePath, members);
 const sitePages = new SitePages(databasePath);
 const uploads = new Uploads(databasePath);
 configureAdminSessions(databasePath);
+configureAdminCookie({ publicOrigin: process.env.SLOPKIT_ROAST_PUBLIC_URL ?? null });
 
 ensureSampleProject(store, { databasePath, publicOrigin, production: isProduction });
 
@@ -103,24 +107,9 @@ const { upgradeWebSocket, injectWebSocket } = createNodeWebSocket({ app });
 
 const acpDeps = { store, reviewStore, hub, runtime: acpRuntime };
 
-app.use("/v1/*", enforceProjectOrigin(store));
-// Site routes reflect CORS only for origins in the site's allow list, so the
-// site origin guard runs before the generic reflect-all CORS middleware.
-app.use("/v1/sites/*", enforceSiteOrigin(store));
-
-app.use(
-  "/v1/*",
-  cors({
-    origin: (origin) => {
-      if (!origin) {
-        return "*";
-      }
-      return origin;
-    },
-    allowHeaders: ["Authorization", "Content-Type"],
-    allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  }),
-);
+// Origin guard first, then CORS reflecting only allowed origins: site routes
+// select by site id from the path, project routes by the verified token.
+applyOriginPolicy(app, store, { publicOrigin });
 
 app.get("/health", (c) => c.json({ ok: true, service: "slopkit-roast" }));
 

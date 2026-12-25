@@ -23,6 +23,31 @@ The two sets cannot run against one server, so pick the tag that matches `HUNT_B
 
 The Hunt browser adapter adds `traceparent` and `baggage` headers to every request. The admin page and sample toolbar load the SlopKit UI kit from `https://ui.slopkit.dev`, whose CORS preflight allows only `Origin, Accept`. The kit therefore fails to load in a Hunt browser, so these Scenarios check the HTTP responses and use `agent-browser` directly when a UI state needs a look.
 
+This project has no preview environments, so the suite runs against a local server. The Scenarios also need:
+
+| Variable | Meaning |
+|---|---|
+| `HUNT_BASE_URL` | Base URL of the server under test, for example `http://localhost:8787`. The server's `SLOPKIT_ROAST_PUBLIC_URL` should be its own origin (the local dev default). |
+| `HUNT_PUBLIC_ORIGIN` | Optional. The public origin the server was configured with, when it differs from the `HUNT_BASE_URL` origin. |
+| `HUNT_HTTPS_ORIGIN_BASE_URL` | Base URL of a second instance started with an HTTPS `SLOPKIT_ROAST_PUBLIC_URL` (for example `https://roast.slopkit.dev`), used to check the `Secure` session cookie. |
+| `HUNT_FIXTURE_LISTED_PROJECT_ID` / `HUNT_FIXTURE_LISTED_PROJECT_SECRET` | A review project whose `allowedOrigins` is `["https://site.example"]`. |
+| `HUNT_WILDCARD_BASE_URL` | Base URL of the instance that holds the wildcard fixture. Keep it separate from the main server: a wildcard project in the environment allows preflights from any origin, which would hide the preflight rejection check. |
+| `HUNT_FIXTURE_WILDCARD_PROJECT_ID` / `HUNT_FIXTURE_WILDCARD_PROJECT_SECRET` | A review project whose `allowedOrigins` is `["*"]`, seeded into the `HUNT_WILDCARD_BASE_URL` instance. |
+
+Admin accounts, projects with an empty allow list, sites, and the GitLab host the change request listing uses are created through the product or by a local fake GitLab the Steps start; those need nothing else except that `SIGNUP_DISABLED` is not set. The project fixtures cannot be configured through the admin API yet, so seed them into each server's database before starting it:
+
+```console
+$ DATABASE_PATH=/tmp/roast-e2e/a.db npx tsx e2e/seed-fixtures.ts listed >> /tmp/roast-e2e/fixtures.env
+$ DATABASE_PATH=/tmp/roast-e2e/b.db npx tsx e2e/seed-fixtures.ts wildcard >> /tmp/roast-e2e/fixtures.env
+$ cat /tmp/roast-e2e/fixtures.env
+export HUNT_FIXTURE_LISTED_PROJECT_ID=…
+export HUNT_FIXTURE_LISTED_PROJECT_SECRET=…
+export HUNT_FIXTURE_WILDCARD_PROJECT_ID=…
+export HUNT_FIXTURE_WILDCARD_PROJECT_SECRET=…
+```
+
+Never commit a secret. The fixture secrets are local test data only.
+
 ## Run it
 
 ```console

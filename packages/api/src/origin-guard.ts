@@ -1,6 +1,9 @@
-import type { Context, Next } from "hono";
+import type { Context, Hono, Next } from "hono";
+import { cors } from "hono/cors";
 import { tokenMatchesProject, verifyToken } from "@slopkit/roast-providers";
 import type { ProjectStore } from "./projects.js";
+
+const ALLOWED_ORIGIN_KEY = "slopkitAllowedOrigin";
 
 /**
  * Read the project id claim for candidate selection only. It is never trusted
@@ -47,40 +50,162 @@ function resolveVerifiedProject(
   return project;
 }
 
+/** One origin decision: `*` allows any origin, otherwise an exact match. */
+export function isOriginAllowed(origin: string, allowedOrigins: string[]): boolean {
+  return allowedOrigins.includes("*") || allowedOrigins.includes(origin);
+}
+
 /**
- * Enforce each project's `allowed_origins` for the embedded routes. The policy
- * is selected from the *verified* token's project, so a forged `projectId`
- * cannot pick a permissive project for someone else's token. A project with no
- * configured origins keeps the previous reflect behavior; unauthenticated
- * requests are left to the route's own auth and are never origin-checked.
+ * A project's effective allow list is its configured origins plus the server's
+ * public origin, so the review shell hosted on Roast itself keeps working for a
+ * freshly created project whose list is still empty.
  */
-export function enforceProjectOrigin(store: ProjectStore) {
+export function effectiveProjectOrigins(
+  project: { allowedOrigins: string[] },
+  publicOrigin: string,
+): string[] {
+  if (project.allowedOrigins.includes("*")) {
+    return ["*"];
+  }
+  const origins = [...project.allowedOrigins];
+  if (publicOrigin && !origins.includes(publicOrigin)) {
+    origins.push(publicOrigin);
+  }
+  return origins;
+}
+
+export interface OriginPolicyOptions {
+  publicOrigin?: string;
+}
+
+function configuredPublicOrigin(options: OriginPolicyOptions = {}): string {
+  const origin = options.publicOrigin ?? process.env.SLOPKIT_ROAST_PUBLIC_URL ?? "";
+  return origin.trim().replace(/\/$/, "");
+}
+
+function setAllowedOrigin(c: Context, origin: string): void {
+  c.set(ALLOWED_ORIGIN_KEY, origin);
+}
+
+function getAllowedOrigin(c: Context): string | undefined {
+  return c.get(ALLOWED_ORIGIN_KEY) as string | undefined;
+}
+
+/**
+ * Site routes are selected by site id from the path. They keep their own allow
+ * list: a site with no configured origins stays open, and `*` allows any
+ * origin. Only origins the site lists are reflected.
+ */
+function enforceSitePath(store: ProjectStore, c: Context, origin: string): Response | null {
+  // c.req.path looks like "/v1/sites/<siteId>/...".
+  const siteId = c.req.path.split("/")[3] ?? "";
+  if (!siteId) {
+    return null;
+  }
+  const project = store.get(siteId);
+  if (!project || project.kind !== "site") {
+    return null;
+  }
+  const allowList = project.allowedOrigins.length === 0 ? ["*"] : project.allowedOrigins;
+  if (!isOriginAllowed(origin, allowList)) {
+    return c.json({ error: "Origin not allowed for this site" }, 403);
+  }
+  setAllowedOrigin(c, origin);
+  return null;
+}
+
+/**
+ * Preflight and unauthenticated requests carry no verifiable token, so the
+ * project cannot be selected. Let the browser send the real request only when
+ * the origin is the public origin, listed by at least one project, or allowed
+ * by a wildcard project; the real request is then checked against the verified
+ * token's project.
+ */
+function originAllowedByAnyProject(
+  store: ProjectStore,
+  origin: string,
+  publicOrigin: string,
+): boolean {
+  if (publicOrigin && origin === publicOrigin) {
+    return true;
+  }
+  return store.list().some((candidate) => isOriginAllowed(origin, candidate.allowedOrigins));
+}
+
+/**
+ * Enforce the origin policy for `/v1/*` and remember the decision for the CORS
+ * middleware. Project routes select their policy from the *verified* token's
+ * project, so a forged `projectId` cannot pick a permissive project for someone
+ * else's token. Rejected requests return 403 before CORS runs, so they never
+ * gain an `Access-Control-Allow-Origin` header.
+ */
+export function enforceOriginPolicy(store: ProjectStore, options: OriginPolicyOptions = {}) {
+  const publicOrigin = configuredPublicOrigin(options);
   return async (c: Context, next: Next) => {
     const origin = c.req.header("Origin");
-    // WebSocket handshakes are not subject to CORS and are authenticated by
-    // token or upgrade; leave them to the route.
-    if (!origin || c.req.header("Upgrade")?.toLowerCase() === "websocket") {
+    // No Origin header is a non-browser or same-origin-simple request; leave it
+    // to the route's own authentication.
+    if (!origin) {
       await next();
       return;
     }
-    const project = resolveVerifiedProject(store, c);
-    if (project && project.allowedOrigins.length > 0) {
-      const allowed =
-        project.allowedOrigins.includes(origin) || project.allowedOrigins.includes("*");
-      if (!allowed) {
-        return c.json({ error: "Origin not allowed for this project" }, 403);
-      }
+    // WebSocket handshakes are not subject to CORS and are authenticated by
+    // token or upgrade; leave them to the route.
+    if (c.req.header("Upgrade")?.toLowerCase() === "websocket") {
+      await next();
+      return;
     }
+
+    const path = c.req.path;
+    if (path === "/v1/sites" || path.startsWith("/v1/sites/")) {
+      const rejected = enforceSitePath(store, c, origin);
+      if (rejected) return rejected;
+      await next();
+      return;
+    }
+
+    const project = resolveVerifiedProject(store, c);
+    const allowed = project
+      ? isOriginAllowed(origin, effectiveProjectOrigins(project, publicOrigin))
+      : originAllowedByAnyProject(store, origin, publicOrigin);
+    if (!allowed) {
+      return c.json({ error: "Origin not allowed for this project" }, 403);
+    }
+    setAllowedOrigin(c, origin);
     await next();
   };
 }
 
-/**
- * Enforce a site's `allowed_origins` for the `/v1/sites/:siteId/*` routes. The
- * site is read from the path, not from a token, so this runs for public reads
- * and preflights alike. Registered before the CORS middleware so a disallowed
- * origin never gets an `Access-Control-Allow-Origin` header reflected back.
- */
+/** CORS for `/v1/*`: reflect only an origin the guard allowed, never `*`. */
+export function originCors() {
+  return cors({
+    origin: (origin, c) => {
+      if (!origin) {
+        return null;
+      }
+      return getAllowedOrigin(c) === origin ? origin : null;
+    },
+    allowHeaders: ["Authorization", "Content-Type"],
+    allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  });
+}
+
+/** Mount the guard before CORS so a rejected response never gains a header. */
+export function applyOriginPolicy(
+  app: Hono,
+  store: ProjectStore,
+  options: OriginPolicyOptions = {},
+): void {
+  app.use("/v1/*", enforceOriginPolicy(store, options));
+  app.use("/v1/*", originCors());
+}
+
+/** Backwards-compatible alias for the full `/v1/*` origin policy. */
+export function enforceProjectOrigin(store: ProjectStore, options: OriginPolicyOptions = {}) {
+  return enforceOriginPolicy(store, options);
+}
+
+/** Site-only guard kept for callers that mount site routes on their own. */
 export function enforceSiteOrigin(store: ProjectStore) {
   return async (c: Context, next: Next) => {
     const origin = c.req.header("Origin");
@@ -88,24 +213,8 @@ export function enforceSiteOrigin(store: ProjectStore) {
       await next();
       return;
     }
-    // c.req.path looks like "/v1/sites/<siteId>/...".
-    const siteId = c.req.path.split("/")[3] ?? "";
-    if (!siteId) {
-      await next();
-      return;
-    }
-    const project = store.get(siteId);
-    if (!project || project.kind !== "site") {
-      await next();
-      return;
-    }
-    if (project.allowedOrigins.length > 0) {
-      const allowed =
-        project.allowedOrigins.includes(origin) || project.allowedOrigins.includes("*");
-      if (!allowed) {
-        return c.json({ error: "Origin not allowed for this site" }, 403);
-      }
-    }
+    const rejected = enforceSitePath(store, c, origin);
+    if (rejected) return rejected;
     await next();
   };
 }

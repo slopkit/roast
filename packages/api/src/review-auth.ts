@@ -119,21 +119,20 @@ export function jsonResponse(data: unknown, status = 200): Response {
   });
 }
 
-export function corsHeaders(origin: string | null, allowedOrigins: string[]): HeadersInit {
-  if (!origin) {
-    return {};
+/**
+ * Whether a token may see a given change request. Production bootstrap tokens
+ * can enumerate everything; an MR-scoped token only sees its own request.
+ * Ids are compared as strings so `"42"` and `42` agree.
+ */
+export function tokenSeesChangeRequest(
+  auth: TokenPayload,
+  changeRequestId: string | number | null | undefined,
+): boolean {
+  if (isProductionBootstrapToken(auth)) {
+    return true;
   }
-  const allowed =
-    allowedOrigins.length === 0 ||
-    allowedOrigins.includes(origin) ||
-    allowedOrigins.includes("*");
-  if (!allowed) {
-    return {};
+  if (auth.mr == null || changeRequestId == null) {
+    return false;
   }
-  return {
-    "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type",
-    "Access-Control-Max-Age": "86400",
-  };
+  return String(auth.mr) === String(changeRequestId);
 }

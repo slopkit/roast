@@ -8,6 +8,7 @@ const SESSION_TTL_MS = 1000 * 60 * 60 * 12;
 
 const sessions = new Map<string, Session>();
 let sharedDb: DatabaseSync | null = null;
+let configuredPublicOrigin: string | null = null;
 
 interface Session {
   userId: string;
@@ -42,6 +43,38 @@ export function closeAdminSessions(): void {
 export function resetAdminSessions(): void {
   closeAdminSessions();
   sessions.clear();
+}
+
+/**
+ * Configure the public origin used to decide whether the session cookie is
+ * `Secure`. Passing `null` resets to the environment fallback.
+ */
+export function configureAdminCookie(options: { publicOrigin?: string | null }): void {
+  const trimmed = options.publicOrigin?.trim().replace(/\/$/, "");
+  configuredPublicOrigin = trimmed || null;
+}
+
+function sessionCookieSecure(): boolean {
+  const origin =
+    configuredPublicOrigin ??
+    process.env.SLOPKIT_ROAST_PUBLIC_URL?.trim().replace(/\/$/, "");
+  if (origin) {
+    try {
+      return new URL(origin).protocol === "https:";
+    } catch {
+      return false;
+    }
+  }
+  return process.env.NODE_ENV === "production";
+}
+
+function sessionCookieOptions() {
+  return {
+    httpOnly: true,
+    sameSite: "Lax" as const,
+    path: "/",
+    secure: sessionCookieSecure(),
+  };
 }
 
 function storeSession(id: string, session: Session): void {
@@ -107,9 +140,7 @@ export function adminSessionMiddleware() {
 
 export function setAdminSessionCookie(c: Context, sessionId: string) {
   setCookie(c, SESSION_COOKIE, sessionId, {
-    httpOnly: true,
-    sameSite: "Lax",
-    path: "/",
+    ...sessionCookieOptions(),
     maxAge: 60 * 60 * 12,
   });
 }
@@ -119,7 +150,7 @@ export function clearAdminSessionCookie(c: Context) {
   if (sessionId) {
     deleteSession(sessionId);
   }
-  deleteCookie(c, SESSION_COOKIE, { path: "/" });
+  deleteCookie(c, SESSION_COOKIE, sessionCookieOptions());
 }
 
 export function sessionUserIdFromContext(c: Context): string | null {
