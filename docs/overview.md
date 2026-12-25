@@ -1,6 +1,6 @@
 # Overview
 
-Slopkit Roast is a browser-based page editor for static HTML built with [Viber Kit](https://gitlab.techtailors.net/dev-agency/viber-kit) components.
+Slopkit Roast is a browser-based page editor for static HTML built with [SlopKit UI](https://ui.slopkit.dev) components (public name Clown, [github.com/slopkit/clown](https://github.com/slopkit/clown); formerly Viber Kit).
 
 ## Goals
 
@@ -10,9 +10,9 @@ Slopkit Roast is a browser-based page editor for static HTML built with [Viber K
 4. **GitLab workflow** — save changes, open merge requests, trigger CI from the editor
 5. **Cursor integration** — bridge to Cursor IDE for power-user agent sessions
 
-## What stays in viber-kit
+## What stays in SlopKit UI
 
-The component library (`vk-*`), interactive docs, theme editor, and `vk-editable` (inline text editing primitive) remain in **viber-kit**. Slopkit Roast consumes those components; it does not fork them.
+The component library (`vk-*`), interactive docs, theme editor, and `vk-editable` (inline text editing primitive) remain in **SlopKit UI** (`slopkit/ui`). Slopkit Roast consumes those components; it does not fork them.
 
 ## Roadmap
 
