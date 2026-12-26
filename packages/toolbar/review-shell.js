@@ -289,7 +289,7 @@ export async function bootstrapReviewShell(script) {
 
   const modeBar = document.createElement("vk-toolbar");
   modeBar.className = "sr-mode-bar hidden";
-  modeBar.innerHTML = `<span slot="start">Click an element to comment · Esc to exit</span><vk-button slot="end" id="exit-mode" size="sm" aria-label="Stop commenting">✕</vk-button>`;
+  modeBar.innerHTML = `<span slot="start">Click an element to comment · Esc to exit</span><vk-button slot="end" id="exit-mode" size="sm">Stop</vk-button>`;
   document.body.appendChild(modeBar);
 
   let pendingPick = null;
