@@ -5,6 +5,7 @@ kind: task
 spec: guardian-protector-waivers
 source_mr_iid: 27
 split_from_mr_iid: 27
+mr_iid: 29
 ---
 # Protector gate passes without the shellcheck and nixfmt waivers
 
