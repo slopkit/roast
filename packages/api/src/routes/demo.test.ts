@@ -378,13 +378,26 @@ test("a failed post keeps the provider's message private and says what was poste
     { comments: [comment("a"), comment("b"), comment("c")] },
     { cookie },
   );
-  assert.equal(response.status, 502);
-  const body = (await response.json()) as { error: string; urls: string[] };
+  assert.equal(response.status, 200, "Cloudflare would replace a 502 and lose the list");
+  const body = (await response.json()) as { ok: boolean; error: string; urls: string[] };
+  assert.equal(body.ok, false);
   assert.deepEqual(body.urls, ["https://gitlab.example/note/1"]);
   assert.ok(!body.error.includes("gitlab.example"));
   // One posted and one failed are counted; the third was never sent.
   const next = await send("/demo/api/submit", { comments: [1, 2, 3].map(() => comment("x")) }, { cookie });
   assert.match(((await next.json()) as { error: string }).error, /post 2 more comments/);
+  const none = await send("/demo/api/submit", { comments: [comment("x")] }, { cookie });
+  assert.equal(none.status, 503);
+  assert.deepEqual(Object.keys((await none.json()) as object), ["error"]);
+});
+
+test("one address cannot lock the owner of an account out", async (t) => {
+  const { signUp, send } = setup(t);
+  await signUp();
+  const signIn = (password: string, ip: string) =>
+    send("/demo/api/login", { email: "ada@example.com", password }, { ip });
+  for (let i = 0; i < 40; i += 1) await signIn("wrong password", "198.51.100.7");
+  assert.equal((await signIn(PASSWORD, "203.0.113.5")).status, 200);
 });
 
 test("signing out and deleting the account end the session, and no secret is stored in clear", async (t) => {

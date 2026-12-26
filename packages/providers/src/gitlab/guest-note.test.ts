@@ -78,6 +78,11 @@ test("control, zero-width and bidi characters are dropped and long lines wrap", 
   for (const line of note.split("\n")) assert.ok(line.length <= 90, line);
 });
 
+test("indentation of a short line survives", () => {
+  const note = formatGuestNote({ author: "Ada", body: "if (x) {\n\ty\n}" });
+  assert.ok(note.includes("> if (x) {\n>   y\n> }"));
+});
+
 test("a guest comment goes to the provider's own project only", async (t) => {
   const calls: Array<{ url: string; init: RequestInit }> = [];
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {

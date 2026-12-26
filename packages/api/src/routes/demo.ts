@@ -185,8 +185,10 @@ export function createDemoRoutes(store: DemoStore, options: DemoRouteOptions) {
     const client = address(c);
     const email = normalizeEmail(body.email);
     const pair = `login:${client}:${email}`;
-    takeAttempt(traffic, [`login-address:${client}`, `login-account:${email}`]);
+    // The narrow limit first: what it refuses must not count against the
+    // account, or one address could lock its owner out.
     takeAttempt(attempts, [pair]);
+    takeAttempt(traffic, [`login-address:${client}`, `login-account:${email}`]);
     const signedIn = await store.signIn({ email, password: body.password });
     attempts.reset(pair);
     startSession(c, signedIn.id);
@@ -231,15 +233,18 @@ export function createDemoRoutes(store: DemoStore, options: DemoRouteOptions) {
       // The provider's message holds the API address and response; keep it out
       // of the visitor's reply.
       console.error("[demo] posting failed:", error instanceof Error ? error.name : "unknown error");
-      return c.json(
-        {
-          error: urls.length
-            ? `${urls.length} of ${comments.length} comments were posted. Submit again to send the rest.`
-            : "GitLab did not take the comments. They are still here; try again in a minute.",
-          urls,
-        },
-        502,
-      );
+      if (!urls.length) {
+        // Not 502 or 504: Cloudflare swaps those for its own page.
+        return c.json(
+          { error: "GitLab did not take the comments. They are still here; try again in a minute." },
+          503,
+        );
+      }
+      return c.json({
+        ok: false,
+        error: `${urls.length} of ${comments.length} comments were posted. Submit again to send the rest.`,
+        urls,
+      });
     }
     return c.json({ ok: true, urls });
   });

@@ -103,3 +103,15 @@ test("prunes expired slots before evicting live ones", () => {
   assert.equal(limiter.size(), 1);
   assert.equal(limiter.check("k2").allowed, false);
 });
+
+test("a huge key is limited like any other and not kept in full", () => {
+  const limiter = new AuthRateLimiter({ maxFailures: 1 });
+  const key = `login:${"x".repeat(65_000)}`;
+  limiter.recordFailure(key);
+  assert.equal(limiter.check(key).allowed, false);
+  assert.equal(limiter.check(`${key}y`).allowed, true);
+  const kept = [...(limiter as unknown as { records: Map<string, unknown> }).records.keys()];
+  assert.ok(kept.every((entry) => entry.length < 200));
+  limiter.reset(key);
+  assert.equal(limiter.check(key).allowed, true);
+});

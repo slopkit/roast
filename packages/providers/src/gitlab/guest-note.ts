@@ -28,6 +28,7 @@ function inlineCode(value: string, maxLength: number): string {
 
 /** GitLab does not wrap code blocks, so break long lines at spaces. */
 function wrapLine(line: string): string[] {
+  if (line.length <= WRAP_COLUMNS) return [line];
   const out: string[] = [];
   let current = "";
   for (const word of line.split(" ")) {

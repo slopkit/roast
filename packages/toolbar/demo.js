@@ -39,10 +39,9 @@ const RETURN_NOTICES = {
 };
 
 export class DemoRequestError extends Error {
-  constructor(message, status, data) {
+  constructor(message, status) {
     super(message);
     this.status = status;
-    this.data = data;
   }
 }
 
@@ -57,11 +56,11 @@ export function createDemoClient(origin = window.location.origin) {
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
-      throw new DemoRequestError("Could not reach the server. Check your connection and try again.", 0, {});
+      throw new DemoRequestError("Could not reach the server. Check your connection and try again.", 0);
     }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new DemoRequestError(data.error || `Request failed (${response.status})`, response.status, data);
+      throw new DemoRequestError(data.error || `Request failed (${response.status})`, response.status);
     }
     return data;
   }
@@ -94,8 +93,8 @@ export function takeDemoReturn() {
 /**
  * Wire the demo into the panel.
  *
- * `getComments` returns the pinned comments; `dropComments(count)` removes the
- * first ones after they were posted; `openPanel` brings the panel into view.
+ * `getComments` returns the pinned comments; `dropComments(ids)` removes
+ * the posted ones; `openPanel` brings the panel into view.
  */
 export function mountDemo({ root, client, changeRequest, getComments, dropComments, openPanel }) {
   const el = (id) => root.getElementById(id);
@@ -239,10 +238,13 @@ export function mountDemo({ root, client, changeRequest, getComments, dropCommen
       return;
     }
     submitButton.loading = true;
+    // The visitor can add and remove comments while the request runs.
+    const sent = [...getComments()];
     try {
-      const { urls } = await client.submit(getComments());
-      dropComments(urls.length);
-      showPosted(urls);
+      const { ok, urls, error } = await client.submit(sent);
+      dropComments(sent.slice(0, urls.length).map((comment) => comment.id));
+      if (ok) showPosted(urls);
+      else showError(new Error(error));
     } catch (error) {
       if (error.status === 401) {
         session = { ...session, account: null };
@@ -250,8 +252,6 @@ export function mountDemo({ root, client, changeRequest, getComments, dropCommen
         openForm("signin");
         return;
       }
-      const posted = error.data?.urls?.length || 0;
-      if (posted) dropComments(posted);
       showError(error);
     } finally {
       submitButton.loading = false;
@@ -274,7 +274,7 @@ export function mountDemo({ root, client, changeRequest, getComments, dropCommen
         `Signed in as ${escapeHtml(session.account.name)}. ${getComments().length ? "Press Submit review to post your comments." : "Pin a comment, then submit it."}`,
       );
     } else {
-      showNotice("danger", RETURN_NOTICES[returned] || RETURN_NOTICES.failed);
+      showNotice("danger", RETURN_NOTICES[Object.hasOwn(RETURN_NOTICES, returned) ? returned : "failed"]);
     }
   }
 

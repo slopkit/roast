@@ -717,8 +717,8 @@ export async function bootstrapReviewShell(script) {
         client: createDemoClient(),
         changeRequest: { id: config.changeRequestId, url: config.changeRequestUrl },
         getComments: () => comments,
-        dropComments: (count) => {
-          comments = comments.slice(count);
+        dropComments: (ids) => {
+          comments = comments.filter((comment) => !ids.includes(comment.id));
           updateBadge();
         },
         openPanel: () => {
@@ -836,19 +836,12 @@ export async function bootstrapReviewShell(script) {
 
   // Pins sit above everything on the page, so they hide under a panel that
   // covers the page.
-  const syncPinLayer = () => {
-    // The dock settles its mode after it announces that it opened.
-    requestAnimationFrame(() => {
-      pinLayer.hidden = dock.open && dock.getAttribute("data-mode") === "overlay";
-    });
-  };
-  dock.addEventListener("vk-open", syncPinLayer);
-  dock.addEventListener("vk-close", syncPinLayer);
+  // Watch the attributes: the dock sends no event when `open` is set in code.
+  new MutationObserver(() => {
+    pinLayer.hidden = dock.open && dock.getAttribute("data-mode") === "overlay";
+  }).observe(dock, { attributes: true, attributeFilter: ["open", "data-mode"] });
   dock.addEventListener("vk-resize", () => renderPins(pinLayer, comments));
-  window.addEventListener("resize", () => {
-    renderPins(pinLayer, comments);
-    syncPinLayer();
-  });
+  window.addEventListener("resize", () => renderPins(pinLayer, comments));
 
   const crTitle = shadow.getElementById("cr-title");
   if (crTitle && config.changeRequestId) {
