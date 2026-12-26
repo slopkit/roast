@@ -107,11 +107,18 @@ export function createDemoRoutes(store: DemoStore, options: DemoRouteOptions) {
     );
   }
 
-  /** Count the attempt before doing its work, so parallel ones cannot pass together. */
-  function takeAttempt(limiter: AuthRateLimiter, keys: string[]): void {
-    const result = limiter.checkAll(keys);
-    if (!result.allowed) throw limited(result.retryAfterSeconds);
-    limiter.recordFailures(keys);
+  /**
+   * Count an attempt before doing its work, so parallel ones cannot pass
+   * together. Every limit is checked before any is counted: an attempt one
+   * limit refuses must not use up another.
+   */
+  function takeAttempt(...limits: Array<[limiter: AuthRateLimiter, keys: string[]]>): void {
+    const waits = limits
+      .map(([limiter, keys]) => limiter.checkAll(keys))
+      .filter((result) => !result.allowed)
+      .map((result) => result.retryAfterSeconds);
+    if (waits.length) throw limited(Math.max(...waits));
+    for (const [limiter, keys] of limits) limiter.recordFailures(keys);
   }
 
   app.onError((error, c) => {
@@ -185,10 +192,10 @@ export function createDemoRoutes(store: DemoStore, options: DemoRouteOptions) {
     const client = address(c);
     const email = normalizeEmail(body.email);
     const pair = `login:${client}:${email}`;
-    // The narrow limit first: what it refuses must not count against the
-    // account, or one address could lock its owner out.
-    takeAttempt(attempts, [pair]);
-    takeAttempt(traffic, [`login-address:${client}`, `login-account:${email}`]);
+    takeAttempt(
+      [attempts, [pair]],
+      [traffic, [`login-address:${client}`, `login-account:${email}`]],
+    );
     const signedIn = await store.signIn({ email, password: body.password });
     attempts.reset(pair);
     startSession(c, signedIn.id);
@@ -281,7 +288,7 @@ export function createDemoRoutes(store: DemoStore, options: DemoRouteOptions) {
     }
     try {
       const client = address(c);
-      takeAttempt(traffic, [`slopkit:${client}`]);
+      takeAttempt([traffic, [`slopkit:${client}`]]);
       const identity = await fetchSlopkitIdentity(provider, redirectUri, code, verifier);
       startSession(c, store.signInWithSubject(identity, client).id);
       return c.redirect(`${RETURN_PATH}?demo=signed-in`);

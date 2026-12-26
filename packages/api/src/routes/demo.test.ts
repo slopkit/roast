@@ -361,6 +361,19 @@ test("sign-in is limited after failed passwords, without telling which emails ex
   assert.ok(Number(blocked.headers.get("retry-after")) > 0);
 });
 
+test("a sign-in the address limit refuses does not use up the visitor's own attempts", async (t) => {
+  const { signUp, send, clock } = setup(t);
+  await signUp();
+  const signIn = (email: string, password: string) => send("/demo/api/login", { email, password });
+  for (let i = 0; i < 30; i += 1) await signIn(`user${i}@example.com`, "wrong password");
+  clock.now += 14 * 60 * 1000;
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal((await signIn("ada@example.com", PASSWORD)).status, 429);
+  }
+  clock.now += 2 * 60 * 1000;
+  assert.equal((await signIn("ada@example.com", PASSWORD)).status, 200);
+});
+
 test("a name cannot be an email address, a mention or markup", async (t) => {
   const { signUp } = setup(t);
   for (const name of ["", " ", "ada@example.com", "@admin", "/merge", "`x`", "<b>x</b>", "a\nb`", "x".repeat(41)]) {
