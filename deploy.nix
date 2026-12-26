@@ -3,8 +3,10 @@ let
   # `RIG_DEFAULT_AGENT` must be non-empty; the push component rejects empty
   # app.env values.
   defaultAgent =
-    let value = variables.RIG_DEFAULT_AGENT or "";
-    in if value == "" then "agent" else value;
+    let
+      value = variables.RIG_DEFAULT_AGENT or "";
+    in
+    if value == "" then "agent" else value;
 
   # The deployment-default ACP runtime is optional: only pass it when both are
   # set, otherwise the service falls back to project-configured `acp` sinks.

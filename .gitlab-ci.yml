@@ -59,7 +59,8 @@ variables:
     # A pinned path of its own, not $HOME/.local/bin: a checkout that predates
     # this pin still rewrites that file in place, and starting mbx while it is
     # being extracted fails with ETXTBSY.
-    - export MBX_BIN_DIR="$(bash scripts/install-mbx.sh --path)"
+    - export MBX_BIN_DIR
+    - MBX_BIN_DIR="$(bash scripts/install-mbx.sh --path)"
     - export PATH="$MBX_BIN_DIR:$PATH"
     - bash scripts/install-mbx.sh "$MBX_BIN_DIR"
     - . scripts/ci/mbx-env.sh slopkit/roast
