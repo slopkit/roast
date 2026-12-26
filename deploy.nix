@@ -39,6 +39,8 @@ in
       GITLAB_OAUTH_CLIENT_ID = variables.GITLAB_OAUTH_CLIENT_ID;
       GITLAB_OAUTH_CLIENT_SECRET = variables.GITLAB_OAUTH_CLIENT_SECRET;
       RIG_DEFAULT_AGENT = defaultAgent;
+      # The cluster's DNS answers only the IPv4 query for gitlab.techtailors.net.
+      DNS_IPV4_FIRST = "true";
     }
     // (if runtimeUrl == "" then { } else { RIG_RUNTIME_URL = runtimeUrl; })
     // (if runtimeToken == "" then { } else { RIG_RUNTIME_TOKEN = runtimeToken; })

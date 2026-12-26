@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- On roast.slopkit.dev the server could not reach `gitlab.techtailors.net`, because the cluster's DNS fails the IPv6 query for it. `DNS_IPV4_FIRST=true` looks up IPv4 addresses first.
 - The review panel showed "No data" under pinned comments; it now shows only when there are none.
 - Typing `c` in a comment switched the toolbar to comment mode, and the next click on **Save** did nothing.
 - The bar shown in comment mode was empty, and its close button did not close it.

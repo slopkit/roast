@@ -44,6 +44,14 @@ function sameText(a: string, b: string): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+/** What an operator needs to see: the error, and the network code under it. */
+function describeFailure(error: unknown): string {
+  if (!(error instanceof Error)) return "unknown error";
+  const { code } = (error.cause ?? {}) as { code?: unknown };
+  const status = /^GitLab API (\d{3})\b/.exec(error.message)?.[1];
+  return [error.name, code, status && `status ${status}`].filter(Boolean).join(" ");
+}
+
 function parseComments(value: unknown): Array<{ body: string; location: string }> {
   if (!Array.isArray(value) || value.length === 0) {
     throw new DemoError("Pin at least one comment first");
@@ -239,7 +247,7 @@ export function createDemoRoutes(store: DemoStore, options: DemoRouteOptions) {
       store.releaseComments(reserved.slice(urls.length + 1));
       // The provider's message holds the API address and response; keep it out
       // of the visitor's reply.
-      console.error("[demo] posting failed:", error instanceof Error ? error.name : "unknown error");
+      console.error("[demo] posting failed:", describeFailure(error));
       if (!urls.length) {
         // Not 502 or 504: Cloudflare swaps those for its own page.
         return c.json(

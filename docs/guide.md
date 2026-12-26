@@ -45,6 +45,7 @@ Copy `.env.example` to `.env` for local development. Important variables:
 | `PORT` | no | HTTP port (default `8787`) |
 | `DIRECT_API_URL` | no | Enable direct agent sessions; Node reverse-proxies the OAuth and agent-session routes to the Rust service here |
 | `RIG_DEFAULT_AGENT` | no | Agent used when a project has no ACP agent configured |
+| `DNS_IPV4_FIRST` | no | Set to `true` to look up IPv4 addresses first. Use it when requests to an internal GitLab fail with `EAI_AGAIN` because your DNS answers no IPv6 query for it |
 | `DEMO_*`, `SLOPKIT_ACCOUNT_*` | no | The [public demo](#public-demo) at `/sample/` |
 
 OAuth redirect URI (register in your GitLab OAuth app):  

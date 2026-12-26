@@ -33,6 +33,7 @@ import { applyOriginPolicy } from "./origin-guard.js";
 import { ProjectStore } from "./projects.js";
 import { ProjectMembers } from "./members.js";
 import { Invitations } from "./invitations.js";
+import { preferIpv4Lookups } from "./ipv4-first.js";
 import { SitePages } from "./site-pages.js";
 import { fetchRuntimeClient } from "./runtime-client.js";
 import { Uploads } from "./uploads.js";
@@ -50,6 +51,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, "../../..");
 
 const isProduction = process.env.NODE_ENV === "production";
+
+if (process.env.DNS_IPV4_FIRST === "true") {
+  preferIpv4Lookups();
+}
 
 function requireEnv(name: string, value: string | undefined, devFallback: string): string {
   const trimmed = value?.trim();
