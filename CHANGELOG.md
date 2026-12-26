@@ -4,17 +4,27 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- The sample page at `/sample/` is a working public demo. Visitors sign up with an email address and password or a SlopKit account, and their comments go to one demo merge request, posted by the Roast bot. A demo account works in the demo only. See [Public demo](docs/guide.md#public-demo).
+
 ### Changed
 
 - The Rust direct-agent service (`rust/direct-api`) moved to reqwest 0.13 with rustls on ring and checks HTTPS certificates against the system trust store instead of bundled Mozilla roots; it needs a CA bundle at start (the container image has one).
 
 ### Fixed
 
+- The review panel showed "No data" under pinned comments; it now shows only when there are none.
+- Typing `c` in a comment switched the toolbar to comment mode, and the next click on **Save** did nothing.
+- The bar shown in comment mode was empty, and its close button did not close it.
+- On a narrow screen the open panel covered the page in comment mode. It now closes while you pick an element and opens again after you save.
 - Fixed `/admin/` failing to boot with "The specifier `@slopkit/vk-all.js` was a bare specifier, but was not remapped to anything"; the page now loads the SlopKit UI kit from an absolute URL built from the UI kit base.
 
 ### Security
 
-- Production no longer serves a working review token at `/sample/config.json`, so the hosted sample page cannot submit comments.
+- **Sign in with GitLab** always uses the server's `DEFAULT_GITLAB_URL`. Before, a link could name any other server, which could then sign in as any existing account.
+- The sample page no longer loads the toolbar from a server named in a review link, and the review panel escapes comment and merge request text.
+- Production no longer serves a working review token at `/sample/config.json`. The hosted sample page posts through the demo instead.
 - Public signup is closed on roast.slopkit.dev. New accounts join through an invitation.
 - An admin sees and changes only the projects they own; the seeded sample project belongs to no admin.
 

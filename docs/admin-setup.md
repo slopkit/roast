@@ -7,7 +7,7 @@ The default GitLab instance is **https://gitlab.com**. Override with `DEFAULT_GI
 ## First login
 
 1. Open `https://roast.slopkit.dev/admin/` (or your deploy URL).
-2. **Sign in with GitLab** when OAuth is configured, or with an email and password. A self-hosted server accepts **Sign up** for a new account unless `SIGNUP_DISABLED=true`; on roast.slopkit.dev, new accounts join through an invitation.
+2. **Sign in with GitLab** when OAuth is configured, or with an email and password. A self-hosted server accepts **Sign up** for a new account unless `SIGNUP_DISABLED=true`; on roast.slopkit.dev, new accounts join through an invitation. An account made on the [sample page](guide.md#public-demo) works in the demo only and cannot sign in here.
 
 ## Register a project
 

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Context } from "hono";
 
 /**
@@ -30,6 +31,15 @@ interface FailureRecord {
   resetAt: number;
 }
 
+const MAX_KEY_LENGTH = 320;
+
+/** Keys hold caller input, so a huge one is kept as a hash, not in full. */
+function boundedKey(key: string): string {
+  return key.length <= MAX_KEY_LENGTH
+    ? key
+    : `${key.slice(0, 64)}#${createHash("sha256").update(key).digest("base64url")}`;
+}
+
 export class AuthRateLimiter {
   private readonly maxFailures: number;
   private readonly windowMs: number;
@@ -48,7 +58,8 @@ export class AuthRateLimiter {
   }
 
   /** Whether an attempt for one key is allowed, and how long to wait if not. */
-  check(key: string): AuthRateLimitResult {
+  check(rawKey: string): AuthRateLimitResult {
+    const key = boundedKey(rawKey);
     const now = this.now();
     const record = this.records.get(key);
     if (!record) {
@@ -81,7 +92,8 @@ export class AuthRateLimiter {
     return { allowed, retryAfterSeconds };
   }
 
-  recordFailure(key: string): void {
+  recordFailure(rawKey: string): void {
+    const key = boundedKey(rawKey);
     const now = this.now();
     const existing = this.records.get(key);
     if (existing && existing.resetAt <= now) {
@@ -105,7 +117,7 @@ export class AuthRateLimiter {
   }
 
   reset(key: string): void {
-    this.records.delete(key);
+    this.records.delete(boundedKey(key));
   }
 
   resetKeys(keys: readonly string[]): void {

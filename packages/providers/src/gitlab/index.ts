@@ -1,6 +1,8 @@
 import type {
   ChangeRequestSummary,
   CreateChangeRequestResult,
+  GuestComment,
+  GuestCommentReceipt,
   ProjectRecord,
   ReviewComment,
   ReviewMeta,
@@ -14,6 +16,7 @@ import {
   gitlabContext,
   metaWithDefaults,
 } from "./client.js";
+import { changeRequestWebUrl, createGuestDiscussion } from "./guest-note.js";
 import {
   approveMergeRequest,
   fetchFile,
@@ -131,6 +134,14 @@ export class GitLabProvider implements ReviewProvider {
 
   setDiscussionResolved(meta: ReviewMeta, discussionId: string, resolved: boolean): Promise<unknown> {
     return setDiscussionResolved(this.ctx(), this.meta(meta), discussionId, resolved);
+  }
+
+  postGuestComment(changeRequestId: string, comment: GuestComment): Promise<GuestCommentReceipt> {
+    return createGuestDiscussion(this.ctx(), changeRequestId, comment);
+  }
+
+  changeRequestUrl(changeRequestId: string): string {
+    return changeRequestWebUrl(this.ctx(), changeRequestId);
   }
 
   issueChangeRequestToken(

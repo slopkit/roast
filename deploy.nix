@@ -10,6 +10,13 @@ let
   # set, otherwise the service falls back to project-configured `acp` sinks.
   runtimeUrl = variables.RIG_RUNTIME_URL or "";
   runtimeToken = variables.RIG_RUNTIME_TOKEN or "";
+
+  # The public demo at /sample/ posts as the `roast_bot` GitLab user, a Guest on
+  # slopkit/demos/roast and nothing else. Both variables are protected, so a
+  # review deploy has neither and its demo stays off.
+  demoToken = variables.DEMO_ACCESS_TOKEN or "";
+  accountClientId = variables.SLOPKIT_ACCOUNT_CLIENT_ID or "";
+  accountClientSecret = variables.SLOPKIT_ACCOUNT_CLIENT_SECRET or "";
 in
 {
   app = {
@@ -34,7 +41,31 @@ in
       RIG_DEFAULT_AGENT = defaultAgent;
     }
     // (if runtimeUrl == "" then { } else { RIG_RUNTIME_URL = runtimeUrl; })
-    // (if runtimeToken == "" then { } else { RIG_RUNTIME_TOKEN = runtimeToken; });
+    // (if runtimeToken == "" then { } else { RIG_RUNTIME_TOKEN = runtimeToken; })
+    // (
+      if demoToken == "" then
+        { }
+      else
+        {
+          DEMO_ACCESS_TOKEN = demoToken;
+          DEMO_REMOTE_URL = "https://gitlab.techtailors.net";
+          DEMO_PROJECT_ID = "1085";
+          DEMO_PROJECT_PATH = "slopkit/demos/roast";
+          DEMO_CHANGE_REQUEST_ID = "1";
+          # Cloudflare sets this header; every visitor shares one address
+          # behind the cluster's load balancer without it.
+          DEMO_CLIENT_ADDRESS_HEADER = "CF-Connecting-IP";
+        }
+    )
+    // (
+      if accountClientId == "" || accountClientSecret == "" then
+        { }
+      else
+        {
+          SLOPKIT_ACCOUNT_CLIENT_ID = accountClientId;
+          SLOPKIT_ACCOUNT_CLIENT_SECRET = accountClientSecret;
+        }
+    );
 
     replicas = 1;
   };

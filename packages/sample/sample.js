@@ -1,24 +1,11 @@
 const bootEl = document.getElementById("sample-boot");
 const errorEl = document.getElementById("sample-error");
 
-function publicApiUrl(url) {
-  try {
-    const parsed = new URL(url, window.location.origin);
-    if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
-      return parsed.origin;
-    }
-    parsed.protocol = "https:";
-    return parsed.origin;
-  } catch {
-    return String(url).replace(/^http:/i, "https:");
-  }
-}
-
 function showError(message) {
   if (bootEl) bootEl.hidden = true;
   if (errorEl) {
     errorEl.hidden = false;
-    errorEl.innerHTML = `${message} Refresh the page or contact support if this persists.`;
+    errorEl.textContent = `${message} Refresh the page or contact support if this persists.`;
   }
 }
 
@@ -39,7 +26,6 @@ async function loadToolbar() {
     if (link) {
       config = {
         ...config,
-        apiUrl: link.apiUrl || config.apiUrl,
         projectId: link.projectId || config.projectId,
         changeRequestId: link.changeRequestId || config.changeRequestId,
         remoteUrl: link.remoteUrl || config.remoteUrl,
@@ -53,7 +39,18 @@ async function loadToolbar() {
     /* deep-link helper optional */
   }
 
-  const apiUrl = publicApiUrl(config.apiUrl);
+  // The toolbar always comes from the server that serves this page. It runs on
+  // the admin's origin, so a review link must not point it anywhere else.
+  const apiUrl = window.location.origin;
+
+  // Without a review token this is the public demo: visitors sign up in the
+  // panel and their comments go to the demo merge request.
+  const demo = config.reviewToken ? null : config.demo;
+  if (demo) {
+    config.changeRequestId = demo.changeRequestId;
+  }
+  const requestEl = document.getElementById("sample-change-request");
+  if (requestEl) requestEl.textContent = `MR !${config.changeRequestId}`;
 
   const link = document.createElement("link");
   link.rel = "stylesheet";
@@ -69,7 +66,13 @@ async function loadToolbar() {
   script.dataset.changeRequestId = config.changeRequestId;
   script.dataset.remoteUrl = config.remoteUrl;
   script.dataset.projectPath = config.projectPath;
-  script.dataset.reviewToken = config.reviewToken;
+  script.dataset.lockApi = "true";
+  if (config.reviewToken) {
+    script.dataset.reviewToken = config.reviewToken;
+  } else {
+    script.dataset.demo = "true";
+    script.dataset.changeRequestUrl = demo?.changeRequestUrl || "";
+  }
   script.dataset.mode = "preview";
   if (config.openOnLoad) {
     script.dataset.openOnLoad = "true";

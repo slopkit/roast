@@ -10,3 +10,9 @@ Feature: Production demo and signup lockdown
     When I try to sign up with a new account
     Then the signup is refused as disabled
     And the admin configuration reports signup disabled
+
+  Scenario: A demo account works in the demo and opens nothing else
+    When I sign up for the demo
+    Then I am signed in to the demo by name
+    And the demo account cannot read, create or claim a project
+    And I can delete the demo account

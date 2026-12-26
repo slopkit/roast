@@ -19,7 +19,9 @@ Open **http://localhost:8787/sample/**
 3. Click page elements to add pinned comments
 4. Open the drawer and review drafts
 
-Submit/status calls require a valid GitLab token on the seeded project. UI and comment pinning work without GitLab.
+On a server with the [public demo](../../docs/guide.md#public-demo) configured and `NODE_ENV=production`, the same page asks visitors to sign up and posts to the demo merge request.
+
+Locally, submit/status calls require a valid GitLab token on the seeded project. UI and comment pinning work without GitLab.
 
 ## Re-seed
 

@@ -1,5 +1,8 @@
 /** Light-DOM pin overlay and element picker */
 
+/** Roast's own UI, which is never picked. */
+const OWN_UI = "#slopkit-roast-root, #slopkit-roast-pins, vk-dock, vk-popover, .sr-mode-bar";
+
 /**
  * Picker visuals live in `toolbar.css`, which the direct shell does not load.
  * Inject the few rules the light-DOM overlays need so they render anywhere.
@@ -99,7 +102,7 @@ export function createPicker({ onPick, filter }) {
   function onMove(event) {
     if (!active) return;
     const target = document.elementFromPoint(event.clientX, event.clientY);
-    if (!target || target.closest("#slopkit-roast-root, #slopkit-roast-pins, vk-dock, vk-popover, .sr-mode-bar")) {
+    if (!target || target.closest(OWN_UI)) {
       return;
     }
     if (filter && !filter(target)) {
@@ -119,7 +122,7 @@ export function createPicker({ onPick, filter }) {
   }
 
   function onClick(event) {
-    if (!active) return;
+    if (!active || event.target?.closest?.(OWN_UI)) return;
     event.preventDefault();
     event.stopPropagation();
     const target = highlight?._target;

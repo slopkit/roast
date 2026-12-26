@@ -25,14 +25,17 @@ export function applyDeepLinkToScript(script, location = window.location) {
   const openFromQuery = params.get("slopkit-roast-open") === "1";
 
   if (link) {
-    if (link.apiUrl) script.dataset.reviewApiUrl = link.apiUrl;
+    // A page on the Roast server itself shares its origin with the admin, so
+    // there a link must not choose which server or shell the panel uses.
+    const locked = script.dataset.lockApi === "true";
+    if (link.apiUrl && !locked) script.dataset.reviewApiUrl = link.apiUrl;
     if (link.projectId) script.dataset.projectId = String(link.projectId);
     if (link.changeRequestId) script.dataset.changeRequestId = String(link.changeRequestId);
     if (link.token) script.dataset.reviewToken = link.token;
     if (link.remoteUrl) script.dataset.remoteUrl = link.remoteUrl;
     if (link.projectPath) script.dataset.projectPath = link.projectPath;
     if (link.branch) script.dataset.branch = link.branch;
-    if (link.mode) script.dataset.mode = link.mode;
+    if (link.mode && !locked) script.dataset.mode = link.mode;
     if (link.open) script.dataset.openOnLoad = "true";
     if (link.sessionId) script.dataset.reviewSessionId = link.sessionId;
   }

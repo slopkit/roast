@@ -62,6 +62,8 @@ POST /admin/api/projects/:id/invitations  {"role": "commenter"}
 
 Opening the link signs a person up (or in) and adds them to the project in one
 step; sign-up through a valid invitation works even when `SIGNUP_DISABLED=true`.
+An account from the [public demo](guide.md#public-demo) does not count: a person
+who has one still signs up through the link.
 List and remove members with `GET /admin/api/projects/:id/members` and
 `DELETE /admin/api/projects/:id/members/:userId` (admin only; an admin cannot
 remove the last admin).

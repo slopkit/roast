@@ -333,7 +333,10 @@ export function createAdminRoutes(
       return jsonResponse({ error: "GitLab OAuth is not configured on this server" }, 503);
     }
 
-    const remoteUrl = normalizeGitLabUrl(String(c.req.query("remoteUrl") || defaultGitLabUrl()));
+    // The host decides whose session this becomes, so it is never the caller's
+    // choice: any other server could claim any email address, and would
+    // receive this server's OAuth client secret.
+    const remoteUrl = defaultGitLabUrl();
     const returnTo = sanitizeReturnTo(String(c.req.query("returnTo") || ""));
     const state = createOAuthState("", remoteUrl, "auth", returnTo ?? undefined);
     const redirectUri = gitlabOAuthRedirectUri(c);

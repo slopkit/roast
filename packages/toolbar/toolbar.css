@@ -49,6 +49,8 @@ html.sr-comment-mode {
   left: 50%;
   bottom: 1rem;
   transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 2rem);
   z-index: 2147483001;
   display: flex;
   align-items: center;

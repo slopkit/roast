@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createNodeWebSocket } from "@hono/node-ws";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { ConnectorAcpClient, HttpAcpClient, MCP_ENDPOINT } from "@slopkit/roast-providers";
+import { ConnectorAcpClient, createProvider, HttpAcpClient, MCP_ENDPOINT } from "@slopkit/roast-providers";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import {
@@ -37,6 +37,9 @@ import { SitePages } from "./site-pages.js";
 import { fetchRuntimeClient } from "./runtime-client.js";
 import { Uploads } from "./uploads.js";
 import { createSiteRoutes } from "./routes/sites.js";
+import { createDemoRoutes } from "./routes/demo.js";
+import { readDemoConfig } from "./demo/config.js";
+import { DemoStore } from "./demo/store.js";
 import { createViewerRoutes } from "./routes/viewer.js";
 import { createAcpRuntime } from "./services/acp.js";
 import { createConnectorRegistry } from "./services/connector-registry.js";
@@ -80,6 +83,8 @@ const members = new ProjectMembers(databasePath);
 const invitations = new Invitations(databasePath, members);
 const sitePages = new SitePages(databasePath);
 const uploads = new Uploads(databasePath);
+const demoStore = new DemoStore(databasePath, { secret: encryptionKey });
+const demoConfig = readDemoConfig();
 configureAdminSessions(databasePath);
 configureAdminCookie({ publicOrigin: process.env.SLOPKIT_ROAST_PUBLIC_URL ?? null });
 
@@ -203,6 +208,7 @@ app.route("/open", createOpenRoutes(store, databasePath));
 app.route("/admin/api", createAdminRoutes(store, userStore, members, invitations, { signupDisabled }));
 app.route("/admin/invite", createInviteRoutes(store, invitations));
 app.route("/viewer", createViewerRoutes(store, userStore, members));
+app.route("/demo", createDemoRoutes(demoStore, { publicOrigin, config: demoConfig }));
 
 const adminDir = join(repoRoot, "packages/admin");
 const toolbarDir = join(repoRoot, "packages/toolbar");
@@ -255,9 +261,16 @@ app.get("/sample/sample.css", serveStatic({ root: sampleDir, path: "sample.css" 
 app.get("/sample/sample.js", serveStatic({ root: sampleDir, path: "sample.js" }));
 app.get("/sample/config.json", (c) => {
   const config = readSampleConfig(sampleConfigFile, isProduction);
-  return config
-    ? c.json(config)
-    : c.json({ error: "Sample config unavailable" }, 503);
+  if (!config) return c.json({ error: "Sample config unavailable" }, 503);
+  const { target } = demoConfig;
+  return c.json({
+    ...config,
+    // What a visitor may know about the demo's change request: its public page.
+    demo: target && {
+      changeRequestId: target.changeRequestId,
+      changeRequestUrl: createProvider(target.project).changeRequestUrl(target.changeRequestId),
+    },
+  });
 });
 
 // Everything no route above claims comes from the landing build: /, /brand/,
@@ -283,6 +296,9 @@ console.log(`Landing:  http://localhost:${port}/`);
 console.log(`Admin UI: http://localhost:${port}/admin/`);
 console.log(`Sample:   http://localhost:${port}/sample/`);
 console.log(formatGitLabOAuthStartupLog(publicOrigin));
+console.log(
+  `Demo:     ${demoConfig.target ? "posts to its change request" : "off (set DEMO_* to enable)"}, SlopKit sign-in ${demoConfig.slopkitAccount ? "on" : "off"}`,
+);
 
 const server = serve({ fetch: app.fetch, port });
 injectWebSocket(server);
@@ -301,6 +317,7 @@ function shutdown(signal: string): void {
       sitePages.close();
       uploads.close();
       store.close();
+      demoStore.close();
       closeAdminSessions();
     } finally {
       process.exit(0);

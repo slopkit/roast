@@ -136,7 +136,7 @@ function renderAuth(root, onSuccess, initialTab = "signin") {
 
   root.querySelectorAll("[data-gitlab-auth]").forEach((button) => {
     button.addEventListener("click", () => {
-      window.location.href = `${API}/gitlab/oauth/auth/start?remoteUrl=${encodeURIComponent(defaultGitlabUrl)}`;
+      window.location.href = `${API}/gitlab/oauth/auth/start`;
     });
   });
 
