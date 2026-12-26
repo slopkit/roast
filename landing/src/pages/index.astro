@@ -2,11 +2,11 @@
 import Layout from '@slopkit/brand/Layout.astro';
 import PreviewMock from '../components/PreviewMock.astro';
 
-const embed = `<link rel="stylesheet" href="https://roast.slopkit.dev/toolbar.css">
+const embed = `<link rel="stylesheet" href="https://roast.example.com/toolbar.css">
 <script
-  src="https://roast.slopkit.dev/toolbar/toolbar.js"
+  src="https://roast.example.com/toolbar/toolbar.js"
   type="module"
-  data-review-api-url="https://roast.slopkit.dev"
+  data-review-api-url="https://roast.example.com"
   data-project-id="291"
   data-change-request-id="35"
   data-remote-url="https://gitlab.example.com"
@@ -42,7 +42,7 @@ const schema = {
       </p>
       <div class="actions">
         <a class="sk-button sk-button--primary" href="/sample/">Try the sample</a>
-        <a class="sk-button" href="/admin/">Register a project</a>
+        <a class="sk-button" href="https://github.com/slopkit/roast/blob/main/docs/deploy.md">Run your own</a>
       </div>
       <p class="hero__meta">Pre-alpha. Self-hosted. GitLab merge requests only for now.</p>
     </div>
@@ -117,8 +117,9 @@ const schema = {
     <div class="section__intro">
       <h2 id="embed-title">Add it to a preview</h2>
       <p>
-        Register the project in the admin, mint a token in CI and add the script to your preview
-        layout. In <code>preview</code> mode the toolbar loads only with a merge request ID.
+        Register the project in the admin on your own server, mint a token in CI and add the
+        script to your preview layout. In <code>preview</code> mode the toolbar loads only with a
+        merge request ID.
       </p>
       <ul class="checks">
         <li>HMAC tokens scoped to one merge request, or to production.</li>
@@ -147,7 +148,7 @@ const schema = {
       </p>
     </div>
     <div class="actions">
-      <a class="sk-button sk-button--primary" href="/admin/">Register a project</a>
+      <a class="sk-button sk-button--primary" href="https://github.com/slopkit/roast/blob/main/docs/deploy.md">Run your own</a>
       <a class="sk-button" href="https://github.com/slopkit/roast">Source on GitHub</a>
     </div>
   </section>
