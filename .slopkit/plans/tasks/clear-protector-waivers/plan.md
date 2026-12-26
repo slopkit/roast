@@ -9,32 +9,35 @@ mr_iid: 29
 ---
 # Protector gate passes without the shellcheck and nixfmt waivers
 
-**Outcome:** the protector gate enforces shellcheck on the CI configuration and nixfmt on `deploy.nix` with no waivers; the mbx setup step stops at the failing path lookup when the client install fails; and `deploy.nix` is in nixfmt's canonical form with the same deployment values.
-**Spec:** [guardian-protector-waivers](../../../specs/guardian-protector-waivers/SPEC.md)
+**Outcome:** the protector gate enforces shellcheck on the CI configuration and nixfmt on `deploy.nix` with no waivers; the mbx setup stops at the path lookup when the client install fails; and `deploy.nix` is in nixfmt's canonical form with the same deployment values.
+**Spec:** [guardian-protector-waivers](../../../specs/guardian-protector-waivers/SPEC.md), user stories 1, 2 and 3.
 
 ## Problem and evidence
 
-`.protector/expect.nix` lists two waived findings: a `gitlab-ci/shellcheck` finding on the `.mbx` `before_script` in [`.gitlab-ci.yml`](../../../../.gitlab-ci.yml) (SC2155, exporting `MBX_BIN_DIR` from a command substitution) and a `nixfmt/nixfmt` finding on [`deploy.nix`](../../../../deploy.nix). The gate passes because of those entries, not because the code conforms. A failed `install-mbx.sh --path` currently exits successfully at the `export` line, so `test:rust` and `build:direct-api` continue with an empty `MBX_BIN_DIR` and fail later with an indirect error.
+`.protector/expect.nix` lists two waived findings: a `gitlab-ci/shellcheck` finding on `.gitlab-ci.yml` at line 62, the first `.mbx` `before_script` item, and a `nixfmt/nixfmt` finding on `deploy.nix`. The gate passes because of those entries, not because the code conforms.
+
+The flagged line is `export MBX_BIN_DIR="$(bash scripts/install-mbx.sh --path)"` (SC2155). `export` succeeds even when the command substitution fails, so a failed path lookup leaves `MBX_BIN_DIR` empty and `test:rust` and `build:direct-api` continue into the later setup steps, failing there with an indirect error. For `deploy.nix`, the file is hand-formatted, so ordinary edits mix deployment changes with formatting noise while the gate keeps an exception.
 
 ## In scope
 
-- Both waiver entries are removed from `.protector/expect.nix`, with no replacement waiver or narrower setting.
-- The `.mbx` setup fails at the path lookup line when the install script fails, and otherwise exports the pinned mbx path for the later setup steps and the job.
-- `deploy.nix` is formatted to nixfmt's canonical style without changing any deployment value.
-- Protector reports no finding for either policy after the waivers are gone.
+- The protector gate enforces shellcheck on `.gitlab-ci.yml` and nixfmt on `deploy.nix` with no waiver entries and no narrower settings for either policy.
+- A failing path lookup in the `.mbx` setup stops the job at that line; a successful lookup leaves the pinned mbx path exported for the later setup steps and the job.
+- `deploy.nix` is in nixfmt's canonical form and evaluates to the same deployment values as before.
 
 ## Out of scope
 
 - Other protector policies and other repositories' waivers.
 - Bumping protector pins or regenerating the protector flake files.
-- Changing `scripts/install-mbx.sh`, the mbx version pin, or cache configuration.
+- Changing `scripts/install-mbx.sh`, the mbx version pin, or the cache configuration.
 - Any change to deployment values or service behaviour.
 
 ## Risks and unknowns
 
-Splitting the declaration and assignment can silently drop the `export` attribute, which would leave later setup items with an unset or unexported variable. Check: the mbx setup still runs `install-mbx.sh "$MBX_BIN_DIR"` and the jobs see the resolved mbx path. Fallback: export the declared name on its own line before assigning it.
+Splitting the path lookup from its `export` can leave `MBX_BIN_DIR` unexported or unset for the later setup items, which would break the success path while fixing the failure path. Check: a successful run still reaches `install-mbx.sh "$MBX_BIN_DIR"` and the job commands with `MBX_BIN_DIR` exported and equal to the pinned path. Fallback: keep the declaration and the assignment in the same shell.
 
-Formatting `deploy.nix` with a nixfmt version newer than the repository's pinned one can reformat more than the gate expects. Check: the changed region matches the rest of the file's style and protector accepts it. Fallback: use the nixfmt version the protector stack pins.
+Removing the waiver can reveal a second shellcheck finding in `.gitlab-ci.yml` that the single waiver entry was covering. Check: the protector envelope lists every finding with `unexpected` and `missing` empty. Fallback: fix that finding in this task, because the gate must be green with no waivers; do not add a replacement waiver or an inline disable directive.
+
+Formatting `deploy.nix` with a nixfmt version newer than the one the protector stack pins can reformat regions the gate treats as already canonical. Check: the formatting change stays within what the nixfmt finding covers and the gate stops reporting it. Fallback: run the nixfmt version the protector stack pins.
 
 ## Dependencies
 
@@ -42,20 +45,23 @@ None.
 
 ## Approach
 
-Remove both waiver objects and fix the underlying findings rather than narrowing the rules. Keep the mbx path resolution and later setup commands otherwise unchanged; the fix only ensures the assignment carries the install script's exit status. For `deploy.nix`, apply nixfmt and keep every app, storage, env, conditional merge, and replica value identical.
+Remove both waiver entries and fix the underlying findings rather than narrowing the rules or adding a disable directive. In the `.mbx` setup, keep the pinned path lookup, the `PATH` update, the install call and the environment source as they are; the only change is that the path lookup's failure reaches the job exit status. Keep the lookup's assignment and export in the same shell so later setup items still see the exported variable.
+
+For `deploy.nix`, apply nixfmt and change nothing else: app name, domain, storage, env keys, conditional merges and replica count keep their values.
 
 ## Acceptance criteria
 
-- Given `scripts/install-mbx.sh --path` fails, when a job runs the `.mbx` `before_script`, then the job stops at that step instead of continuing with an empty `MBX_BIN_DIR`.
-- Given the install script succeeds, when a job runs the `.mbx` `before_script`, then `MBX_BIN_DIR` is exported and the later setup steps and job commands use the resolved path as before.
-- Given the MR is evaluated by the protector gate, when the gate reads `.protector/expect.nix`, then neither the shellcheck finding on `.gitlab-ci.yml` nor the nixfmt finding on `deploy.nix` is waived, and the gate reports zero findings with no unexpected or missing entries.
-- Given `deploy.nix` is evaluated before and after the change with the same variables (minimal and with every optional value set), then the evaluated deployment values are identical.
+- Given `scripts/install-mbx.sh --path` fails, when a job runs the `.mbx` `before_script`, then the job stops at the path lookup instead of continuing with an empty `MBX_BIN_DIR`.
+- Given the path lookup succeeds, when a job runs the `.mbx` `before_script`, then `MBX_BIN_DIR` is exported with the pinned path and the later setup steps and job commands use it as before.
+- Given the protector gate evaluates the repository, when it reads `.protector/expect.nix`, then neither the shellcheck finding on `.gitlab-ci.yml` nor the nixfmt finding on `deploy.nix` is waived, and the gate reports zero findings with no unexpected or missing entries.
+- Given the same deployment variables, when `deploy.nix` is evaluated before and after the change, then it produces identical values, for both the minimal variable set and a set with every optional value populated.
 
 ## Proof
 
+- Run the `.mbx` `before_script` list from `.gitlab-ci.yml` under `set -eo pipefail` in a temporary directory whose `scripts/install-mbx.sh` exits non-zero for `--path`: the shell exits non-zero at the path lookup and the install and `mbx-env` steps do not run.
+- Run the same setup with the real `scripts/install-mbx.sh`: the lookup sets `MBX_BIN_DIR` to the pinned path and exports it. The MR pipeline's `test:rust` and `build:direct-api` jobs pass, showing the install and `mbx-env` steps still use it.
 - The MR's `protector:check` job is green with both entries absent from `.protector/expect.nix`, and its JSON envelope reports zero findings for `gitlab-ci/shellcheck` on `.gitlab-ci.yml` and `nixfmt/nixfmt` on `deploy.nix`, with `unexpected` and `missing` empty.
-- `nix eval --json -f deploy.nix` output before and after matches for the minimal variable set and for one with every optional value set.
-- Existing `test:node` and `test:rust` jobs pass, showing the `.mbx` setup still resolves mbx and the shared cache.
+- `nix eval --json --expr 'import ./deploy.nix { variables = { ... }; }'` output matches before and after for the minimal variable set (`ADMIN_ENCRYPTION_KEY`, `GITLAB_OAUTH_CLIENT_ID`, `GITLAB_OAUTH_CLIENT_SECRET`) and for one with every optional value set.
 
 ## Open decisions
 
