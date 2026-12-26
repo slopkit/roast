@@ -3,6 +3,8 @@ import { bootstrapDirectShell, readDirectConfig } from "./direct-shell.js";
 import { wireAttachmentPicker } from "./attachments.js";
 import { buildReviewOpenUrl, clearReviewDeepLinkHash, navigateToReviewUrl, parseReviewDeepLink } from "./deep-link.js";
 import { createPicker, enrichCommentPositions, mountPinLayer, renderPins } from "./picker.js";
+import { createDemoClient, DEMO_BODY, DEMO_FOOTER, DEMO_STYLES, mountDemo } from "./demo.js";
+import { escapeHtml } from "./html.js";
 import { resolveKitBase } from "./kit.js";
 import {
   buildSelector,
@@ -60,6 +62,8 @@ function readConfig(script) {
     openOnLoad: ds.openOnLoad === "true" || ds.openOnLoad === "",
     reviewSessionId: ds.reviewSessionId || "",
     kitBase: resolveKitBase(script),
+    demo: ds.demo === "true",
+    changeRequestUrl: ds.changeRequestUrl || "",
   };
 }
 
@@ -115,6 +119,8 @@ export async function bootstrapReviewShell(script) {
   const shellStyle = document.createElement("style");
   shellStyle.textContent = `
     :host { all: initial; }
+    /* A component's own :host display would otherwise win over [hidden]. */
+    [hidden] { display: none !important; }
     .shell-body { padding: 0.75rem; display: grid; gap: 0.75rem; }
     .agent-panel, #agent-panel { min-height: 0; }
     #agent-chat { display: block; height: 100%; }
@@ -152,6 +158,7 @@ export async function bootstrapReviewShell(script) {
       font: inherit;
     }
     .hint { font-size: 0.75rem; color: var(--vk-muted-fg, #64748b); text-align: center; }
+    ${config.demo ? DEMO_STYLES : ""}
   `;
   shadow.appendChild(shellStyle);
 
@@ -219,6 +226,8 @@ export async function bootstrapReviewShell(script) {
         <div id="session-list" class="session-list"></div>
       </div>
     `;
+  } else if (config.demo) {
+    body.innerHTML = DEMO_BODY;
   } else {
     body.innerHTML = `
       <vk-tabs id="main-tabs" labels="Comments,Agent,Status">
@@ -243,7 +252,9 @@ export async function bootstrapReviewShell(script) {
   footer.className = "footer-actions";
   footer.innerHTML = isProduction
     ? `<div class="hint">Production review · creates a merge request per session</div>`
-    : `
+    : config.demo
+      ? DEMO_FOOTER
+      : `
     <vk-button id="new-session-btn" variant="ghost" full-width>New session</vk-button>
     <vk-button id="submit-btn" variant="primary" full-width disabled>Submit review</vk-button>
     <div class="hint">⌘K command palette · C comment mode</div>
@@ -278,7 +289,7 @@ export async function bootstrapReviewShell(script) {
 
   const modeBar = document.createElement("vk-toolbar");
   modeBar.className = "sr-mode-bar hidden";
-  modeBar.innerHTML = `<span>Click an element to comment · Esc to exit</span><vk-button id="exit-mode" size="sm" variant="ghost">✕</vk-button>`;
+  modeBar.innerHTML = `<span slot="start">Click an element to comment · Esc to exit</span><vk-button slot="end" id="exit-mode" size="sm" aria-label="Stop commenting">✕</vk-button>`;
   document.body.appendChild(modeBar);
 
   let pendingPick = null;
@@ -362,7 +373,7 @@ export async function bootstrapReviewShell(script) {
   }
 
   function scheduleDraftSync() {
-    if (isProduction || !config.changeRequestId) return;
+    if (isProduction || config.demo || !config.changeRequestId) return;
     clearTimeout(draftSyncTimer);
     draftSyncTimer = setTimeout(() => {
       api.saveDrafts(comments).catch((error) => {
@@ -414,7 +425,7 @@ export async function bootstrapReviewShell(script) {
   }
 
   async function loadInitialComments() {
-    if (isProduction) return;
+    if (isProduction || config.demo) return;
 
     try {
       const { comments: serverComments } = await api.fetchDrafts();
@@ -495,10 +506,10 @@ export async function bootstrapReviewShell(script) {
           (item) => `
         <div class="session-item">
           <div>
-            <div class="session-item-title">!${item.mrIid} · ${item.title || "Untitled"}</div>
-            <div class="session-item-meta">${item.deployed ? "Preview deployed" : item.previewStatus || "No preview yet"}</div>
+            <div class="session-item-title">!${escapeHtml(item.mrIid)} · ${escapeHtml(item.title || "Untitled")}</div>
+            <div class="session-item-meta">${item.deployed ? "Preview deployed" : escapeHtml(item.previewStatus || "No preview yet")}</div>
           </div>
-          <vk-button size="sm" variant="secondary" data-open-mr="${item.mrIid}">Open</vk-button>
+          <vk-button size="sm" variant="secondary" data-open-mr="${escapeHtml(item.mrIid)}">Open</vk-button>
         </div>`,
         )
         .join("");
@@ -514,7 +525,7 @@ export async function bootstrapReviewShell(script) {
         });
       });
     } catch (error) {
-      listEl.innerHTML = `<vk-callout variant="danger">${error.message}</vk-callout>`;
+      listEl.innerHTML = `<vk-callout variant="danger">${escapeHtml(error.message)}</vk-callout>`;
     }
   }
 
@@ -538,10 +549,10 @@ export async function bootstrapReviewShell(script) {
       .map(
         (comment, index) => `
       <vk-card class="draft-card" size="sm" style="margin-bottom:0.5rem;">
-        <div class="draft-location">${index + 1}. ${comment.elementLabel || comment.selector}</div>
-        <div class="draft-comment">${comment.comment}</div>
+        <div class="draft-location">${index + 1}. ${escapeHtml(comment.elementLabel || comment.selector)}</div>
+        <div class="draft-comment">${escapeHtml(comment.comment)}</div>
         <div style="margin-top:0.5rem; display:flex; gap:0.5rem;">
-          <vk-button size="sm" variant="ghost" data-remove="${comment.id}">Remove</vk-button>
+          <vk-button size="sm" variant="ghost" data-remove="${escapeHtml(comment.id)}">Remove</vk-button>
         </div>
       </vk-card>`,
       )
@@ -565,8 +576,25 @@ export async function bootstrapReviewShell(script) {
     }
   }
 
+  // On a narrow screen the open panel covers the page, so it steps aside while
+  // the reviewer picks an element and writes, then comes back.
+  let reopenAfterComment = false;
+
+  function finishComment() {
+    pendingPick = null;
+    popover.open = false;
+    if (reopenAfterComment) {
+      reopenAfterComment = false;
+      dock.open = true;
+    }
+  }
+
   function setCommentMode(on) {
     commentMode = on;
+    if (on && dock.open && dock.getAttribute("data-mode") === "overlay") {
+      reopenAfterComment = true;
+      dock.open = false;
+    }
     document.documentElement.classList.toggle("sr-comment-mode", on);
     const segmented = shadow.querySelector("#mode-segmented");
     if (segmented) segmented.value = on ? "Comment" : "Browse";
@@ -618,15 +646,11 @@ export async function bootstrapReviewShell(script) {
       left: pendingPick.left,
       top: pendingPick.top,
     });
-    pendingPick = null;
-    popover.open = false;
+    finishComment();
     updateBadge();
   });
 
-  popover.querySelector("#cancel-comment").addEventListener("click", () => {
-    pendingPick = null;
-    popover.open = false;
-  });
+  popover.querySelector("#cancel-comment").addEventListener("click", finishComment);
 
   shadow.querySelector("#mode-segmented")?.addEventListener("vk-change", (event) => {
     setCommentMode(event.detail?.value === "Comment");
@@ -640,7 +664,11 @@ export async function bootstrapReviewShell(script) {
     }
   });
 
-  modeBar.querySelector("#exit-mode").addEventListener("click", () => setCommentMode(false));
+  function leaveCommentMode() {
+    reopenAfterComment = false;
+    setCommentMode(false);
+  }
+  modeBar.querySelector("#exit-mode").addEventListener("click", leaveCommentMode);
 
   shadow.getElementById("new-session-btn")?.addEventListener("click", () => startNewSession());
 
@@ -683,7 +711,27 @@ export async function bootstrapReviewShell(script) {
     shadow.getElementById("open-mr-btn")?.click();
   });
 
+  const demo = config.demo
+    ? mountDemo({
+        root: shadow,
+        client: createDemoClient(),
+        changeRequest: { id: config.changeRequestId, url: config.changeRequestUrl },
+        getComments: () => comments,
+        dropComments: (count) => {
+          comments = comments.slice(count);
+          updateBadge();
+        },
+        openPanel: () => {
+          dock.open = true;
+        },
+      })
+    : null;
+
   shadow.getElementById("submit-btn")?.addEventListener("click", async () => {
+    if (demo) {
+      await demo.submit();
+      return;
+    }
     const btn = shadow.getElementById("submit-btn");
     btn.loading = true;
     try {
@@ -742,7 +790,7 @@ export async function bootstrapReviewShell(script) {
         status.phase === "approved" ? 2 : status.review?.statusLabel === "status::ready" ? 1 : 0;
 
       container.innerHTML = `
-        <vk-tag variant="${status.phase === "approved" ? "success" : "default"}">${status.phase}</vk-tag>
+        <vk-tag variant="${status.phase === "approved" ? "success" : "default"}">${escapeHtml(status.phase)}</vk-tag>
         <vk-progress value="${status.pipeline ? Math.round((status.pipeline.finishedJobs / Math.max(status.pipeline.totalJobs, 1)) * 100) : 0}" style="margin:0.75rem 0;"></vk-progress>
         <vk-steps orientation="vertical" labels="Changes requested,Ready for approval,Approved" current="${stepCurrent}"></vk-steps>
         <div style="margin-top:1rem; display:grid; gap:0.5rem;">
@@ -760,7 +808,7 @@ export async function bootstrapReviewShell(script) {
         await refreshStatus();
       });
     } catch (error) {
-      container.innerHTML = `<vk-callout variant="danger">${error.message}</vk-callout>`;
+      container.innerHTML = `<vk-callout variant="danger">${escapeHtml(error.message)}</vk-callout>`;
     }
   }
 
@@ -776,17 +824,31 @@ export async function bootstrapReviewShell(script) {
       dock.open = !dock.open;
     }
     if (event.key.toLowerCase() === "c" && !event.metaKey && !event.ctrlKey) {
-      const tag = event.target?.tagName?.toLowerCase();
+      // The field may sit in a component's shadow root, where `target` is the host.
+      const tag = event.composedPath()[0]?.tagName?.toLowerCase();
       if (tag === "input" || tag === "textarea") return;
       setCommentMode(true);
     }
     if (event.key === "Escape" && commentMode) {
-      setCommentMode(false);
+      leaveCommentMode();
     }
   });
 
+  // Pins sit above everything on the page, so they hide under a panel that
+  // covers the page.
+  const syncPinLayer = () => {
+    // The dock settles its mode after it announces that it opened.
+    requestAnimationFrame(() => {
+      pinLayer.hidden = dock.open && dock.getAttribute("data-mode") === "overlay";
+    });
+  };
+  dock.addEventListener("vk-open", syncPinLayer);
+  dock.addEventListener("vk-close", syncPinLayer);
   dock.addEventListener("vk-resize", () => renderPins(pinLayer, comments));
-  window.addEventListener("resize", () => renderPins(pinLayer, comments));
+  window.addEventListener("resize", () => {
+    renderPins(pinLayer, comments);
+    syncPinLayer();
+  });
 
   const crTitle = shadow.getElementById("cr-title");
   if (crTitle && config.changeRequestId) {
@@ -800,6 +862,7 @@ export async function bootstrapReviewShell(script) {
   if (config.openOnLoad) {
     dock.open = true;
   }
+  await demo?.start();
   if (isProduction) {
     dock.open = true;
     loadOpenReviews();

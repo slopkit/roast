@@ -68,7 +68,8 @@ function sessionCookieSecure(): boolean {
   return process.env.NODE_ENV === "production";
 }
 
-function sessionCookieOptions() {
+/** Cookie attributes every Roast session cookie shares. */
+export function sessionCookieOptions() {
   return {
     httpOnly: true,
     sameSite: "Lax" as const,

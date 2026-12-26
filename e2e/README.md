@@ -16,7 +16,7 @@ Steps read the base URL of the environment from `HUNT_BASE_URL`: production, or 
 
 A Scenario's tag names the server mode it needs:
 
-- `@production` runs against a server started with `NODE_ENV=production SIGNUP_DISABLED=true`, which is how `deploy.nix` runs it.
+- `@production` runs against a server started with `NODE_ENV=production SIGNUP_DISABLED=true`, which is how `deploy.nix` runs it. The demo Scenario also needs the four `DEMO_*` variables of the [public demo](../docs/guide.md#public-demo); it posts no comment, so any values do on a local server.
 - `@development` runs against a local server without production mode. Public signup is enabled there, so the admin ownership Scenario can create its own admin. It also checks that the dev sample still gets a working review token.
 
 The two sets cannot run against one server, so pick the tag that matches `HUNT_BASE_URL`. A Scenario that signs up generates a unique email from the Scenario's trace id, so parallel workers do not collide.

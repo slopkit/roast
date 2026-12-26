@@ -739,3 +739,22 @@ test("manual personal access token entry still lists and creates projects", asyn
     stub.restore();
   }
 });
+
+test("GitLab sign-in always goes to the configured GitLab, whatever the request names", async () => {
+  await withOAuthEnv(async () => {
+    const previous = process.env.DEFAULT_GITLAB_URL;
+    process.env.DEFAULT_GITLAB_URL = "https://gitlab.configured.test";
+    try {
+      const { app } = makeApp();
+      const response = await app.request(
+        `/gitlab/oauth/auth/start?remoteUrl=${encodeURIComponent("https://evil.example")}`,
+      );
+      const page = `${response.headers.get("location") ?? ""}${await response.text()}`;
+      assert.ok(page.includes("gitlab.configured.test/oauth/authorize"));
+      assert.ok(!page.includes("evil.example"));
+    } finally {
+      if (previous === undefined) delete process.env.DEFAULT_GITLAB_URL;
+      else process.env.DEFAULT_GITLAB_URL = previous;
+    }
+  });
+});

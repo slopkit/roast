@@ -17,6 +17,7 @@
  * changes; a call made before the dock exists applies to the first render.
  */
 
+import { escapeHtml } from "./html.js";
 import { createSiteApiClient } from "./api.js";
 import { resolveKitBase } from "./kit.js";
 import { getViewerToken, setViewerToken } from "./state.js";
@@ -36,15 +37,6 @@ function ensureKitCss(base) {
   link.href = `${base}${KIT_CSS}`;
   link.dataset.slopkitUi = "";
   document.head.appendChild(link);
-}
-
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 function formatTime(iso) {

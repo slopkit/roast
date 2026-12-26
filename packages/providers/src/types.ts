@@ -141,6 +141,20 @@ export interface PreviewInfo {
   state: string;
 }
 
+/** A comment by somebody without access to the project, posted with its token. */
+export interface GuestComment {
+  /** Display name. Never an email address: the comment may be public. */
+  author: string;
+  /** Page and element the comment points at. */
+  location?: string;
+  body: string;
+}
+
+export interface GuestCommentReceipt {
+  id: string;
+  url: string;
+}
+
 export interface ReviewProvider {
   validateCredentials(): Promise<{ ok: boolean; error?: string }>;
   fetchFile(ref: string, path: string): Promise<string | null>;
@@ -157,6 +171,14 @@ export interface ReviewProvider {
   merge(meta: ReviewMeta): Promise<unknown>;
   removeComment(meta: ReviewMeta, item: { id: string; discussionId: string; resolved?: boolean }): Promise<{ discussionId: string }>;
   issueChangeRequestToken(projectId: string, mrIid: string, secret: string, ttlSeconds?: number): string;
+  /**
+   * Post untrusted text as an inert comment: it cannot mention people, run
+   * commands or render markup. The project comes from the provider's own
+   * record, never from the caller.
+   */
+  postGuestComment(changeRequestId: string, comment: GuestComment): Promise<GuestCommentReceipt>;
+  /** Web address of a change request in the provider's project. */
+  changeRequestUrl(changeRequestId: string): string;
 }
 
 export class ProviderNotImplementedError extends Error {

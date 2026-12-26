@@ -39,15 +39,44 @@ Copy `.env.example` to `.env` for local development. Important variables:
 | `ADMIN_ENCRYPTION_KEY` | production | Encrypts stored GitLab tokens |
 | `GITLAB_OAUTH_CLIENT_ID` / `GITLAB_OAUTH_CLIENT_SECRET` | no | GitLab OAuth — sign-in, sign-up, and **Connect with GitLab** in admin |
 | `SLOPKIT_ROAST_PUBLIC_URL` | production | Public base URL (OAuth callbacks, embed links) |
-| `SIGNUP_DISABLED` | no | Set to `true` to block new account registration |
+| `SIGNUP_DISABLED` | no | Set to `true` to block new account registration in the admin. Invitations and the [public demo](#public-demo) keep working |
 | `DEFAULT_GITLAB_URL` | no | Default GitLab instance (default `https://gitlab.com`) |
 | `DATABASE_PATH` | no | SQLite file path (default `./data/slopkit-roast.db`) |
 | `PORT` | no | HTTP port (default `8787`) |
 | `DIRECT_API_URL` | no | Enable direct agent sessions; Node reverse-proxies the OAuth and agent-session routes to the Rust service here |
 | `RIG_DEFAULT_AGENT` | no | Agent used when a project has no ACP agent configured |
+| `DEMO_*`, `SLOPKIT_ACCOUNT_*` | no | The [public demo](#public-demo) at `/sample/` |
 
 OAuth redirect URI (register in your GitLab OAuth app):  
 `https://<your-domain>/admin/api/gitlab/oauth/callback` — scopes: `api`, `read_user`.
+
+## Public demo
+
+On [roast.slopkit.dev/sample/](https://roast.slopkit.dev/sample/) anybody can pin comments and submit them. Submitting asks the visitor to sign up with an email address and password, or with a SlopKit account. The comments then appear on [one public merge request](https://gitlab.techtailors.net/slopkit/demos/roast/-/merge_requests/1), posted by the Roast bot with the visitor's name.
+
+A demo account works in the demo only. Demo accounts have their own tables and their own session cookie, sent to `/demo` alone, so the admin, the viewer sign-in and the API do not know them. A demo account cannot create, claim, list or change a project.
+
+| Limit | Value |
+|---|---|
+| Comments per submission | 5, each up to 1,000 characters |
+| Comments in 24 hours | 10 per account, 20 per address, 200 in total |
+| New accounts in 24 hours | 5 per address, 200 in total |
+
+Visitor text is posted inside a code block, so it cannot mention people, run GitLab quick actions or add links and images. The email address is never published, is not verified and gets no mail, so there is no password reset. A visitor can delete the account in the panel; comments already on the merge request stay.
+
+To run the demo on your own server, create a project with one open merge request and a bot user whose only access is Guest on that project, then set:
+
+| Variable | Purpose |
+|---|---|
+| `DEMO_ACCESS_TOKEN` | The bot's access token (`api` scope) |
+| `DEMO_PROJECT_ID` / `DEMO_PROJECT_PATH` | The project's ID and path |
+| `DEMO_CHANGE_REQUEST_ID` | The merge request's IID |
+| `DEMO_REMOTE_URL` | GitLab URL (default `DEFAULT_GITLAB_URL`) |
+| `DEMO_CLIENT_ADDRESS_HEADER` | Header your proxy sets to the visitor's address, for example `CF-Connecting-IP`. Set it only when the proxy overwrites it on every request; without it the limits use `X-Forwarded-For` |
+| `SLOPKIT_ACCOUNT_CLIENT_ID` / `SLOPKIT_ACCOUNT_CLIENT_SECRET` | OAuth client for **Continue with SlopKit account**; the redirect URI is `https://<your-domain>/demo/auth/callback`. The button is hidden without them |
+| `SLOPKIT_ACCOUNT_ISSUER` | OAuth issuer (default `https://clerk.slopkit.dev`) |
+
+Without the first four variables the sample page still loads, but it takes no sign-ups and no comments. `npm run sample` in development uses a local review token instead.
 
 ## Deploy
 
