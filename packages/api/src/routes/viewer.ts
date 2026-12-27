@@ -7,6 +7,8 @@ import {
   setAdminSessionCookie,
   SESSION_COOKIE,
 } from "../admin-auth.ts";
+import type { AuthRateLimiter } from "../auth-rate-limit.ts";
+import { clientAddress } from "../client-address.ts";
 import type { ProjectMembers } from "../members.ts";
 import type { ProjectRecord } from "@slopkit/roast-providers";
 import type { ProjectStore } from "../projects.ts";
@@ -14,13 +16,32 @@ import { jsonResponse } from "../review-auth.ts";
 import { signViewerToken } from "../site-tokens.ts";
 import type { UserStore } from "../users.ts";
 import { isGitLabOAuthConfigured } from "../gitlab-oauth.ts";
-import { authPageShell, escapeHtml, renderSignInFields, siteNameForProject } from "./admin.ts";
+import {
+  authPageShell,
+  escapeHtml,
+  loginRateLimitKeys,
+  normalizedAccount,
+  rateLimited,
+  renderSignInFields,
+  resetLoginRateLimit,
+  siteNameForProject,
+} from "./admin.ts";
 
 interface ViewerUser {
   id: string;
   name: string;
   email: string;
   role: "admin" | "commenter";
+}
+
+export interface ViewerRouteOptions {
+  /**
+   * The admin's limiter. Both sign-ins check the same passwords, so failures on
+   * either must count towards one limit.
+   */
+  authLimiter: AuthRateLimiter;
+  /** Header the proxy sets to the visitor's address; empty when there is none. */
+  clientAddressHeader?: string;
 }
 
 /**
@@ -33,8 +54,10 @@ export function createViewerRoutes(
   store: ProjectStore,
   userStore: UserStore,
   members: ProjectMembers,
+  options: ViewerRouteOptions,
 ) {
   const app = new Hono();
+  const { authLimiter, clientAddressHeader = "" } = options;
 
   function siteFor(siteId: string): ProjectRecord | null {
     const project = store.get(siteId);
@@ -94,12 +117,22 @@ export function createViewerRoutes(
       return jsonResponse({ error: "Origin not allowed for this site" }, 400);
     }
 
-    const email = (body.email || "").trim().toLowerCase();
+    const email = normalizedAccount(body.email || "");
     const password = body.password || "";
+
+    const client = clientAddress(c, clientAddressHeader);
+    const limitKeys = loginRateLimitKeys(email, client);
+    const limit = authLimiter.checkAll(limitKeys.keys);
+    if (!limit.allowed) {
+      return rateLimited(c, limit.retryAfterSeconds);
+    }
+
     const user = userStore.getByEmail(email);
     if (!user || !(await userStore.verifyPassword(user, password))) {
+      authLimiter.recordFailures(limitKeys.keys);
       return jsonResponse({ error: "Invalid email or password" }, 401);
     }
+    resetLoginRateLimit(authLimiter, email, client);
     setAdminSessionCookie(c, createAdminSession(user.id));
     return c.json({ ok: true }, 200, { "Cache-Control": "no-store" });
   });

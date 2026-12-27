@@ -22,7 +22,6 @@ import { createSiteToken } from "../site-tokens.ts";
 import { buildReviewOpenPath } from "../review-link.ts";
 import { publicOriginFromRequest } from "../request-origin.ts";
 import { AuthRateLimiter } from "../auth-rate-limit.ts";
-import type { AuthRateLimitConfig } from "../auth-rate-limit.ts";
 import { clientAddress } from "../client-address.ts";
 import {
   buildGitLabAuthorizeUrl,
@@ -238,18 +237,19 @@ function validatePluginRef(
 
 export interface AdminRouteOptions {
   signupDisabled?: boolean;
-  authRateLimit?: AuthRateLimitConfig;
+  /** Shared with the other routes that check the same passwords. */
+  authLimiter?: AuthRateLimiter;
   /** Header the proxy sets to the visitor's address; empty when there is none. */
   clientAddressHeader?: string;
 }
 
 const MISSING_GITLAB_TOKEN_ERROR = "Connect with GitLab or enter an access token.";
 
-function normalizedAccount(email: string): string {
+export function normalizedAccount(email: string): string {
   return email.trim().toLowerCase();
 }
 
-function loginRateLimitKeys(account: string, client: string) {
+export function loginRateLimitKeys(account: string, client: string) {
   const pairPrefix = `login:pair:${account}:`;
   const pairKey = `${pairPrefix}${client}`;
   const accountKey = account ? `login:account:${account}` : null;
@@ -268,7 +268,16 @@ function signupRateLimitKeys(account: string, client: string): string[] {
   return keys;
 }
 
-function resetLoginRateLimit(limiter: AuthRateLimiter, account: string, client: string): void {
+export function rateLimited(c: Context, retryAfterSeconds: number) {
+  const retryAfter = Math.max(1, Math.ceil(retryAfterSeconds));
+  return c.json(
+    { error: `Too many attempts. Try again in ${retryAfter} seconds.` },
+    429,
+    { "Retry-After": String(retryAfter), "Cache-Control": "no-store" },
+  );
+}
+
+export function resetLoginRateLimit(limiter: AuthRateLimiter, account: string, client: string): void {
   const limitKeys = loginRateLimitKeys(account, client);
   limiter.resetPrefix(limitKeys.pairPrefix);
   if (limitKeys.accountKey) {
@@ -312,16 +321,7 @@ export function createAdminRoutes(
   const app = new Hono();
   const signupDisabled = options.signupDisabled ?? false;
   const clientAddressHeader = options.clientAddressHeader ?? "";
-  const authLimiter = new AuthRateLimiter(options.authRateLimit);
-
-  function rateLimited(c: Context, retryAfterSeconds: number) {
-    const retryAfter = Math.max(1, Math.ceil(retryAfterSeconds));
-    return c.json(
-      { error: `Too many attempts. Try again in ${retryAfter} seconds.` },
-      429,
-      { "Retry-After": String(retryAfter), "Cache-Control": "no-store" },
-    );
-  }
+  const authLimiter = options.authLimiter ?? new AuthRateLimiter();
 
   app.get("/gitlab/oauth/config", () => {
     return jsonResponse({
