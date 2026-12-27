@@ -21,7 +21,7 @@ afterEach(() => {
   resetGitLabOAuthState();
 });
 
-function makeApp(authRateLimit?: AuthRateLimitConfig) {
+function makeApp(authRateLimit?: AuthRateLimitConfig, clientAddressHeader?: string) {
   const dir = mkdtempSync(join(tmpdir(), "roast-admin-hardening-"));
   const path = join(dir, "test.db");
   const store = new ProjectStore(path, KEY);
@@ -30,6 +30,7 @@ function makeApp(authRateLimit?: AuthRateLimitConfig) {
   const invitations = new Invitations(path, members);
   const app = createAdminRoutes(store, userStore, members, invitations, {
     authRateLimit,
+    clientAddressHeader,
   });
   return { app, store, userStore, members, invitations };
 }
@@ -210,6 +211,57 @@ test("proxy clients are counted separately and a forged forwarding header cannot
     (await login("alice@example.com", "password123", "198.51.100.77, 203.0.113.10")).status,
     429,
   );
+});
+
+test("behind a CDN each visitor has their own limit on every sign-in and sign-up route", async () => {
+  const routes = [
+    { path: "/login", failure: 401 },
+    { path: "/invitations/unknown/login", failure: 409 },
+    { path: "/signup", failure: 400 },
+    { path: "/invitations/unknown/signup", failure: 409 },
+  ];
+  for (const { path, failure } of routes) {
+    const fixture = makeApp({ maxFailures: 2, windowMs: 60_000 }, "CF-Connecting-IP");
+    let account = 0;
+    // Every request reaches the server from the CDN's one address.
+    const attempt = async (visitor: string) => {
+      account += 1;
+      const response = await postJson(
+        fixture.app,
+        path,
+        { email: `user${account}@example.com`, password: "short" },
+        { "X-Forwarded-For": "172.64.0.1", "CF-Connecting-IP": visitor },
+      );
+      return response.status;
+    };
+
+    assert.equal(await attempt("203.0.113.5"), failure, path);
+    assert.equal(await attempt("203.0.113.5"), failure, path);
+    assert.equal(await attempt("203.0.113.5"), 429, path);
+    assert.equal(await attempt("203.0.113.6"), failure, path);
+
+    // One subscriber holds a whole IPv6 /64, so its addresses count as one.
+    assert.equal(await attempt("2001:db8:1:2::1"), failure, path);
+    assert.equal(await attempt("2001:db8:1:2::2"), failure, path);
+    assert.equal(await attempt("2001:db8:1:2::3"), 429, path);
+  }
+});
+
+test("a visitor address header nobody configured is ignored", async () => {
+  const fixture = makeApp({ maxFailures: 2, windowMs: 60_000 });
+  const attempt = async (visitor: string) =>
+    (
+      await postJson(
+        fixture.app,
+        "/login",
+        { email: `${visitor}@example.com`, password: "wrong-password" },
+        { "X-Forwarded-For": "203.0.113.5", "CF-Connecting-IP": visitor },
+      )
+    ).status;
+
+  assert.equal(await attempt("198.51.100.1"), 401);
+  assert.equal(await attempt("198.51.100.2"), 401);
+  assert.equal(await attempt("198.51.100.3"), 429);
 });
 
 test("one client cannot probe different accounts past the login limit", async () => {

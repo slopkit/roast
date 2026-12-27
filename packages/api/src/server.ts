@@ -78,6 +78,7 @@ const encryptionKey = requireEnv(
   "dev-encryption-key-change-me",
 );
 const signupDisabled = process.env.SIGNUP_DISABLED === "true";
+const clientAddressHeader = process.env.CLIENT_ADDRESS_HEADER?.trim() || "";
 
 mkdirSync(dirname(databasePath), { recursive: true });
 
@@ -211,10 +212,10 @@ app.get(
 );
 
 app.route("/open", createOpenRoutes(store, databasePath));
-app.route("/admin/api", createAdminRoutes(store, userStore, members, invitations, { signupDisabled }));
+app.route("/admin/api", createAdminRoutes(store, userStore, members, invitations, { signupDisabled, clientAddressHeader }));
 app.route("/admin/invite", createInviteRoutes(store, invitations));
 app.route("/viewer", createViewerRoutes(store, userStore, members));
-app.route("/demo", createDemoRoutes(demoStore, { publicOrigin, config: demoConfig }));
+app.route("/demo", createDemoRoutes(demoStore, { publicOrigin, config: demoConfig, clientAddressHeader }));
 
 const adminDir = join(repoRoot, "packages/admin");
 const toolbarDir = join(repoRoot, "packages/toolbar");
