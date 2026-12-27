@@ -1,3 +1,10 @@
 [workspace]
 resolver = "2"
 members = ["direct-api"]
+
+# Full debug info is most of target/. Panics keep file and line for our own code.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
