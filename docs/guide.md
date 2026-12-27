@@ -40,7 +40,7 @@ Copy `.env.example` to `.env` for local development. Important variables:
 | `GITLAB_OAUTH_CLIENT_ID` / `GITLAB_OAUTH_CLIENT_SECRET` | no | GitLab OAuth — sign-in, sign-up, and **Connect with GitLab** in admin |
 | `SLOPKIT_ROAST_PUBLIC_URL` | production | Public base URL (OAuth callbacks, embed links) |
 | `SIGNUP_DISABLED` | no | Set to `true` to block new account registration in the admin. Invitations and the [public demo](#public-demo) keep working |
-| `DEFAULT_GITLAB_URL` | no | Default GitLab instance (default `https://gitlab.com`) |
+| `DEFAULT_GITLAB_URL` | no | Default GitLab instance (default `https://gitlab.com`), and the one the OAuth app must be registered on |
 | `DATABASE_PATH` | no | SQLite file path (default `./data/slopkit-roast.db`) |
 | `PORT` | no | HTTP port (default `8787`) |
 | `DIRECT_API_URL` | no | Enable direct agent sessions; Node reverse-proxies the OAuth and agent-session routes to the Rust service here |

@@ -6,7 +6,6 @@ export type OAuthPurpose = "connect" | "auth";
 export interface OAuthState {
   purpose: OAuthPurpose;
   userId: string;
-  remoteUrl: string;
   returnTo?: string;
   expiresAt: number;
 }
@@ -20,6 +19,11 @@ interface PendingOAuthToken {
 const oauthStates = new Map<string, OAuthState>();
 const pendingTokens = new Map<string, PendingOAuthToken>();
 
+/**
+ * The GitLab the OAuth app is registered on. The OAuth functions below always
+ * use it and take no server address: any other server would receive this
+ * server's client secret.
+ */
 export function defaultGitLabUrl(): string {
   return normalizeGitLabUrl(
     process.env.DEFAULT_GITLAB_URL?.trim() || "https://gitlab.com",
@@ -69,7 +73,6 @@ export function formatGitLabOAuthStartupLog(origin: string): string {
 
 export function createOAuthState(
   userId: string,
-  remoteUrl: string,
   purpose: OAuthPurpose = "connect",
   returnTo?: string,
 ): string {
@@ -77,7 +80,6 @@ export function createOAuthState(
   oauthStates.set(state, {
     purpose,
     userId,
-    remoteUrl: normalizeGitLabUrl(remoteUrl),
     returnTo,
     expiresAt: Date.now() + 10 * 60 * 1000,
   });
@@ -131,13 +133,8 @@ export function resetGitLabOAuthState(): void {
   pendingTokens.clear();
 }
 
-export function buildGitLabAuthorizeUrl(
-  remoteUrl: string,
-  redirectUri: string,
-  state: string,
-): string {
+export function buildGitLabAuthorizeUrl(redirectUri: string, state: string): string {
   const clientId = process.env.GITLAB_OAUTH_CLIENT_ID!;
-  const base = normalizeGitLabUrl(remoteUrl);
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
@@ -145,17 +142,15 @@ export function buildGitLabAuthorizeUrl(
     state,
     scope: "api read_user",
   });
-  return `${base}/oauth/authorize?${params.toString()}`;
+  return `${defaultGitLabUrl()}/oauth/authorize?${params.toString()}`;
 }
 
 export async function exchangeGitLabOAuthCode(
-  remoteUrl: string,
   code: string,
   redirectUri: string,
 ): Promise<{ access_token: string }> {
   const clientId = process.env.GITLAB_OAUTH_CLIENT_ID!;
   const clientSecret = process.env.GITLAB_OAUTH_CLIENT_SECRET!;
-  const base = normalizeGitLabUrl(remoteUrl);
 
   const body = new URLSearchParams({
     client_id: clientId,
@@ -165,7 +160,7 @@ export async function exchangeGitLabOAuthCode(
     redirect_uri: redirectUri,
   });
 
-  const response = await fetch(`${base}/oauth/token`, {
+  const response = await fetch(`${defaultGitLabUrl()}/oauth/token`, {
     method: "POST",
     headers: {
       Accept: "application/json",
