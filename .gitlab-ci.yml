@@ -59,7 +59,8 @@ variables:
     # A pinned path of its own, not $HOME/.local/bin: a checkout that predates
     # this pin still rewrites that file in place, and starting mbx while it is
     # being extracted fails with ETXTBSY.
-    - export MBX_BIN_DIR="$(bash scripts/install-mbx.sh --path)"
+    - export MBX_BIN_DIR
+    - MBX_BIN_DIR="$(bash scripts/install-mbx.sh --path)"
     - export PATH="$MBX_BIN_DIR:$PATH"
     - bash scripts/install-mbx.sh "$MBX_BIN_DIR"
     - . scripts/ci/mbx-env.sh slopkit/roast
@@ -71,7 +72,8 @@ variables:
 .node:
   tags: [nix]
   before_script:
-    - export PATH="$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths 'github:NixOS/nixpkgs/d2f67949798825fe853f7c5d0492b8bf016d3f88#nodejs_26')/bin:$PATH"
+    - export PATH
+    - PATH="$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths 'github:NixOS/nixpkgs/d2f67949798825fe853f7c5d0492b8bf016d3f88#nodejs_26')/bin:$PATH"
     - node --version
 
 test:node:
