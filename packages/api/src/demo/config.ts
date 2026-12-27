@@ -1,6 +1,6 @@
 import type { ProjectRecord } from "@slopkit/roast-providers";
-import { defaultGitLabUrl } from "../gitlab-oauth.js";
-import type { SlopkitAccountConfig } from "./slopkit-account.js";
+import { defaultGitLabUrl } from "../gitlab-oauth.ts";
+import type { SlopkitAccountConfig } from "./slopkit-account.ts";
 
 export interface DemoTarget {
   /** Exists in memory only: no route can list, open or change it. */

@@ -16,9 +16,9 @@ import type {
   StateSync,
   StatusSource,
   TokenIssuer,
-} from "../types.js";
-import { issueChangeRequestToken } from "../token.js";
-import { GitLabProvider } from "./index.js";
+} from "../types.ts";
+import { issueChangeRequestToken } from "../token.ts";
+import { GitLabProvider } from "./index.ts";
 
 export const GITLAB_PLUGIN_ID = "gitlab";
 

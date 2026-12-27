@@ -6,15 +6,15 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { ProjectMembers } from "./members.js";
-import { ProjectStore } from "./projects.js";
-import { ReviewStore } from "./reviews.js";
-import { UserStore } from "./users.js";
-import { createSiteToken } from "./site-tokens.js";
-import { fetchRuntimeClient } from "./runtime-client.js";
-import { Uploads } from "./uploads.js";
-import { createSiteRoutes } from "./routes/sites.js";
-import { SitePages, parseAuthorEmail } from "./site-pages.js";
+import { ProjectMembers } from "./members.ts";
+import { ProjectStore } from "./projects.ts";
+import { ReviewStore } from "./reviews.ts";
+import { UserStore } from "./users.ts";
+import { createSiteToken } from "./site-tokens.ts";
+import { fetchRuntimeClient } from "./runtime-client.ts";
+import { Uploads } from "./uploads.ts";
+import { createSiteRoutes } from "./routes/sites.ts";
+import { SitePages, parseAuthorEmail } from "./site-pages.ts";
 
 test("parseAuthorEmail accepts a session id and hostname", () => {
   assert.deepEqual(parseAuthorEmail("abc-123@rig.example.com"), {

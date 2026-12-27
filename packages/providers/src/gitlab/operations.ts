@@ -1,13 +1,13 @@
-import type { MergeRequestStatus, PreviewInfo, ReviewMeta } from "../types.js";
-import type { GitLabContext } from "./client.js";
+import type { MergeRequestStatus, PreviewInfo, ReviewMeta } from "../types.ts";
+import type { GitLabContext } from "./client.ts";
 import {
   gitlabAuthHeaders,
   gitlabFetch,
   mrApiUrl,
   parseMrLabels,
   projectApiUrl,
-} from "./client.js";
-import { extractPreviewStatus, extractPreviewUrl } from "./preview-url.js";
+} from "./client.ts";
+import { extractPreviewStatus, extractPreviewUrl } from "./preview-url.ts";
 
 const FINISHED_JOB_STATUSES = new Set(["success", "failed", "canceled", "skipped", "manual"]);
 

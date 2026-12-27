@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { ProjectRecord } from "./types.js";
-import { resolveProjectPlugins } from "./registry.js";
+import type { ProjectRecord } from "./types.ts";
+import { resolveProjectPlugins } from "./registry.ts";
 
 function project(overrides: Partial<ProjectRecord> = {}): ProjectRecord {
   return {

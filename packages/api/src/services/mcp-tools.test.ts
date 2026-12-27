@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { CommentSink } from "@slopkit/roast-providers";
-import { ReviewStore } from "../reviews.js";
-import { createReviewHub } from "./review-hub.js";
-import { callReviewTool, type McpToolContext } from "./mcp-tools.js";
+import { ReviewStore } from "../reviews.ts";
+import { createReviewHub } from "./review-hub.ts";
+import { callReviewTool, type McpToolContext } from "./mcp-tools.ts";
 
 function noopSink(overrides: Partial<CommentSink> = {}): CommentSink {
   return {

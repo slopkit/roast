@@ -21,7 +21,7 @@ COPY package.json package-lock.json* ./
 COPY packages/providers/package.json packages/providers/
 COPY packages/api/package.json packages/api/
 
-RUN npm install --workspace=@slopkit/roast-api --workspace=@slopkit/roast-providers
+RUN npm install --omit=dev --workspace=@slopkit/roast-api --workspace=@slopkit/roast-providers
 
 COPY packages/providers packages/providers
 COPY packages/api packages/api
@@ -30,8 +30,6 @@ COPY packages/toolbar packages/toolbar
 COPY --from=landing /app/landing/dist landing/dist
 COPY packages/sample packages/sample
 COPY scripts scripts
-
-RUN npm run build:server
 
 # The Rust direct-agent service is cross-compiled to a static musl binary by
 # the `build:direct-api` CI job (scripts/build-direct-api-musl.sh) and copied

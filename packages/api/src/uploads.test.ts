@@ -4,15 +4,15 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { ProjectMembers } from "./members.js";
-import { ProjectStore } from "./projects.js";
-import { ReviewStore } from "./reviews.js";
-import { UserStore } from "./users.js";
-import { SitePages } from "./site-pages.js";
-import type { RuntimeClient } from "./runtime-client.js";
-import { createSiteToken, signViewerToken } from "./site-tokens.js";
-import { createSiteRoutes } from "./routes/sites.js";
-import { MAX_UPLOAD_BYTES, Uploads, sniffImageType } from "./uploads.js";
+import { ProjectMembers } from "./members.ts";
+import { ProjectStore } from "./projects.ts";
+import { ReviewStore } from "./reviews.ts";
+import { UserStore } from "./users.ts";
+import { SitePages } from "./site-pages.ts";
+import type { RuntimeClient } from "./runtime-client.ts";
+import { createSiteToken, signViewerToken } from "./site-tokens.ts";
+import { createSiteRoutes } from "./routes/sites.ts";
+import { MAX_UPLOAD_BYTES, Uploads, sniffImageType } from "./uploads.ts";
 
 const KEY = "test-encryption-key";
 
@@ -99,7 +99,7 @@ async function makeUploadFixture() {
 
 async function uploadFile(app: Hono, token: string, name: string, bytes: Uint8Array, type: string) {
   const form = new FormData();
-  form.append("file", new File([bytes as BlobPart], name, { type }));
+  form.append("file", new File([new Uint8Array(bytes)], name, { type }));
   return app.request("/v1/sites/quickpage/uploads", {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },

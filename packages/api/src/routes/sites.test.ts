@@ -4,16 +4,16 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { ProjectMembers } from "../members.js";
-import { applyOriginPolicy } from "../origin-guard.js";
-import { ProjectStore } from "../projects.js";
-import { ReviewStore } from "../reviews.js";
-import { UserStore } from "../users.js";
-import { signAgentToken, signViewerToken } from "../site-tokens.js";
-import { SitePages } from "../site-pages.js";
-import type { RuntimeClient } from "../runtime-client.js";
-import { Uploads } from "../uploads.js";
-import { createSiteRoutes } from "./sites.js";
+import { ProjectMembers } from "../members.ts";
+import { applyOriginPolicy } from "../origin-guard.ts";
+import { ProjectStore } from "../projects.ts";
+import { ReviewStore } from "../reviews.ts";
+import { UserStore } from "../users.ts";
+import { signAgentToken, signViewerToken } from "../site-tokens.ts";
+import { SitePages } from "../site-pages.ts";
+import type { RuntimeClient } from "../runtime-client.ts";
+import { Uploads } from "../uploads.ts";
+import { createSiteRoutes } from "./sites.ts";
 
 const KEY = "test-encryption-key";
 

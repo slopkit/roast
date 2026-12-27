@@ -9,32 +9,32 @@ import type {
   ReviewProvider,
   ReviewState,
   SubmitResult,
-} from "../types.js";
-import { issueChangeRequestToken } from "../token.js";
+} from "../types.ts";
+import { issueChangeRequestToken } from "../token.ts";
 import {
   gitlabAuthHeaders,
   gitlabContext,
   metaWithDefaults,
-} from "./client.js";
-import { changeRequestWebUrl, createGuestDiscussion } from "./guest-note.js";
+} from "./client.ts";
+import { changeRequestWebUrl, createGuestDiscussion } from "./guest-note.ts";
 import {
   approveMergeRequest,
   fetchFile,
   fetchMergeRequestStatus,
   fetchPreviewInfo,
   mergeMergeRequest,
-} from "./operations.js";
+} from "./operations.ts";
 import {
   createNote,
   deleteDiscussion,
   fetchReviewState,
   setDiscussionResolved,
-} from "./review-state.js";
+} from "./review-state.ts";
 import {
   createVisualReviewMergeRequest,
   listVisualReviewMergeRequests,
   submitVisualReview,
-} from "./workflows.js";
+} from "./workflows.ts";
 
 export class GitLabProvider implements ReviewProvider {
   private readonly project: ProjectRecord;

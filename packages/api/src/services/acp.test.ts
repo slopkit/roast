@@ -10,10 +10,10 @@ import type {
   AcpCreateSessionInput,
   AcpSessionSpec,
 } from "@slopkit/roast-providers";
-import { ReviewStore } from "../reviews.js";
-import type { ProjectStore } from "../projects.js";
-import { createReviewHub } from "./review-hub.js";
-import { createAcpRuntime, type ConnectorSockets } from "./acp.js";
+import { ReviewStore } from "../reviews.ts";
+import type { ProjectStore } from "../projects.ts";
+import { createReviewHub } from "./review-hub.ts";
+import { createAcpRuntime, type ConnectorSockets } from "./acp.ts";
 
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "roast-acp-"));

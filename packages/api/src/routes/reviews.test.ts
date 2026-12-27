@@ -6,9 +6,9 @@ import {
   issueProductionBootstrapToken,
   type ProjectRecord,
 } from "@slopkit/roast-providers";
-import { createReviewRoutes } from "./review.js";
-import { tokenSeesChangeRequest } from "../review-auth.js";
-import { ReviewStore } from "../reviews.js";
+import { createReviewRoutes } from "./review.ts";
+import { tokenSeesChangeRequest } from "../review-auth.ts";
+import { ReviewStore } from "../reviews.ts";
 
 const project: ProjectRecord = {
   id: "p1",

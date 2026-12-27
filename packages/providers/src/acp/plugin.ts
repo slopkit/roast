@@ -1,14 +1,14 @@
 import type {
   AcpSettings,
   AcpSessionSpec,
-} from "./types.js";
+} from "./types.ts";
 import type {
   CommentSink,
   PluginContext,
   ProjectRecord,
   ReviewPluginDefinition,
-} from "../types.js";
-import { renderReviewPrompt } from "./prompt.js";
+} from "../types.ts";
+import { renderReviewPrompt } from "./prompt.ts";
 
 export const ACP_PLUGIN_ID = "acp";
 

@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The server and the connector run from their TypeScript sources; there is no build step and `npm run build` is gone. `npm run check` type-checks with TypeScript 7 and lints with oxlint. The published `@slopkit/roast-mcp` and `@slopkit/roast-providers` packages still ship JavaScript and type declarations.
 - The Rust direct-agent service (`rust/direct-api`) moved to reqwest 0.13 with rustls on ring and checks HTTPS certificates against the system trust store instead of bundled Mozilla roots; it needs a CA bundle at start (the container image has one).
 
 ### Fixed

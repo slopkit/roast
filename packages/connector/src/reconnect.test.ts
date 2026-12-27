@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { backoffDelay } from "./reconnect.js";
+import { backoffDelay } from "./reconnect.ts";
 
 test("backoff grows exponentially and stays within the maximum", () => {
   assert.equal(backoffDelay(0, { random: () => 0 }), 250);

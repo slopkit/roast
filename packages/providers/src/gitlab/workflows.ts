@@ -4,18 +4,18 @@ import type {
   ReviewComment,
   ReviewMeta,
   SubmitResult,
-} from "../types.js";
-import { issueChangeRequestToken } from "../token.js";
-import type { GitLabContext } from "./client.js";
-import { gitlabFetch, projectApiUrl } from "./client.js";
-import { extractPreviewStatus, extractPreviewUrl } from "./preview-url.js";
+} from "../types.ts";
+import { issueChangeRequestToken } from "../token.ts";
+import type { GitLabContext } from "./client.ts";
+import { gitlabFetch, projectApiUrl } from "./client.ts";
+import { extractPreviewStatus, extractPreviewUrl } from "./preview-url.ts";
 import {
   fetchMergeRequestStatus,
   setMergeRequestStatusLabel,
   triggerCursorAutomation,
-} from "./operations.js";
-import { createDiscussion, formatCommentNote } from "./review-state.js";
-import { STATUS_CHANGING } from "./status-labels.js";
+} from "./operations.ts";
+import { createDiscussion, formatCommentNote } from "./review-state.ts";
+import { STATUS_CHANGING } from "./status-labels.ts";
 
 const VISUAL_REVIEW_BRANCH_PREFIX = "visual-review/";
 
@@ -35,7 +35,7 @@ export async function submitVisualReview(
   ctx: GitLabContext,
   meta: ReviewMeta,
   comments: ReviewComment[],
-  reviewSecret: string,
+  _reviewSecret: string,
 ): Promise<SubmitResult> {
   const discussions: unknown[] = [];
   let withHtmlCount = 0;
@@ -71,8 +71,6 @@ export async function submitVisualReview(
       error: error instanceof Error ? error.message : "Automation webhook failed",
     };
   }
-
-  void reviewSecret;
 
   return {
     discussions,

@@ -13,9 +13,9 @@ import {
   type AcpSettings,
   type ConnectorSocket,
 } from "@slopkit/roast-providers";
-import type { ProjectStore } from "../projects.js";
-import type { ReviewStore } from "../reviews.js";
-import type { ReviewHub } from "./review-hub.js";
+import type { ProjectStore } from "../projects.ts";
+import type { ReviewStore } from "../reviews.ts";
+import type { ReviewHub } from "./review-hub.ts";
 
 export interface ConnectorSockets {
   isOnline(projectId: string): boolean;
@@ -29,7 +29,7 @@ export interface AcpRuntimeOptions {
   hub: ReviewHub;
   connectors?: ConnectorSockets;
   mcpUrl?: string;
-  clientFor(settings: AcpSettings, projectId: string): AcpClient | null;
+  clientFor: (settings: AcpSettings, projectId: string) => AcpClient | null;
 }
 
 export class AcpOfflineError extends Error {

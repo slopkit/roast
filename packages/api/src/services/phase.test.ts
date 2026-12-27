@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Comment, HostStatus, Review } from "@slopkit/roast-providers";
-import { derivePhase } from "./phase.js";
+import { derivePhase } from "./phase.ts";
 
 const review: Review = {
   id: "r1",

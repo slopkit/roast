@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
-import { StdioAcpClient } from "./stdio.js";
+import { StdioAcpClient } from "./stdio.ts";
 
 class FakeChild {
   stdin = new PassThrough();
@@ -12,7 +12,10 @@ class FakeChild {
   received: Array<{ id?: number; method: string; params: unknown }> = [];
   private exitListeners: Array<(code: number | null) => void> = [];
   private errorListeners: Array<(error: Error) => void> = [];
-  constructor(private readonly replies: (method: string, params: unknown) => unknown) {
+  private readonly replies: (method: string, params: unknown) => unknown;
+
+  constructor(replies: (method: string, params: unknown) => unknown) {
+    this.replies = replies;
     this.stdin.on("data", (chunk: Buffer) => {
       for (const line of String(chunk).split("\n").filter(Boolean)) {
         const request = JSON.parse(line) as { id?: number; method: string; params: unknown };

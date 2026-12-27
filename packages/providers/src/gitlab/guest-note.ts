@@ -1,6 +1,6 @@
-import type { GuestComment, GuestCommentReceipt } from "../types.js";
-import type { GitLabContext } from "./client.js";
-import { gitlabFetch, mrApiUrl } from "./client.js";
+import type { GuestComment, GuestCommentReceipt } from "../types.ts";
+import type { GitLabContext } from "./client.ts";
+import { gitlabFetch, mrApiUrl } from "./client.ts";
 
 const WRAP_COLUMNS = 80;
 const POST_TIMEOUT_MS = 15_000;
@@ -10,18 +10,20 @@ const POST_TIMEOUT_MS = 15_000;
  * the text around them: control characters, zero-width and bidi marks.
  */
 function plainText(value: string): string {
+  // oxlint-disable no-control-regex -- removing control characters is the point
   return value
     .replace(/\r\n?|[\u000B\u000C\u0085\u2028\u2029]/g, "\n")
     .replace(/\t/g, "  ")
     .replace(/[\u0000-\u0009\u000E-\u001F\u007F-\u009F]/g, "")
     .replace(/[\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\uFFF9-\uFFFB]/g, "")
     .replace(/[\u{E0000}-\u{E007F}]/gu, "");
+  // oxlint-enable no-control-regex
 }
 
 /** One line of inline code. Backticks would end the span, so they become quotes. */
 function inlineCode(value: string, maxLength: number): string {
   const line = plainText(value).replace(/`/g, "'").replace(/\s+/g, " ").trim();
-  const chars = [...line];
+  const chars = Array.from(line);
   const text = chars.length > maxLength ? `${chars.slice(0, maxLength - 1).join("")}…` : line;
   return text ? `\`${text}\`` : "";
 }

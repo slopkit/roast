@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Invitations, InvitationError, INVITATION_TTL_MS } from "./invitations.js";
-import { ProjectMembers } from "./members.js";
-import { ProjectStore } from "./projects.js";
-import { UserStore } from "./users.js";
+import { Invitations, InvitationError, INVITATION_TTL_MS } from "./invitations.ts";
+import { ProjectMembers } from "./members.ts";
+import { ProjectStore } from "./projects.ts";
+import { UserStore } from "./users.ts";
 
 const KEY = "test-encryption-key";
 

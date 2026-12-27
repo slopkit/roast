@@ -11,18 +11,18 @@ import {
   sessionUserIdFromContext,
   setAdminSessionCookie,
   SESSION_COOKIE,
-} from "../admin-auth.js";
-import type { ProjectStore } from "../projects.js";
-import { jsonResponse } from "../review-auth.js";
-import type { UserStore } from "../users.js";
-import type { ProjectMembers } from "../members.js";
-import { InvitationError, type Invitations } from "../invitations.js";
-import { generateConnectorToken } from "../crypto.js";
-import { createSiteToken } from "../site-tokens.js";
-import { buildReviewOpenPath } from "../review-link.js";
-import { publicOriginFromRequest } from "../request-origin.js";
-import { AuthRateLimiter, resolveClientAddress } from "../auth-rate-limit.js";
-import type { AuthRateLimitConfig } from "../auth-rate-limit.js";
+} from "../admin-auth.ts";
+import type { ProjectStore } from "../projects.ts";
+import { jsonResponse } from "../review-auth.ts";
+import type { UserStore } from "../users.ts";
+import type { ProjectMembers } from "../members.ts";
+import { InvitationError, type Invitations } from "../invitations.ts";
+import { generateConnectorToken } from "../crypto.ts";
+import { createSiteToken } from "../site-tokens.ts";
+import { buildReviewOpenPath } from "../review-link.ts";
+import { publicOriginFromRequest } from "../request-origin.ts";
+import { AuthRateLimiter, resolveClientAddress } from "../auth-rate-limit.ts";
+import type { AuthRateLimitConfig } from "../auth-rate-limit.ts";
 import {
   buildGitLabAuthorizeUrl,
   consumeOAuthState,
@@ -34,7 +34,7 @@ import {
   isGitLabOAuthConfigured,
   peekPendingOAuthToken,
   storePendingOAuthToken,
-} from "../gitlab-oauth.js";
+} from "../gitlab-oauth.ts";
 
 function requestOrigin(c: Context): string {
   return publicOriginFromRequest(c.req.url, (name) => c.req.header(name));
@@ -319,7 +319,7 @@ export function createAdminRoutes(
     );
   }
 
-  app.get("/gitlab/oauth/config", (c) => {
+  app.get("/gitlab/oauth/config", () => {
     return jsonResponse({
       ok: true,
       configured: isGitLabOAuthConfigured(),
@@ -579,7 +579,7 @@ export function createAdminRoutes(
 
   app.use("/*", adminSessionMiddleware());
 
-  app.get("/plugin-catalog", (c) => {
+  app.get("/plugin-catalog", () => {
     return jsonResponse({
       ok: true,
       plugins: [

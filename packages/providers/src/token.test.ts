@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { issueMcpToken, isMcpToken, verifyToken } from "./token.js";
+import { issueMcpToken, isMcpToken, verifyToken } from "./token.ts";
 
 test("issueMcpToken round-trips an mcp audience token", () => {
   const token = issueMcpToken("secret", "9", "42", 3600);

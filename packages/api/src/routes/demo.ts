@@ -5,22 +5,22 @@ import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { GuestComment, GuestCommentReceipt } from "@slopkit/roast-providers";
 import { createProvider } from "@slopkit/roast-providers";
-import { sessionCookieOptions } from "../admin-auth.js";
-import { AuthRateLimiter } from "../auth-rate-limit.js";
-import { demoClientAddress } from "../demo/client-address.js";
-import type { DemoConfig, DemoTarget } from "../demo/config.js";
+import { sessionCookieOptions } from "../admin-auth.ts";
+import { AuthRateLimiter } from "../auth-rate-limit.ts";
+import { demoClientAddress } from "../demo/client-address.ts";
+import type { DemoConfig, DemoTarget } from "../demo/config.ts";
 import {
   buildAuthorizeUrl,
   createPendingSignIn,
   fetchSlopkitIdentity,
-} from "../demo/slopkit-account.js";
+} from "../demo/slopkit-account.ts";
 import {
   DEMO_SESSION_TTL_MS,
   DemoError,
   normalizeEmail,
   type DemoAccount,
   type DemoStore,
-} from "../demo/store.js";
+} from "../demo/store.ts";
 
 export const DEMO_SESSION_COOKIE = "sr_demo_session";
 export const DEMO_OAUTH_COOKIE = "sr_demo_oauth";

@@ -38,7 +38,7 @@ The repo includes [`.gitlab-ci.yml`](../.gitlab-ci.yml) and deploys to **https:/
 
 | Job | Stage | When | Action |
 |---|---|---|---|
-| `test:node` | `test` | MRs, `main` | `npm ci` then `npm test` |
+| `test:node` | `test` | MRs, `main` | `npm ci`, `npm run check` (tsc, oxlint), then `npm test` |
 | `test:rust` | `test` | MRs, `main` | `cargo test` for `rust/direct-api` |
 | `publish:npm` | `package` | `main` | Publish dev builds of the scoped packages ([releasing](releasing.md)) |
 | `build:direct-api` | `package` | MRs, `main` | Cross-compile the Rust service to a static musl binary (`scripts/build-direct-api-musl.sh`); uploads `dist/roast-direct-api` for 2 weeks |

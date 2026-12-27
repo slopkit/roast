@@ -3,7 +3,7 @@ import type {
   AcpConnection,
   AcpConnectionStatus,
   AcpCreateSessionInput,
-} from "./types.js";
+} from "./types.ts";
 
 export interface HttpAcpClientOptions {
   baseUrl: string;

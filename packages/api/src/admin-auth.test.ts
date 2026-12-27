@@ -11,12 +11,12 @@ import {
   getSessionUserId,
   resetAdminSessions,
   SESSION_COOKIE,
-} from "./admin-auth.js";
-import { createAdminRoutes } from "./routes/admin.js";
-import { Invitations } from "./invitations.js";
-import { ProjectMembers } from "./members.js";
-import { ProjectStore } from "./projects.js";
-import { UserStore } from "./users.js";
+} from "./admin-auth.ts";
+import { createAdminRoutes } from "./routes/admin.ts";
+import { Invitations } from "./invitations.ts";
+import { ProjectMembers } from "./members.ts";
+import { ProjectStore } from "./projects.ts";
+import { UserStore } from "./users.ts";
 
 test("admin sessions persist to SQLite for the Rust service", () => {
   const dir = mkdtempSync(join(tmpdir(), "roast-admin-sessions-"));

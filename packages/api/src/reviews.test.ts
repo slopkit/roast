@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ReviewStore } from "./reviews.js";
+import { ReviewStore } from "./reviews.ts";
 
 function store() {
   const dir = mkdtempSync(join(tmpdir(), "roast-reviews-"));

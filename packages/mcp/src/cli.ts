@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { MCP_ENV } from "@slopkit/roast-providers";
-import { createLineFramer } from "./framing.js";
-import { forward, type JsonRpcMessage } from "./proxy.js";
+import { createLineFramer } from "./framing.ts";
+import { forward, type JsonRpcMessage } from "./proxy.ts";
 
 const url = process.env[MCP_ENV.url];
 const token = process.env[MCP_ENV.token];

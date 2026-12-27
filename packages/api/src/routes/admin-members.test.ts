@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createAdminRoutes } from "./admin.js";
-import { createAdminSession, SESSION_COOKIE } from "../admin-auth.js";
-import { Invitations } from "../invitations.js";
-import { ProjectMembers } from "../members.js";
-import { ProjectStore } from "../projects.js";
-import { UserStore } from "../users.js";
+import { createAdminRoutes } from "./admin.ts";
+import { createAdminSession, SESSION_COOKIE } from "../admin-auth.ts";
+import { Invitations } from "../invitations.ts";
+import { ProjectMembers } from "../members.ts";
+import { ProjectStore } from "../projects.ts";
+import { UserStore } from "../users.ts";
 
 const KEY = "test-encryption-key";
 const BASE = "http://roast.test";

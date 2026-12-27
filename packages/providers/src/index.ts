@@ -1,6 +1,6 @@
-import type { ProjectRecord, ReviewProvider } from "./types.js";
-import { GitLabProvider } from "./gitlab/index.js";
-import { ProviderNotImplementedError, UnknownProviderError } from "./types.js";
+import type { ProjectRecord, ReviewProvider } from "./types.ts";
+import { GitLabProvider } from "./gitlab/index.ts";
+import { ProviderNotImplementedError, UnknownProviderError } from "./types.ts";
 
 /**
  * Compatibility shim for callers that still expect a single provider.
@@ -19,11 +19,11 @@ export function createProvider(project: ProjectRecord): ReviewProvider {
   }
 }
 
-export * from "./types.js";
-export * from "./registry.js";
-export { GitLabProvider } from "./gitlab/index.js";
-export { gitlabPlugin, GITLAB_PLUGIN_ID, gitlabSettingsSchema } from "./gitlab/plugin.js";
-export { acpPlugin, ACP_PLUGIN_ID, acpSettingsSchema, acpSinkSettings } from "./acp/plugin.js";
+export * from "./types.ts";
+export * from "./registry.ts";
+export { GitLabProvider } from "./gitlab/index.ts";
+export { gitlabPlugin, GITLAB_PLUGIN_ID, gitlabSettingsSchema } from "./gitlab/plugin.ts";
+export { acpPlugin, ACP_PLUGIN_ID, acpSettingsSchema, acpSinkSettings } from "./acp/plugin.ts";
 export type {
   AcpSettings,
   AcpTransport,
@@ -34,22 +34,22 @@ export type {
   AcpConnectionStatus,
   AcpMcpServer,
   AcpCreateSessionInput,
-} from "./acp/types.js";
-export { HttpAcpClient } from "./acp/client.js";
-export { StdioAcpClient } from "./acp/stdio.js";
-export type { StdioAcpClientOptions, StdioChild } from "./acp/stdio.js";
+} from "./acp/types.ts";
+export { HttpAcpClient } from "./acp/client.ts";
+export { StdioAcpClient } from "./acp/stdio.ts";
+export type { StdioAcpClientOptions, StdioChild } from "./acp/stdio.ts";
 export {
   CONNECTOR_PROTOCOL_VERSION,
   ConnectorAcpClient,
-} from "./acp/connector-protocol.js";
+} from "./acp/connector-protocol.ts";
 export type {
   ConnectorRequest,
   ConnectorEvent,
   ConnectorHello,
   ConnectorMessage,
   ConnectorSocket,
-} from "./acp/connector-protocol.js";
-export * from "./gitlab/status-labels.js";
-export * from "./gitlab/discovery.js";
-export * from "./token.js";
-export * from "./mcp/constants.js";
+} from "./acp/connector-protocol.ts";
+export * from "./gitlab/status-labels.ts";
+export * from "./gitlab/discovery.ts";
+export * from "./token.ts";
+export * from "./mcp/constants.ts";

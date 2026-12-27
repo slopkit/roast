@@ -1,14 +1,14 @@
 import { Hono } from "hono";
 import type { AcpRuntimePort } from "@slopkit/roast-providers";
-import type { ProjectStore } from "../projects.js";
-import type { ReviewStore } from "../reviews.js";
-import type { ReviewHub } from "../services/review-hub.js";
+import type { ProjectStore } from "../projects.ts";
+import type { ReviewStore } from "../reviews.ts";
+import type { ReviewHub } from "../services/review-hub.ts";
 import {
   authorizeChangeRequest,
   getBearerToken,
   jsonResponse,
   resolveReviewContext,
-} from "../review-auth.js";
+} from "../review-auth.ts";
 
 export interface AcpRouteDeps {
   store: ProjectStore;
