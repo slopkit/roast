@@ -1,15 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { forward } from "./proxy.js";
+import { forward } from "./proxy.ts";
 
 test("forwards a request and returns the JSON-RPC response", async () => {
-  let seen: { url: string; auth: string | null; body: unknown } | null = null;
+  const seen: Array<{ url: string; auth: string | undefined; body: unknown }> = [];
   const fetchImpl = (async (url: string, init: RequestInit) => {
-    seen = {
+    seen.push({
       url: String(url),
       auth: (init.headers as Record<string, string>).Authorization,
       body: JSON.parse(String(init.body)),
-    };
+    });
     return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { ok: true } }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
@@ -20,8 +20,8 @@ test("forwards a request and returns the JSON-RPC response", async () => {
     { jsonrpc: "2.0", id: 1, method: "ping" },
     { url: "https://roast.test/mcp", token: "tok", fetch: fetchImpl },
   );
-  assert.deepEqual(seen?.body, { jsonrpc: "2.0", id: 1, method: "ping" });
-  assert.equal(seen?.auth, "Bearer tok");
+  assert.deepEqual(seen[0]?.body, { jsonrpc: "2.0", id: 1, method: "ping" });
+  assert.equal(seen[0]?.auth, "Bearer tok");
   assert.deepEqual(response, { jsonrpc: "2.0", id: 1, result: { ok: true } });
 });
 

@@ -6,15 +6,15 @@ import {
   getSessionUserId,
   setAdminSessionCookie,
   SESSION_COOKIE,
-} from "../admin-auth.js";
-import type { ProjectMembers } from "../members.js";
+} from "../admin-auth.ts";
+import type { ProjectMembers } from "../members.ts";
 import type { ProjectRecord } from "@slopkit/roast-providers";
-import type { ProjectStore } from "../projects.js";
-import { jsonResponse } from "../review-auth.js";
-import { signViewerToken } from "../site-tokens.js";
-import type { UserStore } from "../users.js";
-import { isGitLabOAuthConfigured } from "../gitlab-oauth.js";
-import { authPageShell, escapeHtml, renderSignInFields, siteNameForProject } from "./admin.js";
+import type { ProjectStore } from "../projects.ts";
+import { jsonResponse } from "../review-auth.ts";
+import { signViewerToken } from "../site-tokens.ts";
+import type { UserStore } from "../users.ts";
+import { isGitLabOAuthConfigured } from "../gitlab-oauth.ts";
+import { authPageShell, escapeHtml, renderSignInFields, siteNameForProject } from "./admin.ts";
 
 interface ViewerUser {
   id: string;

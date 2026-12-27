@@ -4,7 +4,7 @@ import type {
   AcpConnectionStatus,
   AcpCreateSessionInput,
   AcpMcpServer,
-} from "./types.js";
+} from "./types.ts";
 
 export const CONNECTOR_PROTOCOL_VERSION = 1;
 
@@ -55,7 +55,10 @@ export class ConnectorAcpClient implements AcpClient {
     { handlers: { onUpdate(update: unknown): void; onStatus(status: AcpConnectionStatus): void } }
   >();
 
-  constructor(private readonly options: { socket: ConnectorSocket; requestTimeoutMs?: number }) {
+  private readonly options: { socket: ConnectorSocket; requestTimeoutMs?: number };
+
+  constructor(options: { socket: ConnectorSocket; requestTimeoutMs?: number }) {
+    this.options = options;
     this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     options.socket.onMessage((message) => this.handleMessage(message));
     options.socket.onClose(() => this.closeAll());

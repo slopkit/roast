@@ -37,8 +37,8 @@ This project has no preview environments, so the suite runs against a local serv
 Admin accounts, projects with an empty allow list, sites, and the GitLab host the change request listing uses are created through the product or by a local fake GitLab the Steps start; those need nothing else except that `SIGNUP_DISABLED` is not set. The project fixtures cannot be configured through the admin API yet, so seed them into each server's database before starting it:
 
 ```console
-$ DATABASE_PATH=/tmp/roast-e2e/a.db npx tsx e2e/seed-fixtures.ts listed >> /tmp/roast-e2e/fixtures.env
-$ DATABASE_PATH=/tmp/roast-e2e/b.db npx tsx e2e/seed-fixtures.ts wildcard >> /tmp/roast-e2e/fixtures.env
+$ DATABASE_PATH=/tmp/roast-e2e/a.db node e2e/seed-fixtures.ts listed >> /tmp/roast-e2e/fixtures.env
+$ DATABASE_PATH=/tmp/roast-e2e/b.db node e2e/seed-fixtures.ts wildcard >> /tmp/roast-e2e/fixtures.env
 $ cat /tmp/roast-e2e/fixtures.env
 export HUNT_FIXTURE_LISTED_PROJECT_ID=…
 export HUNT_FIXTURE_LISTED_PROJECT_SECRET=…

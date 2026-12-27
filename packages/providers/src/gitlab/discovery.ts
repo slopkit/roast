@@ -1,4 +1,4 @@
-import { gitlabFetchAllPages } from "./client.js";
+import { gitlabFetchAllPages } from "./client.ts";
 
 export interface GitLabProjectSummary {
   id: number;

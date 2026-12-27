@@ -10,7 +10,7 @@ import {
   type ReviewMeta,
   type TokenPayload,
 } from "@slopkit/roast-providers";
-import type { ProjectStore } from "./projects.js";
+import type { ProjectStore } from "./projects.ts";
 
 export interface ReviewContext {
   project: NonNullable<ReturnType<ProjectStore["get"]>>;

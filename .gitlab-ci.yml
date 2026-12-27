@@ -84,6 +84,7 @@ test:node:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
   script:
     - npm ci
+    - npm run check
     - npm test
 
 test:rust:
@@ -105,8 +106,6 @@ publish:npm:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
   script:
     - npm ci
-    - npm run build -w @slopkit/roast-providers
-    - npm run build -w @slopkit/roast-mcp
     - bash scripts/ci/publish-npm-dev.sh
 
 # Cross-compile the Rust direct-agent service once, with a persistent cargo

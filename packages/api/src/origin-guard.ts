@@ -1,7 +1,7 @@
 import type { Context, Hono, Next } from "hono";
 import { cors } from "hono/cors";
 import { tokenMatchesProject, verifyToken } from "@slopkit/roast-providers";
-import type { ProjectStore } from "./projects.js";
+import type { ProjectStore } from "./projects.ts";
 
 const ALLOWED_ORIGIN_KEY = "slopkitAllowedOrigin";
 

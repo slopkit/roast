@@ -1,4 +1,4 @@
-import type { AcpRuntimePort } from "./acp/types.js";
+import type { AcpRuntimePort } from "./acp/types.ts";
 
 export type ProviderKind = "gitlab" | "github" | "bitbucket";
 

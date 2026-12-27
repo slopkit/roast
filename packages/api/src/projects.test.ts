@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProjectStore } from "./projects.js";
+import { ProjectStore } from "./projects.ts";
 
 const KEY = "test-encryption-key";
 

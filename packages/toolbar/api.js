@@ -10,7 +10,7 @@ export function createApiClient(config, options = {}) {
       headers: {
         Authorization: `Bearer ${options.token || config.token}`,
         "Content-Type": "application/json",
-        ...(options.headers || {}),
+        ...options.headers,
       },
     });
     const data = await response.json().catch(() => ({}));

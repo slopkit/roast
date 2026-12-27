@@ -5,14 +5,14 @@ import { issueChangeRequestToken, type ProjectRecord } from "@slopkit/roast-prov
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ReviewStore } from "../reviews.js";
-import { createReviewHub } from "../services/review-hub.js";
+import { ReviewStore } from "../reviews.ts";
+import { createReviewHub } from "../services/review-hub.ts";
 import {
   authorizeReviewWs,
   createAcpRoutes,
   handleReviewWsMessage,
   reviewWsOpen,
-} from "./acp.js";
+} from "./acp.ts";
 
 const project: ProjectRecord = {
   id: "p1",

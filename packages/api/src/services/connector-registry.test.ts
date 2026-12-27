@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createConnectorRegistry, type LiveSocket } from "./connector-registry.js";
+import { createConnectorRegistry, type LiveSocket } from "./connector-registry.ts";
 
 class FakeRaw implements LiveSocket {
   sent: string[] = [];

@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GitLabProvider } from "./index.js";
-import { formatGuestNote } from "./guest-note.js";
-import type { ProjectRecord } from "../types.js";
+import { GitLabProvider } from "./index.ts";
+import { formatGuestNote } from "./guest-note.ts";
+import type { ProjectRecord } from "../types.ts";
 
 const project = {
   id: "public-demo",

@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 import type { Context } from "hono";
-import { resolveClientAddress } from "../auth-rate-limit.js";
+import { resolveClientAddress } from "../auth-rate-limit.ts";
 
 /**
  * The first four groups of an IPv6 address. One subscriber holds a whole /64,

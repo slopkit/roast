@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { issueChangeRequestToken, type ProjectPlugins } from "@slopkit/roast-providers";
-import type { ProjectStore } from "./projects.js";
+import type { ProjectStore } from "./projects.ts";
 
 export const SAMPLE_REMOTE_PROJECT_ID = "999999";
 /** Ownership marker no admin user id can match, so no admin manages the sample project. */

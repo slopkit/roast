@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { Comment, ProjectRecord, Review } from "../types.js";
-import { acpPlugin } from "./plugin.js";
+import type { Comment, ProjectRecord, Review } from "../types.ts";
+import { acpPlugin } from "./plugin.ts";
 
 const project = {
   id: "p1",

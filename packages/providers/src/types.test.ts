@@ -6,7 +6,7 @@ import type {
   ExternalDiscussionNote,
   ExternalCommentState,
   Review,
-} from "./types.js";
+} from "./types.ts";
 
 test("CommentSink supports reply and setResolution", async () => {
   const sink: CommentSink = {

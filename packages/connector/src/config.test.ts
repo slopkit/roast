@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseArgs } from "./config.js";
+import { parseArgs } from "./config.ts";
 
 test("parses a stdio target", () => {
   const config = parseArgs([

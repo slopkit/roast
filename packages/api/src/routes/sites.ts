@@ -1,16 +1,16 @@
 import { Hono } from "hono";
 import type { ProjectRecord } from "@slopkit/roast-providers";
-import type { ProjectMembers } from "../members.js";
-import type { ProjectStore, SiteConfig, SiteRuntime } from "../projects.js";
-import type { ReviewStore, SiteComment, SiteThread } from "../reviews.js";
-import type { UserStore } from "../users.js";
-import { getBearerToken, jsonResponse } from "../review-auth.js";
-import { verifyAgentToken, verifyViewerToken } from "../site-tokens.js";
-import { parseAuthorEmail, type SitePages } from "../site-pages.js";
-import { parseMentions, resolveTarget } from "../site-mentions.js";
-import { deliverMention } from "../site-delivery.js";
-import type { RuntimeClient } from "../runtime-client.js";
-import { MAX_UPLOAD_BYTES, sniffImageType, type Uploads } from "../uploads.js";
+import type { ProjectMembers } from "../members.ts";
+import type { ProjectStore, SiteConfig, SiteRuntime } from "../projects.ts";
+import type { ReviewStore, SiteComment } from "../reviews.ts";
+import type { UserStore } from "../users.ts";
+import { getBearerToken, jsonResponse } from "../review-auth.ts";
+import { verifyAgentToken, verifyViewerToken } from "../site-tokens.ts";
+import { parseAuthorEmail, type SitePages } from "../site-pages.ts";
+import { parseMentions, resolveTarget } from "../site-mentions.ts";
+import { deliverMention } from "../site-delivery.ts";
+import type { RuntimeClient } from "../runtime-client.ts";
+import { MAX_UPLOAD_BYTES, sniffImageType, type Uploads } from "../uploads.ts";
 
 const MAX_BODY_LENGTH = 8000;
 const MAX_PAGE_PATH_LENGTH = 512;
@@ -245,7 +245,7 @@ export function createSiteRoutes(
     if (!upload) {
       return jsonResponse({ error: "Not found" }, 404);
     }
-    return new Response(upload.bytes as BodyInit, {
+    return new Response(upload.bytes, {
       headers: {
         "Content-Type": upload.contentType,
         "Content-Length": String(upload.bytes.byteLength),

@@ -6,9 +6,9 @@ import type {
   Review,
 } from "@slopkit/roast-providers";
 import { MCP_TOOL_NAMES } from "@slopkit/roast-providers";
-import type { ReviewStore } from "../reviews.js";
-import type { ReviewHub } from "./review-hub.js";
-import { pushReply, pushResolution } from "./discussion-sync.js";
+import type { ReviewStore } from "../reviews.ts";
+import type { ReviewHub } from "./review-hub.ts";
+import { pushReply, pushResolution } from "./discussion-sync.ts";
 
 export interface McpToolContext {
   reviewStore: ReviewStore;

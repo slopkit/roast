@@ -12,40 +12,40 @@ import {
   createAcpRoutes,
   handleReviewWsMessage,
   reviewWsOpen,
-} from "./routes/acp.js";
-import { createAdminRoutes, createInviteRoutes } from "./routes/admin.js";
-import { authorizeConnector, isConnectorHello } from "./routes/connector.js";
-import { createMcpRoutes } from "./routes/mcp.js";
-import { createOpenRoutes } from "./routes/open.js";
-import { createReviewRoutes } from "./routes/review.js";
-import { createToolbarAssets, toolbarContentType } from "./toolbar-assets.js";
-import { getBearerToken, jsonResponse } from "./review-auth.js";
-import { ReviewStore } from "./reviews.js";
-import { ensureSampleProject, readSampleConfig, sampleConfigPath } from "./ensure-sample.js";
-import { formatGitLabOAuthStartupLog } from "./gitlab-oauth.js";
+} from "./routes/acp.ts";
+import { createAdminRoutes, createInviteRoutes } from "./routes/admin.ts";
+import { authorizeConnector, isConnectorHello } from "./routes/connector.ts";
+import { createMcpRoutes } from "./routes/mcp.ts";
+import { createOpenRoutes } from "./routes/open.ts";
+import { createReviewRoutes } from "./routes/review.ts";
+import { createToolbarAssets, toolbarContentType } from "./toolbar-assets.ts";
+import { getBearerToken, jsonResponse } from "./review-auth.ts";
+import { ReviewStore } from "./reviews.ts";
+import { ensureSampleProject, readSampleConfig, sampleConfigPath } from "./ensure-sample.ts";
+import { formatGitLabOAuthStartupLog } from "./gitlab-oauth.ts";
 import {
   closeAdminSessions,
   configureAdminCookie,
   configureAdminSessions,
-} from "./admin-auth.js";
-import { DIRECT_API_PATHS, directApiProxy } from "./direct-proxy.js";
-import { applyOriginPolicy } from "./origin-guard.js";
-import { ProjectStore } from "./projects.js";
-import { ProjectMembers } from "./members.js";
-import { Invitations } from "./invitations.js";
-import { preferIpv4Lookups } from "./ipv4-first.js";
-import { SitePages } from "./site-pages.js";
-import { fetchRuntimeClient } from "./runtime-client.js";
-import { Uploads } from "./uploads.js";
-import { createSiteRoutes } from "./routes/sites.js";
-import { createDemoRoutes } from "./routes/demo.js";
-import { readDemoConfig } from "./demo/config.js";
-import { DemoStore } from "./demo/store.js";
-import { createViewerRoutes } from "./routes/viewer.js";
-import { createAcpRuntime } from "./services/acp.js";
-import { createConnectorRegistry } from "./services/connector-registry.js";
-import { createReviewHub } from "./services/review-hub.js";
-import { UserStore } from "./users.js";
+} from "./admin-auth.ts";
+import { DIRECT_API_PATHS, directApiProxy } from "./direct-proxy.ts";
+import { applyOriginPolicy } from "./origin-guard.ts";
+import { ProjectStore } from "./projects.ts";
+import { ProjectMembers } from "./members.ts";
+import { Invitations } from "./invitations.ts";
+import { preferIpv4Lookups } from "./ipv4-first.ts";
+import { SitePages } from "./site-pages.ts";
+import { fetchRuntimeClient } from "./runtime-client.ts";
+import { Uploads } from "./uploads.ts";
+import { createSiteRoutes } from "./routes/sites.ts";
+import { createDemoRoutes } from "./routes/demo.ts";
+import { readDemoConfig } from "./demo/config.ts";
+import { DemoStore } from "./demo/store.ts";
+import { createViewerRoutes } from "./routes/viewer.ts";
+import { createAcpRuntime } from "./services/acp.ts";
+import { createConnectorRegistry } from "./services/connector-registry.ts";
+import { createReviewHub } from "./services/review-hub.ts";
+import { UserStore } from "./users.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, "../../..");
@@ -113,7 +113,8 @@ const acpRuntime = createAcpRuntime({
 });
 
 const app = new Hono();
-const { upgradeWebSocket, injectWebSocket } = createNodeWebSocket({ app });
+const nodeWebSocket = createNodeWebSocket({ app });
+const { upgradeWebSocket } = nodeWebSocket;
 
 const acpDeps = { store, reviewStore, hub, runtime: acpRuntime };
 
@@ -306,7 +307,7 @@ console.log(
 );
 
 const server = serve({ fetch: app.fetch, port });
-injectWebSocket(server);
+nodeWebSocket.injectWebSocket(server);
 
 let shuttingDown = false;
 function shutdown(signal: string): void {

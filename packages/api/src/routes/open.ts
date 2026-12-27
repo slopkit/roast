@@ -1,16 +1,16 @@
 import { Hono } from "hono";
 import { readFileSync } from "node:fs";
 import type { PreviewInfo, Review } from "@slopkit/roast-providers";
-import type { ProjectStore } from "../projects.js";
-import { SAMPLE_REMOTE_PROJECT_ID, sampleConfigPath } from "../ensure-sample.js";
-import { resolveKitBase } from "../kit-base.js";
-import { publicOriginFromRequest } from "../request-origin.js";
-import { appendReviewDeepLink, encodeReviewDeepLink, type ReviewDeepLinkConfig } from "../review-link.js";
+import type { ProjectStore } from "../projects.ts";
+import { SAMPLE_REMOTE_PROJECT_ID, sampleConfigPath } from "../ensure-sample.ts";
+import { resolveKitBase } from "../kit-base.ts";
+import { publicOriginFromRequest } from "../request-origin.ts";
+import { appendReviewDeepLink, encodeReviewDeepLink, type ReviewDeepLinkConfig } from "../review-link.ts";
 import {
   authorizeChangeRequest,
   getBearerToken,
   resolveReviewContext,
-} from "../review-auth.js";
+} from "../review-auth.ts";
 
 function previewReview(projectId: string, changeRequestId: string): Review {
   return {

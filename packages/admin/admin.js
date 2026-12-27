@@ -33,7 +33,7 @@ async function api(path, options = {}) {
     credentials: "same-origin",
     headers: {
       "Content-Type": "application/json",
-      ...(options.headers || {}),
+      ...options.headers,
     },
     ...options,
   });
@@ -42,12 +42,6 @@ async function api(path, options = {}) {
     throw new Error(data.error || `Request failed (${response.status})`);
   }
   return data;
-}
-
-function el(html) {
-  const template = document.createElement("template");
-  template.innerHTML = html.trim();
-  return template.content.firstElementChild;
 }
 
 function setAuthLayout(isAuth) {
@@ -582,7 +576,7 @@ function wireAcpConnector(form, projectId) {
   });
 }
 
-function projectPickerField({ isEdit, project = null, disabled = true, placeholder = "Choose a project…" }) {
+function projectPickerField({ project = null, disabled = true, placeholder = "Choose a project…" }) {
   const options = project
     ? [{ value: String(project.remoteProjectId), label: project.projectPath }]
     : [];
@@ -657,7 +651,7 @@ function projectFormFields(project = null) {
       <div class="form-actions-inline">
         <vk-button type="button" id="load-gitlab-projects" variant="secondary">Reload projects</vk-button>
       </div>
-      ${projectPickerField({ isEdit: true, project, disabled: false })}
+      ${projectPickerField({ project, disabled: false })}
       ${integrationsBlock()}
       <vk-callout id="form-error" variant="danger" class="hidden"></vk-callout>
       <div id="created-secret"></div>
@@ -720,7 +714,7 @@ function projectFormFields(project = null) {
     `
     }
 
-    ${projectPickerField({ isEdit: false, disabled: true })}
+    ${projectPickerField({ disabled: true })}
     ${integrationsBlock()}
     <vk-callout id="form-error" variant="danger" class="hidden"></vk-callout>
     <div id="created-secret"></div>
@@ -1115,7 +1109,7 @@ async function connectionsApi(path, options = {}) {
   const response = await fetch(`${CONNECTIONS_API}${path}`, {
     credentials: "same-origin",
     ...options,
-    headers: { ...headers, ...(options.headers || {}) },
+    headers: { ...headers, ...options.headers },
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {

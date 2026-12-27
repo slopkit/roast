@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { discussionReceipts } from "./plugin.js";
+import { discussionReceipts } from "./plugin.ts";
 
 test("maps created discussions to per-comment receipts", () => {
   const receipts = discussionReceipts(

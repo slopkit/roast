@@ -10,17 +10,19 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "tsx watch --env-file=.env packages/api/src/server.ts",
-    "build": "npm run build -w @slopkit/roast-providers && npm run build -w @slopkit/roast-api && npm run build -w @slopkit/roast-connector && npm run build -w @slopkit/roast-mcp",
-    "build:server": "npm run build -w @slopkit/roast-providers && npm run build -w @slopkit/roast-api",
-    "test": "npm run build -w @slopkit/roast-providers && node --import tsx --test \"packages/**/src/**/*.test.ts\"",
-    "test:watch": "npm run build -w @slopkit/roast-providers && node --import tsx --test --watch \"packages/**/src/**/*.test.ts\"",
+    "dev": "node --watch --env-file=.env packages/api/src/server.ts",
+    "check": "tsc && oxlint",
+    "test": "node --test \"packages/**/src/**/*.test.ts\"",
+    "test:watch": "node --test --watch \"packages/**/src/**/*.test.ts\"",
     "start": "npm run start -w @slopkit/roast-api",
     "generate-token": "node scripts/generate-token.mjs",
-    "sample:seed": "tsx scripts/seed-sample.ts",
+    "sample:seed": "node scripts/seed-sample.ts",
     "sample": "npm run sample:seed && npm run dev"
   },
   "devDependencies": {
-    "tsx": "^4.20.3"
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^26.0.0",
+    "oxlint": "^1.99.0",
+    "typescript": "^7.1.2"
   }
 }

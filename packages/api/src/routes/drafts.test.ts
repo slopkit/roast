@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { issueChangeRequestToken, type ProjectRecord } from "@slopkit/roast-providers";
-import { createReviewRoutes } from "./review.js";
-import { ReviewStore } from "../reviews.js";
+import { createReviewRoutes } from "./review.ts";
+import { ReviewStore } from "../reviews.ts";
 
 const project: ProjectRecord = {
   id: "p1",

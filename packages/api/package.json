@@ -3,11 +3,10 @@
   "version": "0.1.0",
   "license": "EUPL-1.2",
   "type": "module",
-  "main": "./dist/server.js",
+  "main": "./src/server.ts",
   "scripts": {
-    "dev": "tsx watch --env-file=../../.env src/server.ts",
-    "build": "tsc",
-    "start": "node dist/server.js"
+    "dev": "node --watch --env-file=../../.env src/server.ts",
+    "start": "node src/server.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.11",
@@ -15,11 +14,5 @@
     "@slopkit/roast-providers": "*",
     "bcryptjs": "^3.0.2",
     "hono": "^4.8.3"
-  },
-  "devDependencies": {
-    "@types/bcryptjs": "^2.4.6",
-    "@types/node": "^22.15.21",
-    "tsx": "^4.20.3",
-    "typescript": "^5.8.3"
   }
 }

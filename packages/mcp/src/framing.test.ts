@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLineFramer } from "./framing.js";
+import { createLineFramer } from "./framing.ts";
 
 test("delivers multiple lines in one chunk in order", () => {
   const lines: string[] = [];

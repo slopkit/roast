@@ -9,17 +9,17 @@ import {
   createAdminSession,
   resetAdminSessions,
   SESSION_COOKIE,
-} from "../admin-auth.js";
-import { ProjectMembers } from "../members.js";
-import { ProjectStore } from "../projects.js";
-import { ReviewStore } from "../reviews.js";
-import { UserStore } from "../users.js";
-import { signViewerToken, verifyViewerToken } from "../site-tokens.js";
-import { SitePages } from "../site-pages.js";
-import type { RuntimeClient } from "../runtime-client.js";
-import { Uploads } from "../uploads.js";
-import { createSiteRoutes } from "./sites.js";
-import { createViewerRoutes } from "./viewer.js";
+} from "../admin-auth.ts";
+import { ProjectMembers } from "../members.ts";
+import { ProjectStore } from "../projects.ts";
+import { ReviewStore } from "../reviews.ts";
+import { UserStore } from "../users.ts";
+import { signViewerToken, verifyViewerToken } from "../site-tokens.ts";
+import { SitePages } from "../site-pages.ts";
+import type { RuntimeClient } from "../runtime-client.ts";
+import { Uploads } from "../uploads.ts";
+import { createSiteRoutes } from "./sites.ts";
+import { createViewerRoutes } from "./viewer.ts";
 
 const KEY = "test-encryption-key";
 const ORIGIN = "https://quickpage.example";

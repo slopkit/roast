@@ -1,5 +1,5 @@
-export { createConnectorBridge } from "./protocol-server.js";
-export type { ConnectorBridge, ConnectorBridgeOptions } from "./protocol-server.js";
-export { parseArgs } from "./config.js";
-export type { ConnectorConfig, ConnectorTarget } from "./config.js";
-export { backoffDelay } from "./reconnect.js";
+export { createConnectorBridge } from "./protocol-server.ts";
+export type { ConnectorBridge, ConnectorBridgeOptions } from "./protocol-server.ts";
+export { parseArgs } from "./config.ts";
+export type { ConnectorConfig, ConnectorTarget } from "./config.ts";
+export { backoffDelay } from "./reconnect.ts";

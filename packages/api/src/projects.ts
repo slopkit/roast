@@ -5,8 +5,8 @@ import type {
   ProjectRecord,
   ProviderKind,
 } from "@slopkit/roast-providers";
-import { decryptSecret, encryptSecret, generateProjectId, generateReviewSecret } from "./crypto.js";
-import { verifySiteToken as verifySiteTokenValue } from "./site-tokens.js";
+import { decryptSecret, encryptSecret, generateProjectId, generateReviewSecret } from "./crypto.ts";
+import { verifySiteToken as verifySiteTokenValue } from "./site-tokens.ts";
 
 export interface ProjectInput {
   provider: ProviderKind;
@@ -98,7 +98,10 @@ function mergeSecrets(
 export class ProjectStore {
   private readonly db: DatabaseSync;
 
-  constructor(databasePath: string, private readonly encryptionKey: string) {
+  private readonly encryptionKey: string;
+
+  constructor(databasePath: string, encryptionKey: string) {
+    this.encryptionKey = encryptionKey;
     this.db = new DatabaseSync(databasePath);
     this.db.exec("PRAGMA journal_mode = WAL");
     this.init();
