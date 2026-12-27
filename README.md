@@ -1,5 +1,7 @@
 # Roast
 
+[![AI:X, written by AI](https://img.shields.io/badge/AI-EXECUTE-grey?style=flat&logoSize=auto&labelColor=13171f)](https://wito.dev/blog/my-ai-philosophy)
+
 Roast lets reviewers pin comments on live preview deployments and syncs them to GitLab merge request discussions.
 
 [![Roast: review comments pinned to live previews](https://roast.slopkit.dev/og-image.png)](https://roast.slopkit.dev/)
