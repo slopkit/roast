@@ -3,25 +3,17 @@
   "version": "0.1.0",
   "license": "EUPL-1.2",
   "type": "module",
-  "bin": { "roast-connector": "./dist/cli.js" },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "bin": {
+    "roast-connector": "./src/cli.ts"
+  },
+  "main": "./src/index.ts",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
+    ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "tsc",
-    "dev": "tsx watch src/cli.ts"
+    "dev": "node --watch src/cli.ts"
   },
   "dependencies": {
     "@slopkit/roast-providers": "*"
-  },
-  "devDependencies": {
-    "@types/node": "^22.15.21",
-    "tsx": "^4.20.3",
-    "typescript": "^5.8.3"
   }
 }

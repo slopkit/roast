@@ -1,8 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
-import { generateProjectId } from "./crypto.js";
-import type { MemberRole } from "./members.js";
-import type { ProjectMembers } from "./members.js";
-import { createSiteToken, hashToken } from "./site-tokens.js";
+import { generateProjectId } from "./crypto.ts";
+import type { MemberRole } from "./members.ts";
+import type { ProjectMembers } from "./members.ts";
+import { createSiteToken, hashToken } from "./site-tokens.ts";
 
 /** Invitation links live for 7 days, as the contracts require. */
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -40,7 +40,10 @@ export interface InvitationResult {
 export class Invitations {
   private readonly db: DatabaseSync;
 
-  constructor(databasePath: string, private readonly members: ProjectMembers) {
+  private readonly members: ProjectMembers;
+
+  constructor(databasePath: string, members: ProjectMembers) {
+    this.members = members;
     this.db = new DatabaseSync(databasePath);
     this.db.exec("PRAGMA journal_mode = WAL");
     this.db.exec(`

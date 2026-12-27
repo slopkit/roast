@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ConnectorAcpClient, type ConnectorMessage, type ConnectorSocket } from "./connector-protocol.js";
+import { ConnectorAcpClient, type ConnectorMessage, type ConnectorSocket } from "./connector-protocol.ts";
 
 class FakeSocket implements ConnectorSocket {
   sent: ConnectorMessage[] = [];

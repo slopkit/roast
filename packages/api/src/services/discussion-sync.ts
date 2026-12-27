@@ -5,7 +5,7 @@ import type {
   Review,
   ReviewItem,
 } from "@slopkit/roast-providers";
-import type { ReviewStore } from "../reviews.js";
+import type { ReviewStore } from "../reviews.ts";
 
 export function unchangedSinceSync(comment: Comment): boolean {
   if (!comment.lastSyncedAt) return true;

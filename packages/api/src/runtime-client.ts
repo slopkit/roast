@@ -1,4 +1,4 @@
-import type { SiteRuntime } from "./projects.js";
+import type { SiteRuntime } from "./projects.ts";
 
 /**
  * The seam over a rig runtime's HTTP API. Tests inject a fake; production uses

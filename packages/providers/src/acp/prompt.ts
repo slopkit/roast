@@ -1,4 +1,4 @@
-import type { Comment, Review } from "../types.js";
+import type { Comment, Review } from "../types.ts";
 
 export function renderReviewPrompt(
   review: Review,

@@ -9,9 +9,9 @@ import {
   ensureSampleProject,
   readSampleConfig,
   sampleConfigPath,
-} from "./ensure-sample.js";
-import { ProjectStore } from "./projects.js";
-import { resolveReviewContext } from "./review-auth.js";
+} from "./ensure-sample.ts";
+import { ProjectStore } from "./projects.ts";
+import { resolveReviewContext } from "./review-auth.ts";
 
 const KEY = "test-encryption-key";
 

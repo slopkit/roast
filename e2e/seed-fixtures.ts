@@ -4,13 +4,13 @@
  *
  * Run against the database file of the server under test before starting it:
  *
- *   DATABASE_PATH=/tmp/roast-e2e/a.db npx tsx e2e/seed-fixtures.ts listed
- *   DATABASE_PATH=/tmp/roast-e2e/b.db npx tsx e2e/seed-fixtures.ts wildcard
+ *   DATABASE_PATH=/tmp/roast-e2e/a.db node e2e/seed-fixtures.ts listed
+ *   DATABASE_PATH=/tmp/roast-e2e/b.db node e2e/seed-fixtures.ts wildcard
  *
  * Pass one or more of `listed` and `wildcard`; no argument seeds both.
  * It prints the `export HUNT_FIXTURE_...` lines the suite reads (see README.md).
  */
-import { ProjectStore } from "../packages/api/src/projects.js";
+import { ProjectStore } from "../packages/api/src/projects.ts";
 
 const databasePath = process.env.DATABASE_PATH;
 if (!databasePath) {
@@ -60,6 +60,7 @@ try {
         allowedOrigins: [...fixture.allowedOrigins],
       });
     }
+    if (!project) throw new Error(`could not update ${fixture.remoteProjectId}`);
     exports.push(`export HUNT_FIXTURE_${fixture.env}_PROJECT_ID=${project.remoteProjectId}`);
     exports.push(`export HUNT_FIXTURE_${fixture.env}_PROJECT_SECRET=${project.reviewSecret}`);
   }

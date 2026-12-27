@@ -16,7 +16,6 @@ Requires Node 26 or newer.
 $ cp .env.example .env
 $ mkdir -p data
 $ npm install
-$ npm run build -w @slopkit/roast-providers
 $ npm run sample
 ```
 

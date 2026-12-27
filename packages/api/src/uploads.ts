@@ -35,7 +35,7 @@ interface AttachmentRow {
   uploader_id: string | null;
   comment_id: string | null;
   content_type: string;
-  bytes: Uint8Array;
+  bytes: Uint8Array<ArrayBuffer>;
   created_at: string;
 }
 
@@ -45,7 +45,7 @@ export interface StoredUpload {
   uploaderId: string | null;
   commentId: string | null;
   contentType: string;
-  bytes: Uint8Array;
+  bytes: Uint8Array<ArrayBuffer>;
 }
 
 function uploadUrl(siteId: string, id: string): string {

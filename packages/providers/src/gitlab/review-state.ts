@@ -4,10 +4,10 @@ import type {
   ReviewItem,
   ReviewMeta,
   ReviewState,
-} from "../types.js";
-import { pickStatusLabel } from "./status-labels.js";
-import type { GitLabContext } from "./client.js";
-import { gitlabFetch, gitlabFetchAllPages, mrApiUrl } from "./client.js";
+} from "../types.ts";
+import { pickStatusLabel } from "./status-labels.ts";
+import type { GitLabContext } from "./client.ts";
+import { gitlabFetch, gitlabFetchAllPages, mrApiUrl } from "./client.ts";
 
 const VISUAL_REVIEW_MARKER = "visual-review:submitted";
 const VISUAL_REVIEW_META_RE = /<!-- visual-review:meta\s+(\{[\s\S]*?\})\s*-->/;

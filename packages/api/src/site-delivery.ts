@@ -1,8 +1,8 @@
 import type { ProjectRecord } from "@slopkit/roast-providers";
-import type { SiteComment, SiteThread } from "./reviews.js";
-import type { SiteConfig, SiteRuntime } from "./projects.js";
-import type { RuntimeClient } from "./runtime-client.js";
-import { signAgentToken } from "./site-tokens.js";
+import type { SiteComment, SiteThread } from "./reviews.ts";
+import type { SiteConfig, SiteRuntime } from "./projects.ts";
+import type { RuntimeClient } from "./runtime-client.ts";
+import { signAgentToken } from "./site-tokens.ts";
 
 /** The path slug a page path maps to: `/p/<route>` -> `<route>`, `/` -> `root`. */
 function pageSlug(pagePath: string): string {

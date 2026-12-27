@@ -6,11 +6,15 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "check": "astro check",
+    "check": "astro sync && tsc && oxlint",
     "og": "slopkit-render"
   },
   "dependencies": {
     "@slopkit/brand": "^0.2.0",
     "astro": "^7.4.14"
+  },
+  "devDependencies": {
+    "oxlint": "^1.99.0",
+    "typescript": "^7.1.2"
   }
 }

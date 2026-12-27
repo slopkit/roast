@@ -1,4 +1,4 @@
-import type { ProjectRecord, ReviewMeta } from "../types.js";
+import type { ProjectRecord, ReviewMeta } from "../types.ts";
 
 export interface GitLabContext {
   token: string;
@@ -60,7 +60,7 @@ export async function gitlabFetch<T = unknown>(
     ...init,
     headers: {
       ...gitlabAuthHeaders(token),
-      ...(init.headers || {}),
+      ...(init.headers as Record<string, string> | undefined),
     },
   });
   if (!response.ok) {

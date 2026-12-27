@@ -1,7 +1,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensureSampleProject } from "../packages/api/src/ensure-sample.js";
-import { ProjectStore } from "../packages/api/src/projects.js";
+import { ensureSampleProject } from "../packages/api/src/ensure-sample.ts";
+import { ProjectStore } from "../packages/api/src/projects.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, "..");

@@ -329,7 +329,7 @@ export function bootstrapDirectShell(targetOrOptions = {}, maybeOptions = {}) {
             // element folds them in when they arrive as `sessionUpdate`-tagged
             // updates, so tag them with their method and forward verbatim.
             if (typeof message.method === "string" && message.method.startsWith("_rig/")) {
-              chat.appendUpdate({ sessionUpdate: message.method, ...(message.params ?? {}) });
+              chat.appendUpdate({ sessionUpdate: message.method, ...message.params });
             }
           },
         }),

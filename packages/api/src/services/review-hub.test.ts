@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createReviewHub } from "./review-hub.js";
+import { createReviewHub } from "./review-hub.ts";
 
 test("hub delivers to subscribers and stops after unsubscribe", () => {
   const hub = createReviewHub();

@@ -9,8 +9,8 @@ import type {
   ReviewItem,
   SinkReceipt,
 } from "@slopkit/roast-providers";
-import type { ProjectStore } from "../projects.js";
-import type { NewComment, ReviewStore } from "../reviews.js";
+import type { ProjectStore } from "../projects.ts";
+import type { NewComment, ReviewStore } from "../reviews.ts";
 import {
   authorizeChangeRequest,
   authorizeProduction,
@@ -19,10 +19,10 @@ import {
   metaFromBody,
   resolveReviewContext,
   tokenSeesChangeRequest,
-} from "../review-auth.js";
-import type { ReviewContext } from "../review-auth.js";
-import { derivePhase } from "../services/phase.js";
-import { reconcileInbound } from "../services/discussion-sync.js";
+} from "../review-auth.ts";
+import type { ReviewContext } from "../review-auth.ts";
+import { derivePhase } from "../services/phase.ts";
+import { reconcileInbound } from "../services/discussion-sync.ts";
 
 type WireCommentInput = Comment & { location?: string };
 

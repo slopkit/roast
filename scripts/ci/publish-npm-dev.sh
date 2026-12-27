@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Publish the @slopkit/roast-providers and @slopkit/roast-mcp dev builds
 # (<version>-dev.<pipeline iid>, tag dev) to this project's GitLab npm registry.
+# The repo runs the TypeScript sources directly; Node refuses to strip types
+# under node_modules, so `prepack` (tsc) emits dist/ and the published manifest
+# points there.
 # A version that is already published is not an error.
 #
 # Reads: CI_API_V4_URL, CI_PROJECT_ID, CI_JOB_TOKEN, CI_PIPELINE_IID.
@@ -25,5 +28,10 @@ publish() {
   fi
 }
 
-( cd packages/providers && npm version "$version" --no-git-tag-version --allow-same-version && publish )
-( cd packages/mcp && npm pkg set "dependencies.@slopkit/roast-providers=$version" && npm version "$version" --no-git-tag-version --allow-same-version && publish )
+to_dist() {
+  npm pkg set main=./dist/index.js types=./dist/index.d.ts
+  npm pkg set --json exports='{".":{"types":"./dist/index.d.ts","default":"./dist/index.js"}}'
+}
+
+( cd packages/providers && to_dist && npm version "$version" --no-git-tag-version --allow-same-version && publish )
+( cd packages/mcp && to_dist && npm pkg set "bin.roast-mcp=./dist/cli.js" "dependencies.@slopkit/roast-providers=$version" && npm version "$version" --no-git-tag-version --allow-same-version && publish )

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseMentions, resolveTarget } from "./site-mentions.js";
+import { parseMentions, resolveTarget } from "./site-mentions.ts";
 
 test("parseMentions returns an empty list for a body with no handles", () => {
   assert.deepEqual(parseMentions("Nice write-up, thanks"), []);

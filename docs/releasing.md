@@ -10,8 +10,8 @@ Roast publishes two scoped packages to the **SlopKit GitLab npm registry**
 
 ## Automatic (default branch)
 
-The `publish:npm` CI job runs on every default-branch pipeline. It builds both
-packages, publishes them with a `-dev.<pipeline-iid>` version under the `dev`
+The `publish:npm` CI job runs on every default-branch pipeline. It emits
+JavaScript and declarations for both packages with `tsc`, publishes them with a `-dev.<pipeline-iid>` version under the `dev`
 dist-tag, and pins `@slopkit/roast-mcp`'s dependency to the matching
 `@slopkit/roast-providers` dev version. Publishing uses `CI_JOB_TOKEN`; no extra
 credentials are needed.

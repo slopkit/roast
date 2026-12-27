@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { CONNECTOR_PROTOCOL_VERSION } from "@slopkit/roast-providers";
-import type { ProjectStore } from "../projects.js";
+import type { ProjectStore } from "../projects.ts";
 
 declare module "hono" {
   interface ContextVariableMap {

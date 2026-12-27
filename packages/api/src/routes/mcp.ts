@@ -9,11 +9,11 @@ import {
   verifyToken,
   type AcpRuntimePort,
 } from "@slopkit/roast-providers";
-import type { ProjectStore } from "../projects.js";
-import type { ReviewStore } from "../reviews.js";
-import type { ReviewHub } from "../services/review-hub.js";
-import { callReviewTool, type McpToolContext } from "../services/mcp-tools.js";
-import { getBearerToken, jsonResponse } from "../review-auth.js";
+import type { ProjectStore } from "../projects.ts";
+import type { ReviewStore } from "../reviews.ts";
+import type { ReviewHub } from "../services/review-hub.ts";
+import { callReviewTool, type McpToolContext } from "../services/mcp-tools.ts";
+import { getBearerToken, jsonResponse } from "../review-auth.ts";
 
 export interface McpRouteDeps {
   store: ProjectStore;

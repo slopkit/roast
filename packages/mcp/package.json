@@ -9,14 +9,12 @@
     "directory": "packages/mcp"
   },
   "type": "module",
-  "bin": { "roast-mcp": "./dist/cli.js" },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "bin": {
+    "roast-mcp": "./src/cli.ts"
+  },
+  "main": "./src/index.ts",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
+    ".": "./src/index.ts"
   },
   "files": [
     "dist"
@@ -25,15 +23,10 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc",
-    "dev": "tsx watch src/cli.ts"
+    "prepack": "tsc -p tsconfig.build.json",
+    "dev": "node --watch src/cli.ts"
   },
   "dependencies": {
     "@slopkit/roast-providers": "*"
-  },
-  "devDependencies": {
-    "@types/node": "^22.15.21",
-    "tsx": "^4.20.3",
-    "typescript": "^5.8.3"
   }
 }

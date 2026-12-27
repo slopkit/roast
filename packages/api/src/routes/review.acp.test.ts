@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Hono } from "hono";
 import { issueChangeRequestToken, issueMcpToken } from "@slopkit/roast-providers";
-import { createReviewRoutes } from "./review.js";
-import { ReviewStore } from "../reviews.js";
+import { createReviewRoutes } from "./review.ts";
+import { ReviewStore } from "../reviews.ts";
 
 test("submit fans out to an ACP sink and starts a turn", async () => {
   const reviewStore = new ReviewStore(":memory:");

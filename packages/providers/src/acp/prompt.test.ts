@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { Comment, Review } from "../types.js";
-import { renderReviewPrompt } from "./prompt.js";
+import type { Comment, Review } from "../types.ts";
+import { renderReviewPrompt } from "./prompt.ts";
 
 const review = {
   id: "r1",

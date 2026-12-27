@@ -1,2 +1,2 @@
-export { forward } from "./proxy.js";
-export type { JsonRpcMessage, ProxyOptions } from "./proxy.js";
+export { forward } from "./proxy.ts";
+export type { JsonRpcMessage, ProxyOptions } from "./proxy.ts";

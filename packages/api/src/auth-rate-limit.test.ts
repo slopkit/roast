@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AuthRateLimiter } from "./auth-rate-limit.js";
+import { AuthRateLimiter } from "./auth-rate-limit.ts";
 
 test("blocks once failures cross the limit and reports seconds until the window passes", () => {
   let now = 1_000_000;

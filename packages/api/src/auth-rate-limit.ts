@@ -127,7 +127,7 @@ export class AuthRateLimiter {
   }
 
   resetPrefix(prefix: string): void {
-    for (const key of [...this.records.keys()]) {
+    for (const key of this.records.keys()) {
       if (key.startsWith(prefix)) {
         this.records.delete(key);
       }
@@ -177,10 +177,10 @@ function isPrivateOrLoopback(address: string): boolean {
   if (addr === "localhost" || addr === "::1" || addr === "127.0.0.1") {
     return true;
   }
-  if (/^127\./.test(addr) || /^10\./.test(addr) || /^192\.168\./.test(addr)) {
+  if (addr.startsWith("127.") || addr.startsWith("10.") || addr.startsWith("192.168.")) {
     return true;
   }
-  if (/^169\.254\./.test(addr)) {
+  if (addr.startsWith("169.254.")) {
     return true;
   }
   const privateClassB = /^172\.(\d{1,2})\./.exec(addr);

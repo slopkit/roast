@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { AcpClient, AcpConnection, ConnectorEvent } from "@slopkit/roast-providers";
-import { createConnectorBridge } from "./protocol-server.js";
+import { createConnectorBridge } from "./protocol-server.ts";
 
 test("bridges createSession, attach, prompt, and cancel to the local client", async () => {
   const events: ConnectorEvent[] = [];

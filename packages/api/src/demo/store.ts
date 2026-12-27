@@ -46,13 +46,14 @@ interface AccountRow {
 
 /** An error whose message is written for the visitor. */
 export class DemoError extends Error {
-  constructor(
-    message: string,
-    readonly status: 400 | 401 | 409 | 429 = 400,
-    readonly retryAfterSeconds = 0,
-  ) {
+  readonly status: 400 | 401 | 409 | 429;
+  readonly retryAfterSeconds: number;
+
+  constructor(message: string, status: 400 | 401 | 409 | 429 = 400, retryAfterSeconds = 0) {
     super(message);
     this.name = "DemoError";
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -73,7 +74,7 @@ export function parseDemoName(value: unknown): string {
   if (!name) {
     throw new DemoError("Enter a name");
   }
-  if ([...name].length > DEMO_NAME_MAX) {
+  if (Array.from(name).length > DEMO_NAME_MAX) {
     throw new DemoError(`The name can have ${DEMO_NAME_MAX} characters at most`);
   }
   if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._'’-]*$/u.test(name)) {

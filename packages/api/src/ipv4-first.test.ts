@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type dns from "node:dns";
-import { ipv4FirstLookup } from "./ipv4-first.js";
+import { ipv4FirstLookup } from "./ipv4-first.ts";
 
 type Call = [hostname: string, options: dns.LookupOptions];
 

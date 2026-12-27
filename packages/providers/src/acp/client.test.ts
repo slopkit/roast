@@ -1,12 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { HttpAcpClient } from "./client.js";
+import { HttpAcpClient } from "./client.ts";
 
 class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
   private listeners = new Map<string, Array<(event: unknown) => void>>();
   sent: string[] = [];
-  constructor(public url: string) {
+  url: string;
+
+  constructor(url: string) {
+    this.url = url;
     FakeWebSocket.instances.push(this);
     queueMicrotask(() => this.emit("open", {}));
   }
@@ -33,7 +36,10 @@ class SilentWebSocket {
   static instances: SilentWebSocket[] = [];
   private listeners = new Map<string, Array<(event: unknown) => void>>();
   closed = false;
-  constructor(public url: string) {
+  url: string;
+
+  constructor(url: string) {
+    this.url = url;
     SilentWebSocket.instances.push(this);
   }
   addEventListener(type: string, listener: (event: unknown) => void) {

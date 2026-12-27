@@ -24,6 +24,7 @@ Open http://localhost:8787/sample/ — use the **Review** tab, switch to **Comme
 ## Tests
 
 ```bash
+npm run check                                        # TypeScript 7 and oxlint
 npm test                                             # Node packages
 cargo test --manifest-path rust/Cargo.toml --locked   # Rust direct-agent service
 ```

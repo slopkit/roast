@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Comment, ResolvedPlugins, Review } from "@slopkit/roast-providers";
-import { ReviewStore } from "../reviews.js";
+import { ReviewStore } from "../reviews.ts";
 import {
   pushReply,
   pushResolution,
   reconcileInbound,
   unchangedSinceSync,
-} from "./discussion-sync.js";
+} from "./discussion-sync.ts";
 
 function pluginsWithNotes(notes: unknown[], replyCalls: unknown[]): ResolvedPlugins {
   const sink = {

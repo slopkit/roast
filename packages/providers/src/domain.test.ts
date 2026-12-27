@@ -6,7 +6,7 @@ import type {
   ProjectPlugins,
   Review,
   ReviewPhase,
-} from "./types.js";
+} from "./types.ts";
 
 test("domain types compose a host-less plugin set", () => {
   const plugins: ProjectPlugins = {

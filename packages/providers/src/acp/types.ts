@@ -1,4 +1,4 @@
-import type { ProjectRecord, Review } from "../types.js";
+import type { ProjectRecord, Review } from "../types.ts";
 
 export type AcpTransport = "http" | "connector";
 

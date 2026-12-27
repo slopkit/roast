@@ -4,10 +4,10 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { issueChangeRequestToken, issueMcpToken } from "@slopkit/roast-providers";
-import { ProjectStore } from "../projects.js";
-import { ReviewStore } from "../reviews.js";
-import { createReviewHub } from "../services/review-hub.js";
-import { createMcpRoutes } from "./mcp.js";
+import { ProjectStore } from "../projects.ts";
+import { ReviewStore } from "../reviews.ts";
+import { createReviewHub } from "../services/review-hub.ts";
+import { createMcpRoutes } from "./mcp.ts";
 
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "roast-mcp-"));
@@ -51,12 +51,15 @@ test("rejects a browser token and a missing token", async () => {
   );
 });
 
+// oxlint-disable-next-line typescript/no-explicit-any -- JSON-RPC bodies are asserted field by field
+type Json = any;
+
 test("initialize and tools/list return the four tools", async () => {
   const f = fixture();
-  const init = await (await rpc(f.app, f.token, { jsonrpc: "2.0", id: 1, method: "initialize", params: {} })).json();
+  const init: Json = await (await rpc(f.app, f.token, { jsonrpc: "2.0", id: 1, method: "initialize", params: {} })).json();
   assert.equal(init.result.serverInfo.name, "roast");
 
-  const list = await (await rpc(f.app, f.token, { jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
+  const list: Json = await (await rpc(f.app, f.token, { jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
   const names = list.result.tools.map((t: { name: string }) => t.name).sort();
   assert.deepEqual(names, [
     "reply_to_comment",
@@ -77,7 +80,7 @@ test("tools/call set_comment_status mutates the review", async () => {
     method: "tools/call",
     params: { name: "set_comment_status", arguments: { commentId: comment.id, status: "fixed" } },
   });
-  const body = await response.json();
+  const body: Json = await response.json();
   assert.equal(body.result.isError, false);
   assert.equal(f.reviewStore.getComment(comment.id)!.status, "fixed");
 });
@@ -96,7 +99,7 @@ test("an unknown method returns JSON-RPC -32601", async () => {
   const f = fixture();
   const response = await rpc(f.app, f.token, { jsonrpc: "2.0", id: 7, method: "does/not/exist" });
   assert.equal(response.status, 200);
-  const body = await response.json();
+  const body: Json = await response.json();
   assert.equal(body.error.code, -32601);
 });
 
@@ -155,7 +158,7 @@ test("tools/call naming a comment from another review is an error", async () => 
       arguments: { commentId: foreignComment.id, status: "fixed" },
     },
   });
-  const body = await response.json();
+  const body: Json = await response.json();
   assert.equal(body.result.isError, true);
   assert.equal(f.reviewStore.getComment(foreignComment.id)!.status, "submitted");
 });

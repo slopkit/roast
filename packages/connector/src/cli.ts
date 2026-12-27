@@ -6,9 +6,9 @@ import {
   type AcpClient,
   type ConnectorMessage,
 } from "@slopkit/roast-providers";
-import { parseArgs, type ConnectorConfig } from "./config.js";
-import { createConnectorBridge } from "./protocol-server.js";
-import { backoffDelay } from "./reconnect.js";
+import { parseArgs, type ConnectorConfig } from "./config.ts";
+import { createConnectorBridge } from "./protocol-server.ts";
+import { backoffDelay } from "./reconnect.ts";
 
 function localClient(config: ConnectorConfig): AcpClient {
   if (config.target.kind === "stdio") {

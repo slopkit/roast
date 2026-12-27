@@ -3,17 +3,17 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createAdminRoutes } from "./admin.js";
-import { createAdminSession, SESSION_COOKIE } from "../admin-auth.js";
-import { Invitations } from "../invitations.js";
-import { ProjectMembers } from "../members.js";
-import { ProjectStore } from "../projects.js";
-import { UserStore } from "../users.js";
+import { createAdminRoutes } from "./admin.ts";
+import { createAdminSession, SESSION_COOKIE } from "../admin-auth.ts";
+import { Invitations } from "../invitations.ts";
+import { ProjectMembers } from "../members.ts";
+import { ProjectStore } from "../projects.ts";
+import { UserStore } from "../users.ts";
 import {
   resetGitLabOAuthState,
   storePendingOAuthToken,
-} from "../gitlab-oauth.js";
-import type { AuthRateLimitConfig } from "../auth-rate-limit.js";
+} from "../gitlab-oauth.ts";
+import type { AuthRateLimitConfig } from "../auth-rate-limit.ts";
 
 const KEY = "test-encryption-key";
 
@@ -55,7 +55,7 @@ function postJson(
 function installGitLabStub(remoteUrl: string, accessToken: string) {
   const original = globalThis.fetch;
   const calls: Array<{ url: string; authorization: string }> = [];
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = (async (input: Request | string | URL, init?: RequestInit) => {
     const url =
       typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const headers = new Headers(init?.headers);

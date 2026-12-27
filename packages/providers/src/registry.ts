@@ -5,11 +5,11 @@ import type {
   ResolvedPlugins,
   ReviewPlugin,
   ReviewPluginDefinition,
-} from "./types.js";
-import { UnknownProviderError } from "./types.js";
-import type { AcpRuntimePort } from "./acp/types.js";
-import { gitlabPlugin } from "./gitlab/plugin.js";
-import { acpPlugin } from "./acp/plugin.js";
+} from "./types.ts";
+import { UnknownProviderError } from "./types.ts";
+import type { AcpRuntimePort } from "./acp/types.ts";
+import { gitlabPlugin } from "./gitlab/plugin.ts";
+import { acpPlugin } from "./acp/plugin.ts";
 
 class UnknownPluginError extends UnknownProviderError {
   constructor(id: string) {

@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProjectStore } from "../projects.js";
-import { authorizeConnector, isConnectorHello } from "./connector.js";
+import { ProjectStore } from "../projects.ts";
+import { authorizeConnector, isConnectorHello } from "./connector.ts";
 
 function storeWithToken(token: string): ProjectStore {
   const dir = mkdtempSync(join(tmpdir(), "roast-connector-"));

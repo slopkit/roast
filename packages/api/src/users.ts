@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { generateProjectId } from "./crypto.js";
+import { generateProjectId } from "./crypto.ts";
 
 export interface UserRecord {
   id: string;

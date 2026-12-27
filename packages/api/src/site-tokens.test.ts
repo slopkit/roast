@@ -7,7 +7,7 @@ import {
   verifyAgentToken,
   verifySiteToken,
   verifyViewerToken,
-} from "./site-tokens.js";
+} from "./site-tokens.ts";
 
 const SECRET = "site-token-secret";
 

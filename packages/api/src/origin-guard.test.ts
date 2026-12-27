@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { issueChangeRequestToken } from "@slopkit/roast-providers";
-import { ProjectStore } from "./projects.js";
-import { applyOriginPolicy } from "./origin-guard.js";
+import { ProjectStore } from "./projects.ts";
+import { applyOriginPolicy } from "./origin-guard.ts";
 
 const KEY = "test-encryption-key";
 const PUBLIC_ORIGIN = "https://roast.example";

@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { ProjectRecord } from "../types.js";
-import { GitLabProvider } from "./index.js";
-import { mapDiscussionNotes } from "./review-state.js";
+import type { ProjectRecord } from "../types.ts";
+import { GitLabProvider } from "./index.ts";
+import { mapDiscussionNotes } from "./review-state.ts";
 
 const roastDiscussion = {
   id: "d1",
