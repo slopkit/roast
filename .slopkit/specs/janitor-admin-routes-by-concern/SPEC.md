@@ -5,7 +5,7 @@ mr_iid: 42
 
 ## Problem Statement
 
-Roast's admin API lives in one ~1,300-line route module
+Roast's admin API lives in one 1,325-line route module
 ([admin.ts](../../../packages/api/src/routes/admin.ts)) that covers unrelated
 flows: GitLab OAuth start and callback, local sign-up/sign-in with failure
 rate limits, project CRUD and plugin configuration, sites, members and
@@ -36,6 +36,13 @@ Every existing admin and viewer URL keeps its current route path, request and
 response shape, status code, headers, cookie and error wording. The refactor is
 invisible to users and operators.
 
+## Delivery shape
+
+- Size: medium
+- Shape: single-epic
+- Rationale: one route module splits into concern modules under one composition
+  point, a single coherent refactor that ships as one epic.
+
 ## User Stories
 
 1. As a maintainer of Roast admin, I want to change a sign-in, OAuth or
@@ -62,7 +69,8 @@ invisible to users and operators.
 - One composition point owns the Hono app and the order of middleware:
   public routes first, then one admin-session middleware, then authenticated
   routes. The public routes are listed explicitly so adding a route forces a
-  choice about its side of the boundary.
+  choice about its side of the boundary. The invitation pages currently mounted
+  as a separate public app stay public and belong to the same declaration.
 - Shared server-rendered page helpers (HTML escaping, auth page shell,
   sign-in/sign-up fields, site-name lookup) move to a module that both admin
   and viewer routes import. No route handles HTML inline in a route module
@@ -78,8 +86,8 @@ invisible to users and operators.
 ## Testing Decisions
 
 - The existing admin and viewer route tests are the characterization suite.
-  They drive the composed Hono app through HTTP requests, which is the same
-  seam the new modules are observed through.
+  They import the composed app and drive it through HTTP requests, which is
+  the same seam the new modules are observed through.
 - Do not rewrite or weaken assertions during the move; a diff that changes an
   expected response is a behaviour change and belongs in its own MR.
 - The proof for each step is `npm run check`, `npm test`, and the route tests
