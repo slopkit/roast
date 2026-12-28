@@ -23,6 +23,32 @@ import {
   storageKeys,
 } from "./state.js";
 
+// The kit files this shell needs, not all of `vk-all.js`: one for every `vk-*`
+// tag in its markup, and `vk-spinner`, which a loading `vk-button` renders but
+// does not import. `kit-modules.test.ts` checks the list.
+const KIT_MODULES = [
+  "core/vk-theme.js",
+  "data-display/vk-card.js",
+  "data-display/vk-empty.js",
+  "feedback/vk-badge.js",
+  "feedback/vk-callout.js",
+  "feedback/vk-progress.js",
+  "feedback/vk-skeleton.js",
+  "feedback/vk-spinner.js",
+  "feedback/vk-tag.js",
+  "forms/vk-button.js",
+  "forms/vk-copy.js",
+  "forms/vk-input.js",
+  "forms/vk-segmented.js",
+  "forms/vk-textarea.js",
+  "layout/vk-page-header.js",
+  "layout/vk-toolbar.js",
+  "navigation/vk-steps.js",
+  "navigation/vk-tabs.js",
+  "overlay/vk-dock.js",
+  "overlay/vk-popover.js",
+];
+
 function focusTextarea(el) {
   el?.shadowRoot?.querySelector("textarea")?.focus();
 }
@@ -78,7 +104,7 @@ export async function bootstrapReviewShell(script) {
     return;
   }
 
-  await loadKit(config.kitBase);
+  await loadKit(config.kitBase, KIT_MODULES);
   ensureKitCss(config.kitBase);
 
   const isProduction = config.mode === "production";

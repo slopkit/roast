@@ -2,6 +2,23 @@ const API = "/admin/api";
 
 const DEFAULT_KIT_BASE = "https://ui.slopkit.dev/";
 
+// The kit files the admin needs, not all of `vk-all.js`: one for every `vk-*`
+// tag in its markup, and `vk-spinner`, which a loading `vk-button` renders but
+// does not import. `kit-modules.test.ts` checks the list.
+const KIT_MODULES = [
+  "core/vk-theme.js",
+  "data-display/vk-card.js",
+  "feedback/vk-callout.js",
+  "feedback/vk-skeleton.js",
+  "feedback/vk-spinner.js",
+  "forms/vk-button.js",
+  "forms/vk-combobox.js",
+  "forms/vk-copy.js",
+  "layout/vk-page-header.js",
+  "navigation/vk-tabs.js",
+  "overlay/vk-modal.js",
+];
+
 /**
  * Resolve the SlopKit UI base. The admin page's inline `data-kit-base` script
  * publishes it as `__SLOPKIT_UI_BASE__` after resolving its own overrides, so
@@ -22,9 +39,9 @@ function kitBase() {
 async function loadKit() {
   const base = kitBase();
   try {
-    await import(`${base}vk-all.js`);
+    await Promise.all(KIT_MODULES.map((module) => import(`${base}${module}`)));
   } catch (error) {
-    throw new Error(`SlopKit UI kit failed to load from ${base}vk-all.js: ${error.message}`);
+    throw new Error(`SlopKit UI kit failed to load from ${base}: ${error.message}`);
   }
 }
 
