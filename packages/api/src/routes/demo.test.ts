@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import type { GuestComment } from "@slopkit/roast-providers";
 import { closeAdminSessions, configureAdminSessions, resetAdminSessions, SESSION_COOKIE } from "../admin-auth.ts";
+import { AuthRateLimiter } from "../auth-rate-limit.ts";
 import { clientAddress } from "../client-address.ts";
 import { readDemoConfig } from "../demo/config.ts";
 import { DemoStore, type DemoLimits } from "../demo/store.ts";
@@ -69,7 +70,7 @@ function setup(t: TestContext, options: Options = {}) {
   const admin = createAdminRoutes(store, users, members, invitations, { signupDisabled: true });
   app.route("/admin/api", admin);
   app.route("/admin/invite", createInviteRoutes(store, invitations));
-  app.route("/viewer", createViewerRoutes(store, users, members));
+  app.route("/viewer", createViewerRoutes(store, users, members, { authLimiter: new AuthRateLimiter() }));
   app.route("/open", createOpenRoutes(store, path));
   app.route("/v1", createReviewRoutes(store, reviews));
   app.route(

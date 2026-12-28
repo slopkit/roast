@@ -13,7 +13,7 @@ import {
   resetGitLabOAuthState,
   storePendingOAuthToken,
 } from "../gitlab-oauth.ts";
-import type { AuthRateLimitConfig } from "../auth-rate-limit.ts";
+import { AuthRateLimiter, type AuthRateLimitConfig } from "../auth-rate-limit.ts";
 
 const KEY = "test-encryption-key";
 
@@ -29,7 +29,7 @@ function makeApp(authRateLimit?: AuthRateLimitConfig, clientAddressHeader?: stri
   const members = new ProjectMembers(path);
   const invitations = new Invitations(path, members);
   const app = createAdminRoutes(store, userStore, members, invitations, {
-    authRateLimit,
+    authLimiter: new AuthRateLimiter(authRateLimit),
     clientAddressHeader,
   });
   return { app, store, userStore, members, invitations };

@@ -13,6 +13,7 @@ import {
   handleReviewWsMessage,
   reviewWsOpen,
 } from "./routes/acp.ts";
+import { AuthRateLimiter } from "./auth-rate-limit.ts";
 import { createAdminRoutes, createInviteRoutes } from "./routes/admin.ts";
 import { authorizeConnector, isConnectorHello } from "./routes/connector.ts";
 import { createMcpRoutes } from "./routes/mcp.ts";
@@ -212,9 +213,10 @@ app.get(
 );
 
 app.route("/open", createOpenRoutes(store, databasePath));
-app.route("/admin/api", createAdminRoutes(store, userStore, members, invitations, { signupDisabled, clientAddressHeader }));
+const authLimiter = new AuthRateLimiter();
+app.route("/admin/api", createAdminRoutes(store, userStore, members, invitations, { signupDisabled, authLimiter, clientAddressHeader }));
 app.route("/admin/invite", createInviteRoutes(store, invitations));
-app.route("/viewer", createViewerRoutes(store, userStore, members));
+app.route("/viewer", createViewerRoutes(store, userStore, members, { authLimiter, clientAddressHeader }));
 app.route("/demo", createDemoRoutes(demoStore, { publicOrigin, config: demoConfig, clientAddressHeader }));
 
 const adminDir = join(repoRoot, "packages/admin");
