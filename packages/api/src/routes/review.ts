@@ -396,11 +396,10 @@ export function createReviewRoutes(
     }
 
     const plugins = pluginsFor(ctx);
-    const hostStatus = plugins.status
-      ? await plugins.status.fetch(review).catch(() => undefined)
-      : undefined;
-
-    const syncedItems: ReviewItem[] = await reconcileInbound(plugins, reviewStore, review);
+    const [hostStatus, syncedItems] = await Promise.all([
+      plugins.status?.fetch(review).catch(() => undefined),
+      reconcileInbound(plugins, reviewStore, review),
+    ]);
 
     const comments = reviewStore.listComments(review.id);
     const phase = derivePhase(review, comments, hostStatus);
@@ -410,7 +409,7 @@ export function createReviewRoutes(
     const statusLabel = hostStatus ? pickStatusLabel(hostStatus.labels) : null;
 
     const preview = plugins.preview
-      ? await plugins.preview.resolve(review).catch(() => ({
+      ? await plugins.preview.resolve(review, hostStatus).catch(() => ({
           previewUrl: review.previewUrl,
           status: review.previewStatus,
           deployed: false,

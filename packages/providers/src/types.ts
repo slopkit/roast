@@ -313,6 +313,13 @@ export interface PipelineInfo {
   runningJob: string | null;
 }
 
+/** A host's own answer about a change request. Only the plugin that made it reads `data`. */
+export interface HostRecord {
+  /** Names the change request and its host, so another plugin's record is not mistaken for its own. */
+  ref: string;
+  data: Record<string, unknown>;
+}
+
 export interface HostStatus {
   state: string;
   sha: string;
@@ -323,6 +330,8 @@ export interface HostStatus {
   webUrl: string;
   labels: string[];
   pipeline: PipelineInfo | null;
+  /** The answer this status was read from, for `PreviewSource.resolve`. */
+  record?: HostRecord;
 }
 
 export interface SinkReceipt {
@@ -365,7 +374,11 @@ export interface StatusSource {
 }
 
 export interface PreviewSource {
-  resolve(review: Review): Promise<PreviewInfo>;
+  /**
+   * Pass a status only when nothing changed the change request since it was
+   * read: the source may answer from it instead of asking the host again.
+   */
+  resolve(review: Review, status?: HostStatus): Promise<PreviewInfo>;
 }
 
 export interface FileSource {

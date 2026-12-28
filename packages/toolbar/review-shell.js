@@ -6,6 +6,7 @@ import { createPicker, enrichCommentPositions, mountPinLayer, renderPins } from 
 import { createDemoClient, DEMO_BODY, DEMO_FOOTER, DEMO_STYLES, mountDemo } from "./demo.js";
 import { escapeHtml } from "./html.js";
 import { ensureKitCss, KIT_CSS, loadKit, resolveKitBase } from "./kit.js";
+import { createStatusPoll } from "./status-poll.js";
 import {
   buildSelector,
   clearReviewSession,
@@ -150,7 +151,6 @@ export async function bootstrapReviewShell(script) {
   let comments = loadComments(keys);
   let tracking = loadTracking(keys);
   let commentMode = false;
-  let pollTimer = null;
   let draftSyncTimer = null;
   let statusReviewId = "";
   let agentReviewId = "";
@@ -367,11 +367,6 @@ export async function bootstrapReviewShell(script) {
     }, 400);
   }
 
-  function stopPolling() {
-    clearInterval(pollTimer);
-    pollTimer = null;
-  }
-
   function resetStatusPanel() {
     const container = shadow.getElementById("status-content");
     if (container) {
@@ -389,7 +384,7 @@ export async function bootstrapReviewShell(script) {
     clearReviewSession(previousKeys);
     comments = [];
     tracking = null;
-    stopPolling();
+    statusPoll.stop();
     pinLayer.innerHTML = "";
     pendingPick = null;
     popover.open = false;
@@ -439,12 +434,12 @@ export async function bootstrapReviewShell(script) {
           items: review.items || [],
         };
         saveTracking(keys, tracking);
-        startPolling();
+        statusPoll.start();
       }
     } catch (error) {
       console.warn("[slopkit-roast] Could not load review status:", error);
       if (tracking?.submittedAt) {
-        startPolling();
+        statusPoll.start();
       }
     }
   }
@@ -732,9 +727,8 @@ export async function bootstrapReviewShell(script) {
       };
       saveTracking(keys, tracking);
       updateBadge();
-      startPolling();
       dock.open = true;
-      await refreshStatus();
+      await statusPoll.start();
     } catch (error) {
       alert(error.message);
     } finally {
@@ -742,13 +736,16 @@ export async function bootstrapReviewShell(script) {
     }
   });
 
-  async function refreshStatus() {
-    const container = shadow.getElementById("status-content");
-    try {
-      const status = await api.fetchStatus({
+  const statusPoll = createStatusPoll({
+    load: () =>
+      api.fetchStatus({
         baselinePipelineId: tracking?.baselinePipelineId || "",
         submittedAt: tracking?.submittedAt || "",
-      });
+      }),
+    // A closed change request can be reopened, so only a merge ends the polling.
+    isFinal: (status) => status.phase === "merged",
+    onStatus(status) {
+      const container = shadow.getElementById("status-content");
       tracking = {
         ...tracking,
         phase: status.phase,
@@ -786,22 +783,18 @@ export async function bootstrapReviewShell(script) {
 
       container.querySelector("#approve-btn")?.addEventListener("click", async () => {
         await api.approve();
-        await refreshStatus();
+        await statusPoll.refresh();
       });
       container.querySelector("#merge-btn")?.addEventListener("click", async () => {
         await api.merge();
-        await refreshStatus();
+        await statusPoll.refresh();
       });
-    } catch (error) {
+    },
+    onError(error) {
+      const container = shadow.getElementById("status-content");
       container.innerHTML = `<vk-callout variant="danger">${escapeHtml(error.message)}</vk-callout>`;
-    }
-  }
-
-  function startPolling() {
-    clearInterval(pollTimer);
-    pollTimer = setInterval(refreshStatus, 5000);
-    refreshStatus();
-  }
+    },
+  });
 
   document.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {

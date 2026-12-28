@@ -209,6 +209,20 @@ export function mapDiscussionNotes(
   return { items, notes, ...(baselinePipelineId === undefined ? {} : { baselinePipelineId }) };
 }
 
+export async function fetchReviewDiscussions(
+  ctx: GitLabContext,
+  meta: ReviewMeta,
+  agentUsername = "",
+): Promise<ReturnType<typeof mapDiscussionNotes>> {
+  const discussions = await gitlabFetchAllPages<Record<string, unknown>>(
+    ctx.token,
+    `${mrApiUrl(ctx, meta)}/discussions?per_page=100`,
+  );
+  const mapped = mapDiscussionNotes(discussions, agentUsername);
+  mapped.items.sort((a, b) => Date.parse(a.createdAt || "0") - Date.parse(b.createdAt || "0"));
+  return mapped;
+}
+
 export async function fetchReviewState(
   ctx: GitLabContext,
   meta: ReviewMeta,
@@ -216,8 +230,8 @@ export async function fetchReviewState(
   agentUsername = "",
 ): Promise<ReviewState> {
   const mrUrl = mrApiUrl(ctx, meta);
-  const [discussions, notes] = await Promise.all([
-    gitlabFetchAllPages<Record<string, unknown>>(ctx.token, `${mrUrl}/discussions?per_page=100`),
+  const [mapped, notes] = await Promise.all([
+    fetchReviewDiscussions(ctx, meta, agentUsername),
     gitlabFetchAllPages<Record<string, unknown>>(
       ctx.token,
       `${mrUrl}/notes?per_page=100&sort=desc&order_by=updated_at`,
@@ -225,10 +239,7 @@ export async function fetchReviewState(
   ]);
 
   const statusLabel = pickStatusLabel(labels);
-  const mapped = mapDiscussionNotes(discussions, agentUsername);
   const items = mapped.items;
-
-  items.sort((a, b) => Date.parse(a.createdAt || "0") - Date.parse(b.createdAt || "0"));
 
   let summaryNote: Record<string, unknown> | null = null;
   for (const note of notes) {
