@@ -1,4 +1,4 @@
-import type { MergeRequestStatus, PreviewInfo, ReviewMeta } from "../types.ts";
+import type { HostRecord, MergeRequestStatus, PreviewInfo, ReviewMeta } from "../types.ts";
 import type { GitLabContext } from "./client.ts";
 import {
   gitlabAuthHeaders,
@@ -31,29 +31,21 @@ function summarizePipelineJobs(jobs: Array<{ status: string; name?: string }>) {
 export async function fetchMergeRequestStatus(
   ctx: GitLabContext,
   meta: ReviewMeta,
-): Promise<MergeRequestStatus & { projectId: string; mrIid: string }> {
+): Promise<MergeRequestStatus & { projectId: string; mrIid: string; record: HostRecord }> {
   const mrUrl = mrApiUrl(ctx, meta);
   const projectUrl = projectApiUrl(ctx, meta.projectId);
-  const mr = await gitlabFetch<Record<string, unknown>>(ctx.token, mrUrl);
+  const [mr, approvals] = await Promise.all([
+    gitlabFetch<Record<string, unknown>>(ctx.token, mrUrl),
+    gitlabFetch<Record<string, unknown>>(ctx.token, `${mrUrl}/approvals`).catch(() => null),
+  ]);
 
   const approvers: string[] = [];
-
-  try {
-    const approvals = await gitlabFetch<{ approved_by?: Array<{ user?: { username?: string } }> }>(
-      ctx.token,
-      `${mrUrl}/approvals`,
-    );
-    for (const entry of approvals.approved_by || []) {
-      if (entry.user?.username) {
-        approvers.push(entry.user.username);
-      }
-    }
-  } catch {
-    const approvedBy = mr.approved_by as Array<{ user?: { username?: string } }> | undefined;
-    for (const entry of approvedBy || []) {
-      if (entry.user?.username) {
-        approvers.push(entry.user.username);
-      }
+  const approvedBy = (approvals ?? mr).approved_by as
+    | Array<{ user?: { username?: string } }>
+    | undefined;
+  for (const entry of approvedBy || []) {
+    if (entry.user?.username) {
+      approvers.push(entry.user.username);
     }
   }
 
@@ -96,12 +88,20 @@ export async function fetchMergeRequestStatus(
     pipeline,
     projectId: meta.projectId,
     mrIid: meta.mrIid,
+    record: { ref: mrUrl, data: mr },
   };
 }
 
-export async function fetchPreviewInfo(ctx: GitLabContext, meta: ReviewMeta): Promise<PreviewInfo> {
+export async function fetchPreviewInfo(
+  ctx: GitLabContext,
+  meta: ReviewMeta,
+  record?: HostRecord,
+): Promise<PreviewInfo> {
   const mrUrl = mrApiUrl(ctx, meta);
-  const mr = await gitlabFetch<Record<string, unknown>>(ctx.token, mrUrl);
+  const mr =
+    record?.ref === mrUrl
+      ? record.data
+      : await gitlabFetch<Record<string, unknown>>(ctx.token, mrUrl);
   const description = String(mr.description ?? "");
   const previewUrl = extractPreviewUrl(description) || null;
   const status = extractPreviewStatus(description);

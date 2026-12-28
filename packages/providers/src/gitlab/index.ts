@@ -3,6 +3,7 @@ import type {
   CreateChangeRequestResult,
   GuestComment,
   GuestCommentReceipt,
+  HostRecord,
   ProjectRecord,
   ReviewComment,
   ReviewMeta,
@@ -27,6 +28,7 @@ import {
 import {
   createNote,
   deleteDiscussion,
+  fetchReviewDiscussions,
   fetchReviewState,
   setDiscussionResolved,
 } from "./review-state.ts";
@@ -84,12 +86,16 @@ export class GitLabProvider implements ReviewProvider {
     return fetchReviewState(this.ctx(), this.meta(meta), labels, agentUsername);
   }
 
+  fetchReviewDiscussions(meta: ReviewMeta, agentUsername?: string) {
+    return fetchReviewDiscussions(this.ctx(), this.meta(meta), agentUsername);
+  }
+
   fetchStatus(meta: ReviewMeta) {
     return fetchMergeRequestStatus(this.ctx(), this.meta(meta));
   }
 
-  fetchPreviewInfo(meta: ReviewMeta) {
-    return fetchPreviewInfo(this.ctx(), this.meta(meta));
+  fetchPreviewInfo(meta: ReviewMeta, record?: HostRecord) {
+    return fetchPreviewInfo(this.ctx(), this.meta(meta), record);
   }
 
   listChangeRequests(): Promise<ChangeRequestSummary[]> {
