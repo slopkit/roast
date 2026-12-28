@@ -51,12 +51,18 @@ rebuilding the toolbar.
 The admin page is served as a static file, so no server environment variable
 reaches it. Its inline script resolves the base from `data-kit-base`, then
 `globalThis.__SLOPKIT_UI_BASE__`, then `https://ui.slopkit.dev/`, and publishes
-the result as `globalThis.__SLOPKIT_UI_BASE__`. `admin.js` imports the kit from
-that base as an absolute URL (`<base>vk-all.js`); the inline script rewrites the
-`slopkit-ui.css` link from the same base and adds a `modulepreload` for
-`<base>vk-all.js`. An import map cannot do that job at runtime, because a
-browser ignores a map that arrives after a module fetch has started; see
+the result as `globalThis.__SLOPKIT_UI_BASE__`. `admin.js` imports the kit
+modules it uses from that base by absolute URL (`<base>forms/vk-button.js` and
+so on); the inline script rewrites the `slopkit-ui.css` link from the same base
+and adds a `modulepreload` for `<base>core/vk-base.js`, which every component
+imports. An import map cannot do that job at runtime, because a browser ignores
+a map that arrives after a module fetch has started; see
 [deploy](deploy.md#admin-ui-assets).
+
+The admin and each toolbar shell load only the components they use, from the
+`KIT_MODULES` list at the top of their file. A mirrored kit therefore needs the
+single module files, not only `vk-all.js`. Add the module there when you use a
+new `vk-*` tag.
 
 The server-rendered `/open/...` launcher reads `SLOPKIT_UI_BASE` from the
 environment for its `slopkit-ui.css` link.

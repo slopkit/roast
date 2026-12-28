@@ -26,7 +26,9 @@ test("the admin page publishes the kit base the script imports from", () => {
   assert.match(page, /globalThis\.__SLOPKIT_UI_BASE__\s*=\s*base/);
   assert.match(page, /data-kit-base/);
   assert.match(admin, /globalThis\.__SLOPKIT_UI_BASE__/);
-  assert.match(admin, /import\(`\$\{base\}vk-all\.js`\)/);
+  assert.match(admin, /import\(`\$\{base\}\$\{module\}`\)/);
+  // Every component imports the base class, so the preload is always used.
+  assert.match(page, /preload\.href = base \+ "core\/vk-base\.js"/);
   assert.match(admin, /DEFAULT_KIT_BASE = "https:\/\/ui\.slopkit\.dev\/"/);
 });
 
