@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import type { GuestComment } from "@slopkit/roast-providers";
 import { closeAdminSessions, configureAdminSessions, resetAdminSessions, SESSION_COOKIE } from "../admin-auth.ts";
-import { demoClientAddress } from "../demo/client-address.ts";
+import { clientAddress } from "../client-address.ts";
 import { readDemoConfig } from "../demo/config.ts";
 import { DemoStore, type DemoLimits } from "../demo/store.ts";
 import { Invitations } from "../invitations.ts";
@@ -34,7 +34,6 @@ const DEMO_ENV = {
   DEMO_PROJECT_ID: "77",
   DEMO_PROJECT_PATH: "group/demo",
   DEMO_CHANGE_REQUEST_ID: "1",
-  DEMO_CLIENT_ADDRESS_HEADER: "CF-Connecting-IP",
   SLOPKIT_ACCOUNT_ISSUER: ISSUER,
   SLOPKIT_ACCOUNT_CLIENT_ID: "client",
   SLOPKIT_ACCOUNT_CLIENT_SECRET: "client-secret",
@@ -86,6 +85,7 @@ function setup(t: TestContext, options: Options = {}) {
     createDemoRoutes(demo, {
       publicOrigin: ORIGIN,
       config: readDemoConfig(options.env ?? DEMO_ENV),
+      clientAddressHeader: "CF-Connecting-IP",
       now: () => clock.now,
       post: async (target, comment) => {
         if (options.failFrom !== undefined && posted.length >= options.failFrom) {
@@ -496,10 +496,10 @@ test("a SlopKit account signs in with PKCE and publishes only the username", asy
   assert.equal(posted[0].author, "ada_l");
 });
 
-test("the demo address ignores a forwarding header nobody configured", async () => {
+test("the client address ignores a forwarding header nobody configured", async () => {
   const app = new Hono();
-  app.get("/on", (c) => c.text(demoClientAddress(c, "cf-connecting-ip")));
-  app.get("/off", (c) => c.text(demoClientAddress(c, "")));
+  app.get("/on", (c) => c.text(clientAddress(c, "CF-Connecting-IP")));
+  app.get("/off", (c) => c.text(clientAddress(c, "")));
   const read = async (path: string, ip: string) =>
     (await app.request(path, { headers: { "CF-Connecting-IP": ip } })).text();
   assert.equal(await read("/on", "203.0.113.5"), "203.0.113.5");

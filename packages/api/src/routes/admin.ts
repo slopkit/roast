@@ -21,8 +21,9 @@ import { generateConnectorToken } from "../crypto.ts";
 import { createSiteToken } from "../site-tokens.ts";
 import { buildReviewOpenPath } from "../review-link.ts";
 import { publicOriginFromRequest } from "../request-origin.ts";
-import { AuthRateLimiter, resolveClientAddress } from "../auth-rate-limit.ts";
+import { AuthRateLimiter } from "../auth-rate-limit.ts";
 import type { AuthRateLimitConfig } from "../auth-rate-limit.ts";
+import { clientAddress } from "../client-address.ts";
 import {
   buildGitLabAuthorizeUrl,
   consumeOAuthState,
@@ -238,6 +239,8 @@ function validatePluginRef(
 export interface AdminRouteOptions {
   signupDisabled?: boolean;
   authRateLimit?: AuthRateLimitConfig;
+  /** Header the proxy sets to the visitor's address; empty when there is none. */
+  clientAddressHeader?: string;
 }
 
 const MISSING_GITLAB_TOKEN_ERROR = "Connect with GitLab or enter an access token.";
@@ -308,6 +311,7 @@ export function createAdminRoutes(
 ) {
   const app = new Hono();
   const signupDisabled = options.signupDisabled ?? false;
+  const clientAddressHeader = options.clientAddressHeader ?? "";
   const authLimiter = new AuthRateLimiter(options.authRateLimit);
 
   function rateLimited(c: Context, retryAfterSeconds: number) {
@@ -372,7 +376,7 @@ export function createAdminRoutes(
       password?: string;
     }>();
     const account = normalizedAccount(body.email || "");
-    const client = resolveClientAddress(c);
+    const client = clientAddress(c, clientAddressHeader);
     const keys = signupRateLimitKeys(account, client);
     const limit = authLimiter.checkAll(keys);
     if (!limit.allowed) {
@@ -414,7 +418,7 @@ export function createAdminRoutes(
       return jsonResponse({ error: "Email is required" }, 400);
     }
 
-    const client = resolveClientAddress(c);
+    const client = clientAddress(c, clientAddressHeader);
     const limitKeys = loginRateLimitKeys(email, client);
     const limit = authLimiter.checkAll(limitKeys.keys);
     if (!limit.allowed) {
@@ -447,7 +451,7 @@ export function createAdminRoutes(
       .json<{ email?: string; name?: string; password?: string }>()
       .catch(() => ({} as { email?: string; name?: string; password?: string }));
     const account = normalizedAccount(body.email || "");
-    const client = resolveClientAddress(c);
+    const client = clientAddress(c, clientAddressHeader);
     const keys = signupRateLimitKeys(account, client);
     const limit = authLimiter.checkAll(keys);
     if (!limit.allowed) {
@@ -494,7 +498,7 @@ export function createAdminRoutes(
     const email = normalizedAccount(body.email || "");
     const password = body.password || "";
 
-    const client = resolveClientAddress(c);
+    const client = clientAddress(c, clientAddressHeader);
     const limitKeys = loginRateLimitKeys(email, client);
     const limit = authLimiter.checkAll(limitKeys.keys);
     if (!limit.allowed) {

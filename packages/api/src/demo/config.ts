@@ -12,8 +12,6 @@ export interface DemoConfig {
   /** Null while the demo has no change request to post to. */
   target: DemoTarget | null;
   slopkitAccount: SlopkitAccountConfig | null;
-  /** Header the CDN in front of this server sets to the visitor's address. */
-  clientAddressHeader: string;
 }
 
 const DEFAULT_ISSUER = "https://clerk.slopkit.dev";
@@ -58,6 +56,5 @@ export function readDemoConfig(env: NodeJS.ProcessEnv = process.env): DemoConfig
             clientSecret,
           }
         : null,
-    clientAddressHeader: read("DEMO_CLIENT_ADDRESS_HEADER").toLowerCase(),
   };
 }
