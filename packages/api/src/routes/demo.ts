@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import type { Context, Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -7,6 +6,7 @@ import type { GuestComment, GuestCommentReceipt } from "@slopkit/roast-providers
 import { createProvider } from "@slopkit/roast-providers";
 import { sessionCookieOptions } from "../admin-auth.ts";
 import { AuthRateLimiter } from "../auth-rate-limit.ts";
+import { constantTimeEqual } from "../crypto.ts";
 import { demoClientAddress } from "../demo/client-address.ts";
 import type { DemoConfig, DemoTarget } from "../demo/config.ts";
 import {
@@ -36,12 +36,6 @@ export interface DemoRouteOptions {
   /** Test hook: replaces posting through the review provider. */
   post?: (target: DemoTarget, comment: GuestComment) => Promise<GuestCommentReceipt>;
   now?: () => number;
-}
-
-function sameText(a: string, b: string): boolean {
-  const left = Buffer.from(a);
-  const right = Buffer.from(b);
-  return left.length === right.length && timingSafeEqual(left, right);
 }
 
 /** What an operator needs to see: the error, and the network code under it. */
@@ -288,7 +282,7 @@ export function createDemoRoutes(store: DemoStore, options: DemoRouteOptions) {
     if (
       !state ||
       !verifier ||
-      !sameText(state, c.req.query("state") ?? "") ||
+      !constantTimeEqual(state, c.req.query("state") ?? "") ||
       (issuer !== undefined && issuer !== provider.issuer) ||
       !code
     ) {

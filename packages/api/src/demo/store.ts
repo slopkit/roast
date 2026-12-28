@@ -1,6 +1,7 @@
-import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import bcrypt from "bcryptjs";
+import { hashToken } from "../site-tokens.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const DEMO_SESSION_TTL_MS = 7 * DAY_MS;
@@ -328,8 +329,4 @@ export class DemoStore {
     const statement = this.db.prepare("DELETE FROM demo_events WHERE id = ?");
     for (const id of ids) statement.run(id);
   }
-}
-
-function hashToken(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
 }
