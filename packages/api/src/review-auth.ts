@@ -23,6 +23,24 @@ export function getBearerToken(c: Context): string {
   return auth.startsWith("Bearer ") ? auth.slice(7) : "";
 }
 
+/**
+ * Read the project id claim for candidate selection only. It is never trusted
+ * on its own; the caller must confirm the token signature against the
+ * candidate project's secret before using the project.
+ */
+export function projectIdFromRawToken(token: string): string {
+  const payloadPart = token.split(".")[0];
+  if (!payloadPart) return "";
+  try {
+    const payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString()) as {
+      pid?: unknown;
+    };
+    return payload.pid == null ? "" : String(payload.pid);
+  } catch {
+    return "";
+  }
+}
+
 export function resolveReviewContext(
   store: ProjectStore,
   projectId: string,

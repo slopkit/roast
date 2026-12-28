@@ -24,30 +24,15 @@
 
 import { acpWebSocketUrl, createDirectAcp } from "./direct.js";
 import { wireAttachmentPicker } from "./attachments.js";
-import { resolveKitBase } from "./kit.js";
-
-const KIT_CSS = "slopkit-ui.css";
+import { ensureKitCss, KIT_CSS, loadKit, resolveKitBase } from "./kit.js";
 
 const kitPromiseByBase = new Map();
-
-async function loadKit(base) {
-  await import(`${base}vk-all.js`);
-}
 
 async function loadChatElements(base) {
   if (!kitPromiseByBase.has(base)) {
     kitPromiseByBase.set(base, import(`${base}chat/elements.js`));
   }
   await kitPromiseByBase.get(base);
-}
-
-function ensureKitCss(base) {
-  if (document.querySelector("link[data-slopkit-ui]")) return;
-  const link = document.createElement("link");
-  link.rel = "stylesheet";
-  link.href = `${base}${KIT_CSS}`;
-  link.dataset.slopkitUi = "";
-  document.head.appendChild(link);
 }
 
 function normalizeOpen(value, openOnLoad) {
