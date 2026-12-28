@@ -1,6 +1,3 @@
----
-mr_iid: 42
----
 # Admin routes by concern
 
 ## Problem Statement
