@@ -33,3 +33,10 @@ test("the admin page publishes the kit base the script imports from", () => {
 test("the admin page versions its script so the loader change reaches browsers", () => {
   assert.match(page, /<script type="module" src="admin\.js\?v=\d+"><\/script>/);
 });
+
+test("the admin page takes its fonts from the kit, not from Google", () => {
+  // slopkit-ui.css declares Bricolage Grotesque itself; a Google stylesheet
+  // would only hold up the first paint.
+  assert.doesNotMatch(page, /fonts\.(googleapis|gstatic)\.com/);
+  assert.match(page, /data-kit-asset="slopkit-ui\.css"/);
+});
