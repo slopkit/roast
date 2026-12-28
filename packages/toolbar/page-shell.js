@@ -19,25 +19,11 @@
 
 import { escapeHtml } from "./html.js";
 import { createSiteApiClient } from "./api.js";
-import { resolveKitBase } from "./kit.js";
+import { ensureKitCss, KIT_CSS, loadKit, resolveKitBase } from "./kit.js";
 import { getViewerToken, setViewerToken } from "./state.js";
 
-const KIT_CSS = "slopkit-ui.css";
 const DEFAULT_PAGE_PATH = "/";
 const MENTION_SUGGESTION = "@author";
-
-async function loadKit(base) {
-  await import(`${base}vk-all.js`);
-}
-
-function ensureKitCss(base) {
-  if (document.querySelector("link[data-slopkit-ui]")) return;
-  const link = document.createElement("link");
-  link.rel = "stylesheet";
-  link.href = `${base}${KIT_CSS}`;
-  link.dataset.slopkitUi = "";
-  document.head.appendChild(link);
-}
 
 function formatTime(iso) {
   if (!iso) return "";

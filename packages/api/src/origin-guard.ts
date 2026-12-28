@@ -2,26 +2,9 @@ import type { Context, Hono, Next } from "hono";
 import { cors } from "hono/cors";
 import { tokenMatchesProject, verifyToken } from "@slopkit/roast-providers";
 import type { ProjectStore } from "./projects.ts";
+import { projectIdFromRawToken } from "./review-auth.ts";
 
 const ALLOWED_ORIGIN_KEY = "slopkitAllowedOrigin";
-
-/**
- * Read the project id claim for candidate selection only. It is never trusted
- * on its own; `resolveVerifiedProject` must confirm the token signature against
- * the candidate project's secret before the origin policy is applied.
- */
-export function projectIdFromRawToken(token: string): string {
-  const payloadPart = token.split(".")[0];
-  if (!payloadPart) return "";
-  try {
-    const payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString()) as {
-      pid?: unknown;
-    };
-    return payload.pid == null ? "" : String(payload.pid);
-  } catch {
-    return "";
-  }
-}
 
 function bearerToken(c: Context): string {
   const auth = c.req.header("Authorization") ?? "";

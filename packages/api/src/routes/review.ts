@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { Context } from "hono";
 import { isProductionBootstrapToken, pickStatusLabel } from "@slopkit/roast-providers";
 import type {
   AcpRuntimePort,
@@ -153,6 +154,48 @@ export function createReviewRoutes(
     return null;
   }
 
+  function contextFor(c: Context, projectId: string): ReviewContext | Response {
+    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
+    if ("error" in ctx) {
+      return jsonResponse({ error: ctx.error }, ctx.status);
+    }
+    return ctx;
+  }
+
+  function requireChangeRequest(ctx: ReviewContext, changeRequestId: string): Response | null {
+    const authz = authorizeChangeRequest(ctx.auth, ctx.project, changeRequestId);
+    return authz.ok ? null : jsonResponse({ error: authz.error }, authz.status);
+  }
+
+  function requireProduction(ctx: ReviewContext): Response | null {
+    const authz = authorizeProduction(ctx.auth, ctx.project);
+    return authz.ok ? null : jsonResponse({ error: authz.error }, authz.status);
+  }
+
+  function changeRequestContext(
+    c: Context,
+    metaRaw: Record<string, unknown>,
+  ): { ctx: ReviewContext; meta: ReturnType<typeof metaFromBody> } | Response {
+    const ctx = contextFor(c, String(metaRaw.projectId || ""));
+    if (ctx instanceof Response) return ctx;
+    const meta = metaFromBody(ctx.project, metaRaw);
+    const denied = requireChangeRequest(ctx, meta.mrIid);
+    if (denied) return denied;
+    return { ctx, meta };
+  }
+
+  function productionContext(
+    c: Context,
+    metaRaw: Record<string, unknown>,
+  ): { ctx: ReviewContext; meta: ReturnType<typeof metaFromBody> } | Response {
+    const ctx = contextFor(c, String(metaRaw.projectId || ""));
+    if (ctx instanceof Response) return ctx;
+    const meta = metaFromBody(ctx.project, metaRaw);
+    const denied = requireProduction(ctx);
+    if (denied) return denied;
+    return { ctx, meta };
+  }
+
   async function handleDecision(
     ctx: ReviewContext,
     meta: ReturnType<typeof metaFromBody>,
@@ -236,17 +279,9 @@ export function createReviewRoutes(
   app.post("/submit", async (c) => {
     const body = await c.req.json<{ meta?: Record<string, unknown>; comments?: unknown[] }>();
     const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
-    const projectId = String(metaRaw.projectId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
-
-    const meta = metaFromBody(ctx.project, metaRaw);
-    const authz = authorizeChangeRequest(ctx.auth, ctx.project, meta.mrIid);
-    if (!authz.ok) {
-      return jsonResponse({ error: authz.error }, authz.status);
-    }
+    const resolved = changeRequestContext(c, metaRaw);
+    if (resolved instanceof Response) return resolved;
+    const { ctx, meta } = resolved;
 
     const rawComments = Array.isArray(body.comments) ? body.comments : [];
     if (rawComments.length === 0) {
@@ -330,11 +365,8 @@ export function createReviewRoutes(
   });
 
   app.get("/status", async (c) => {
-    const projectId = c.req.query("projectId") || "";
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
+    const ctx = contextFor(c, c.req.query("projectId") || "");
+    if (ctx instanceof Response) return ctx;
 
     const meta = metaFromBody(ctx.project, {
       projectId: c.req.query("projectId") || ctx.auth.pid,
@@ -344,10 +376,8 @@ export function createReviewRoutes(
       submittedAt: c.req.query("submittedAt"),
     });
 
-    const authz = authorizeChangeRequest(ctx.auth, ctx.project, meta.mrIid);
-    if (!authz.ok) {
-      return jsonResponse({ error: authz.error }, authz.status);
-    }
+    const denied = requireChangeRequest(ctx, meta.mrIid);
+    if (denied) return denied;
 
     let review = reviewStore.getReviewByChangeRequest(ctx.project.id, meta.mrIid);
     if (!review) {
@@ -428,36 +458,18 @@ export function createReviewRoutes(
 
   app.post("/approve", async (c) => {
     const body = await c.req.json<{ meta?: Record<string, unknown> }>().catch(() => ({ meta: {} }));
-    const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
-    const projectId = String(metaRaw.projectId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
-
-    const meta = metaFromBody(ctx.project, metaRaw);
-    const authz = authorizeChangeRequest(ctx.auth, ctx.project, meta.mrIid);
-    if (!authz.ok) {
-      return jsonResponse({ error: authz.error }, authz.status);
-    }
+    const resolved = changeRequestContext(c, (body.meta ?? {}) as Record<string, unknown>);
+    if (resolved instanceof Response) return resolved;
+    const { ctx, meta } = resolved;
 
     return handleDecision(ctx, meta, false);
   });
 
   app.post("/merge", async (c) => {
     const body = await c.req.json<{ meta?: Record<string, unknown> }>().catch(() => ({ meta: {} }));
-    const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
-    const projectId = String(metaRaw.projectId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
-
-    const meta = metaFromBody(ctx.project, metaRaw);
-    const authz = authorizeChangeRequest(ctx.auth, ctx.project, meta.mrIid);
-    if (!authz.ok) {
-      return jsonResponse({ error: authz.error }, authz.status);
-    }
+    const resolved = changeRequestContext(c, (body.meta ?? {}) as Record<string, unknown>);
+    if (resolved instanceof Response) return resolved;
+    const { ctx, meta } = resolved;
 
     return handleDecision(ctx, meta, true);
   });
@@ -468,19 +480,9 @@ export function createReviewRoutes(
       title?: string;
       pagePath?: string;
     }>();
-    const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
-    const projectId = String(metaRaw.projectId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
-
-    const authz = authorizeProduction(ctx.auth, ctx.project);
-    if (!authz.ok) {
-      return jsonResponse({ error: authz.error }, authz.status);
-    }
-
-    const meta = metaFromBody(ctx.project, metaRaw);
+    const resolved = productionContext(c, (body.meta ?? {}) as Record<string, unknown>);
+    if (resolved instanceof Response) return resolved;
+    const { ctx, meta } = resolved;
     const plugins = pluginsFor(ctx);
     const missing = requireHost(plugins);
     if (missing) return missing;
@@ -507,19 +509,9 @@ export function createReviewRoutes(
       title?: string;
       pagePath?: string;
     }>();
-    const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
-    const projectId = String(metaRaw.projectId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
-
-    const authz = authorizeProduction(ctx.auth, ctx.project);
-    if (!authz.ok) {
-      return jsonResponse({ error: authz.error }, authz.status);
-    }
-
-    const meta = metaFromBody(ctx.project, metaRaw);
+    const resolved = productionContext(c, (body.meta ?? {}) as Record<string, unknown>);
+    if (resolved instanceof Response) return resolved;
+    const { ctx, meta } = resolved;
     const plugins = pluginsFor(ctx);
     const missing = requireHost(plugins);
     if (missing) return missing;
@@ -548,17 +540,11 @@ export function createReviewRoutes(
       gitlabUrl?: string;
       remoteUrl?: string;
     }>();
-    const projectId = String(body.projectId || "");
     const changeRequestId = String(body.mrIid || body.changeRequestId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
-
-    const authz = authorizeProduction(ctx.auth, ctx.project);
-    if (!authz.ok) {
-      return jsonResponse({ error: authz.error }, authz.status);
-    }
+    const ctx = contextFor(c, String(body.projectId || ""));
+    if (ctx instanceof Response) return ctx;
+    const denied = requireProduction(ctx);
+    if (denied) return denied;
 
     if (!changeRequestId) {
       return jsonResponse({ error: "changeRequestId is required" }, 400);
@@ -597,11 +583,8 @@ export function createReviewRoutes(
       gitlabUrl?: string;
       remoteUrl?: string;
     }>();
-    const projectId = String(body.projectId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
+    const ctx = contextFor(c, String(body.projectId || ""));
+    if (ctx instanceof Response) return ctx;
 
     const mrIid = String(body.mrIid || body.changeRequestId || ctx.auth.mr || "");
     if (!mrIid) {
@@ -641,12 +624,9 @@ export function createReviewRoutes(
   });
 
   app.get("/preview-url", async (c) => {
-    const projectId = c.req.query("projectId") || "";
     const changeRequestId = c.req.query("mrIid") || c.req.query("changeRequestId") || "";
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
+    const ctx = contextFor(c, c.req.query("projectId") || "");
+    if (ctx instanceof Response) return ctx;
 
     if (!changeRequestId) {
       return jsonResponse({ error: "changeRequestId is required" }, 400);
@@ -674,12 +654,9 @@ export function createReviewRoutes(
     });
   });
 
-  app.get("/change-requests", async (c) => {
-    const projectId = c.req.query("projectId") || "";
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
+  async function listChangeRequests(c: Context) {
+    const ctx = contextFor(c, c.req.query("projectId") || "");
+    if (ctx instanceof Response) return ctx;
 
     const plugins = pluginsFor(ctx);
     const missing = requireHost(plugins);
@@ -689,45 +666,22 @@ export function createReviewRoutes(
       ok: true,
       items: items.filter((item) => tokenSeesChangeRequest(ctx.auth, item.mrIid)),
     });
-  });
+  }
 
-  app.get("/mrs", async (c) => {
-    const projectId = c.req.query("projectId") || "";
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
-
-    const plugins = pluginsFor(ctx);
-    const missing = requireHost(plugins);
-    if (missing) return missing;
-    const items = await plugins.host!.list();
-    return jsonResponse({
-      ok: true,
-      items: items.filter((item) => tokenSeesChangeRequest(ctx.auth, item.mrIid)),
-    });
-  });
+  app.get("/change-requests", listChangeRequests);
+  app.get("/mrs", listChangeRequests);
 
   app.get("/drafts", async (c) => {
-    const projectId = c.req.query("projectId") || "";
     const mrIid = c.req.query("mrIid") || c.req.query("changeRequestId") || "";
     const sessionId = readSessionId({
       sessionId: c.req.query("sessionId"),
       session: c.req.query("session"),
     });
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
+    const ctx = contextFor(c, c.req.query("projectId") || "");
+    if (ctx instanceof Response) return ctx;
 
-    const authz = authorizeChangeRequest(
-      ctx.auth,
-      ctx.project,
-      mrIid || String(ctx.auth.mr || ""),
-    );
-    if (!authz.ok) {
-      return jsonResponse({ error: authz.error }, authz.status);
-    }
+    const denied = requireChangeRequest(ctx, mrIid || String(ctx.auth.mr || ""));
+    if (denied) return denied;
 
     if (!sessionId) {
       return jsonResponse({ ok: true, comments: [], updatedAt: null });
@@ -754,18 +708,10 @@ export function createReviewRoutes(
       session?: string;
     }>();
     const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
-    const projectId = String(metaRaw.projectId || "");
     const sessionId = readSessionId({}, body);
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
-
-    const meta = metaFromBody(ctx.project, metaRaw);
-    const authz = authorizeChangeRequest(ctx.auth, ctx.project, meta.mrIid);
-    if (!authz.ok) {
-      return jsonResponse({ error: authz.error }, authz.status);
-    }
+    const resolved = changeRequestContext(c, metaRaw);
+    if (resolved instanceof Response) return resolved;
+    const { ctx, meta } = resolved;
 
     if (!sessionId) {
       return jsonResponse({ error: "sessionId is required" }, 400);
@@ -787,25 +733,16 @@ export function createReviewRoutes(
   });
 
   app.delete("/drafts", async (c) => {
-    const projectId = c.req.query("projectId") || "";
     const mrIid = c.req.query("mrIid") || c.req.query("changeRequestId") || "";
     const sessionId = readSessionId({
       sessionId: c.req.query("sessionId"),
       session: c.req.query("session"),
     });
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
+    const ctx = contextFor(c, c.req.query("projectId") || "");
+    if (ctx instanceof Response) return ctx;
 
-    const authz = authorizeChangeRequest(
-      ctx.auth,
-      ctx.project,
-      mrIid || String(ctx.auth.mr || ""),
-    );
-    if (!authz.ok) {
-      return jsonResponse({ error: authz.error }, authz.status);
-    }
+    const denied = requireChangeRequest(ctx, mrIid || String(ctx.auth.mr || ""));
+    if (denied) return denied;
 
     if (sessionId) {
       reviewStore.deleteDraftComments(
@@ -819,18 +756,9 @@ export function createReviewRoutes(
 
   app.post("/remove-comment", async (c) => {
     const body = await c.req.json<{ meta?: Record<string, unknown>; item?: Record<string, unknown> }>();
-    const metaRaw = (body.meta ?? {}) as Record<string, unknown>;
-    const projectId = String(metaRaw.projectId || "");
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
-
-    const meta = metaFromBody(ctx.project, metaRaw);
-    const authz = authorizeChangeRequest(ctx.auth, ctx.project, meta.mrIid);
-    if (!authz.ok) {
-      return jsonResponse({ error: authz.error }, authz.status);
-    }
+    const resolved = changeRequestContext(c, (body.meta ?? {}) as Record<string, unknown>);
+    if (resolved instanceof Response) return resolved;
+    const { ctx } = resolved;
 
     const item = body.item ?? {};
     const comment = reviewStore.getComment(String(item.id || ""));
@@ -857,11 +785,8 @@ export function createReviewRoutes(
   });
 
   app.get("/reviews", (c) => {
-    const projectId = c.req.query("projectId") || "";
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
+    const ctx = contextFor(c, c.req.query("projectId") || "");
+    if (ctx instanceof Response) return ctx;
     const reviews = reviewStore
       .listReviews(ctx.project.id)
       .filter((review) => tokenSeesChangeRequest(ctx.auth, review.changeRequestId))
@@ -870,11 +795,8 @@ export function createReviewRoutes(
   });
 
   app.get("/reviews/:id", async (c) => {
-    const projectId = c.req.query("projectId") || "";
-    const ctx = resolveReviewContext(store, projectId, getBearerToken(c), options.runtime);
-    if ("error" in ctx) {
-      return jsonResponse({ error: ctx.error }, ctx.status);
-    }
+    const ctx = contextFor(c, c.req.query("projectId") || "");
+    if (ctx instanceof Response) return ctx;
     const review = reviewStore.getReview(c.req.param("id"));
     if (!review || review.projectId !== ctx.project.id) {
       return jsonResponse({ error: "Review not found" }, 404);

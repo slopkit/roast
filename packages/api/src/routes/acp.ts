@@ -7,6 +7,7 @@ import {
   authorizeChangeRequest,
   getBearerToken,
   jsonResponse,
+  projectIdFromRawToken,
   resolveReviewContext,
 } from "../review-auth.ts";
 
@@ -55,19 +56,6 @@ export function reviewWsOpen(
   return unsubscribe;
 }
 
-function projectIdFromToken(token: string): string {
-  const payloadPart = token.split(".")[0];
-  if (!payloadPart) return "";
-  try {
-    const payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString()) as {
-      pid?: unknown;
-    };
-    return payload.pid == null ? "" : String(payload.pid);
-  } catch {
-    return "";
-  }
-}
-
 export function handleReviewWsMessage(
   deps: AcpRouteDeps,
   reviewId: string,
@@ -110,7 +98,7 @@ export function createAcpRoutes(deps: AcpRouteDeps) {
       .json<{ projectId?: string; text?: string }>()
       .catch((): { projectId?: string; text?: string } => ({}));
     const projectId = String(
-      body.projectId || c.req.query("projectId") || projectIdFromToken(token) || "",
+      body.projectId || c.req.query("projectId") || projectIdFromRawToken(token) || "",
     );
     const ctx = resolveReviewContext(deps.store, projectId, token);
     if ("error" in ctx) return jsonResponse({ error: ctx.error }, ctx.status);
@@ -138,7 +126,7 @@ export function createAcpRoutes(deps: AcpRouteDeps) {
       .json<{ projectId?: string }>()
       .catch((): { projectId?: string } => ({}));
     const projectId = String(
-      body.projectId || c.req.query("projectId") || projectIdFromToken(token) || "",
+      body.projectId || c.req.query("projectId") || projectIdFromRawToken(token) || "",
     );
     const ctx = resolveReviewContext(deps.store, projectId, token);
     if ("error" in ctx) return jsonResponse({ error: ctx.error }, ctx.status);
