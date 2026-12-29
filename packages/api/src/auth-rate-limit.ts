@@ -237,3 +237,35 @@ export function resolveClientAddress(c: Context): string {
   }
   return socket || forwarded || "unknown";
 }
+
+export function normalizedAccount(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+export function loginRateLimitKeys(account: string, client: string) {
+  const pairPrefix = `login:pair:${account}:`;
+  const pairKey = `${pairPrefix}${client}`;
+  const accountKey = account ? `login:account:${account}` : null;
+  const keys = [pairKey, `login:client:${client}`];
+  if (accountKey) {
+    keys.push(accountKey);
+  }
+  return { keys, pairPrefix, accountKey };
+}
+
+export function rateLimited(c: Context, retryAfterSeconds: number) {
+  const retryAfter = Math.max(1, Math.ceil(retryAfterSeconds));
+  return c.json(
+    { error: `Too many attempts. Try again in ${retryAfter} seconds.` },
+    429,
+    { "Retry-After": String(retryAfter), "Cache-Control": "no-store" },
+  );
+}
+
+export function resetLoginRateLimit(limiter: AuthRateLimiter, account: string, client: string): void {
+  const limitKeys = loginRateLimitKeys(account, client);
+  limiter.resetPrefix(limitKeys.pairPrefix);
+  if (limitKeys.accountKey) {
+    limiter.reset(limitKeys.accountKey);
+  }
+}
