@@ -7,8 +7,10 @@ import { createDemoClient, DEMO_BODY, DEMO_FOOTER, DEMO_STYLES, mountDemo } from
 import { escapeHtml } from "./html.js";
 import { ensureKitCss, KIT_CSS, loadKit, resolveKitBase } from "./kit.js";
 import { createStatusPoll } from "./status-poll.js";
+import { pictureFrom, readScreenshot, SCREENSHOT_ACCEPT, withExtras } from "./screenshots.js";
 import {
   buildSelector,
+  changeRequestLabel,
   clearReviewSession,
   createCommentId,
   createReviewSessionId,
@@ -267,6 +269,7 @@ export async function bootstrapReviewShell(script) {
       ? DEMO_FOOTER
       : `
     <vk-button id="new-session-btn" variant="ghost" full-width>New session</vk-button>
+    <vk-input id="reviewer-name" label="Your name (optional)" autocomplete="name" maxlength="80" hidden></vk-input>
     <vk-button id="submit-btn" variant="primary" full-width disabled>Submit review</vk-button>
     <div class="hint">⌘K command palette · C comment mode</div>
   `;
@@ -278,6 +281,10 @@ export async function bootstrapReviewShell(script) {
   popover.innerHTML = `
     <div slot="content">
       <vk-textarea id="comment-input" placeholder="Describe the change…" rows="4" resize="none"></vk-textarea>
+      <div id="screenshot-row" hidden style="margin-top:0.5rem; font-size:0.75rem;">
+        <label>Screenshot (paste or choose) <input id="screenshot-input" type="file" accept="${SCREENSHOT_ACCEPT}" style="max-width:100%;"></label>
+        <div id="screenshot-note" role="status"></div>
+      </div>
       <div style="display:flex; gap:0.5rem; margin-top:0.75rem; justify-content:flex-end;">
         <vk-button id="cancel-comment" variant="ghost">Cancel</vk-button>
         <vk-button id="save-comment" variant="primary">Save</vk-button>
@@ -304,6 +311,38 @@ export async function bootstrapReviewShell(script) {
   document.body.appendChild(modeBar);
 
   let pendingPick = null;
+  let pendingScreenshot = "";
+  let accepts = {};
+  // In memory only: pictures do not fit into the session storage or the drafts.
+  const screenshots = new Map();
+
+  function applyAccepts(next = {}) {
+    accepts = next;
+    shadow.getElementById("reviewer-name")?.toggleAttribute("hidden", !accepts.author);
+    popover.querySelector("#screenshot-row").toggleAttribute("hidden", !accepts.screenshot);
+  }
+
+  async function takeScreenshot(file) {
+    const note = popover.querySelector("#screenshot-note");
+    const pick = pendingPick;
+    pendingScreenshot = "";
+    note.textContent = "";
+    if (!file) return;
+    try {
+      const picture = await readScreenshot(file);
+      if (pick !== pendingPick) return;
+      pendingScreenshot = picture;
+      note.textContent = "The picture goes with this comment.";
+    } catch (error) {
+      note.textContent = error.message;
+    }
+  }
+
+  function clearScreenshot() {
+    pendingScreenshot = "";
+    popover.querySelector("#screenshot-input").value = "";
+    popover.querySelector("#screenshot-note").textContent = "";
+  }
 
   function reviewItemToComment(item) {
     return {
@@ -408,6 +447,7 @@ export async function bootstrapReviewShell(script) {
     const previousSessionId = api.getSessionId();
     const previousKeys = storageKeys(config.projectId, config.changeRequestId, previousSessionId);
     clearReviewSession(previousKeys);
+    screenshots.clear();
     comments = [];
     tracking = null;
     statusPoll.stop();
@@ -446,6 +486,7 @@ export async function bootstrapReviewShell(script) {
     try {
       const status = await api.fetchStatus({});
       const review = status.review;
+      applyAccepts(status.accepts);
       statusReviewId = review?.id || statusReviewId;
       if (isAgentTabActive()) {
         mountAgentChat(statusReviewId).catch((error) => {
@@ -512,13 +553,18 @@ export async function bootstrapReviewShell(script) {
           (item) => `
         <div class="session-item">
           <div>
-            <div class="session-item-title">!${escapeHtml(item.mrIid)} · ${escapeHtml(item.title || "Untitled")}</div>
+            <div class="session-item-title">${escapeHtml(changeRequestLabel(item.mrIid))} · ${escapeHtml(item.title || "Untitled")}</div>
             <div class="session-item-meta">${item.deployed ? "Preview deployed" : escapeHtml(item.previewStatus || "No preview yet")}</div>
           </div>
           <vk-button size="sm" variant="secondary" data-open-mr="${escapeHtml(item.mrIid)}">Open</vk-button>
         </div>`,
         )
         .join("");
+      if (openItems.some((item) => !/^\d+$/.test(String(item.mrIid)))) {
+        const input = shadow.getElementById("open-mr-input");
+        input.type = "text";
+        input.placeholder = "Thread ID";
+      }
       listEl.querySelectorAll("[data-open-mr]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           btn.loading = true;
@@ -557,6 +603,7 @@ export async function bootstrapReviewShell(script) {
       <vk-card class="draft-card" size="sm" style="margin-bottom:0.5rem;">
         <div class="draft-location">${index + 1}. ${escapeHtml(comment.elementLabel || comment.selector)}</div>
         <div class="draft-comment">${escapeHtml(comment.comment)}</div>
+        ${screenshots.has(comment.id) ? '<div class="draft-comment">With a screenshot</div>' : ""}
         <div style="margin-top:0.5rem; display:flex; gap:0.5rem;">
           <vk-button size="sm" variant="ghost" data-remove="${escapeHtml(comment.id)}">Remove</vk-button>
         </div>
@@ -567,6 +614,7 @@ export async function bootstrapReviewShell(script) {
     list.querySelectorAll("[data-remove]").forEach((btn) => {
       btn.addEventListener("click", () => {
         comments = comments.filter((c) => c.id !== btn.dataset.remove);
+        screenshots.delete(btn.dataset.remove);
         updateBadge();
       });
     });
@@ -628,6 +676,7 @@ export async function bootstrapReviewShell(script) {
       popover.setAttribute("placement", "bottom-start");
       const input = popover.querySelector("#comment-input");
       input.value = "";
+      clearScreenshot();
       requestAnimationFrame(() => {
         popover.open = true;
         focusTextarea(input);
@@ -641,8 +690,10 @@ export async function bootstrapReviewShell(script) {
     if (!pendingPick) return;
     const text = readTextareaValue(popover.querySelector("#comment-input"));
     if (!text) return;
+    const id = createCommentId();
+    if (pendingScreenshot) screenshots.set(id, pendingScreenshot);
     comments.push({
-      id: createCommentId(),
+      id,
       type: "comment",
       pagePath: pendingPick.pagePath,
       selector: pendingPick.selector,
@@ -657,6 +708,16 @@ export async function bootstrapReviewShell(script) {
   });
 
   popover.querySelector("#cancel-comment").addEventListener("click", finishComment);
+  popover.querySelector("#screenshot-input").addEventListener("change", (event) => {
+    void takeScreenshot(pictureFrom(event.target.files));
+  });
+  popover.addEventListener("paste", (event) => {
+    if (!accepts.screenshot) return;
+    const picture = pictureFrom(event.clipboardData?.files);
+    if (!picture) return;
+    event.preventDefault();
+    void takeScreenshot(picture);
+  });
 
   shadow.querySelector("#mode-segmented")?.addEventListener("vk-change", (event) => {
     setCommentMode(event.detail?.value === "Comment");
@@ -741,8 +802,10 @@ export async function bootstrapReviewShell(script) {
     const btn = shadow.getElementById("submit-btn");
     btn.loading = true;
     try {
-      const result = await api.submit(comments);
+      const name = accepts.author ? shadow.getElementById("reviewer-name")?.value || "" : "";
+      const result = await api.submit(withExtras(comments, screenshots, name));
       comments = [];
+      screenshots.clear();
       saveComments(keys, comments);
       await api.clearDrafts().catch(() => {});
       tracking = {
@@ -762,6 +825,17 @@ export async function bootstrapReviewShell(script) {
     }
   });
 
+  function decisionHtml(status) {
+    if (typeof status.decideAt !== "string") {
+      return `
+          <vk-button id="approve-btn" variant="secondary" ${status.phase === "awaiting_approval" ? "" : "disabled"}>Approve</vk-button>
+          <vk-button id="merge-btn" variant="primary" ${status.phase === "approved" ? "" : "disabled"}>Merge</vk-button>`;
+    }
+    return /^https?:\/\//i.test(status.decideAt)
+      ? `<a href="${escapeHtml(status.decideAt)}" target="_blank" rel="noopener">Open the Thread to approve and land it</a>`
+      : "";
+  }
+
   const statusPoll = createStatusPoll({
     load: () =>
       api.fetchStatus({
@@ -778,6 +852,7 @@ export async function bootstrapReviewShell(script) {
         items: status.review?.items || [],
       };
       saveTracking(keys, tracking);
+      applyAccepts(status.accepts);
       statusReviewId = status.review?.id || statusReviewId;
       if (isAgentTabActive()) {
         mountAgentChat(statusReviewId).catch((error) => {
@@ -802,8 +877,7 @@ export async function bootstrapReviewShell(script) {
         <vk-progress value="${status.pipeline ? Math.round((status.pipeline.finishedJobs / Math.max(status.pipeline.totalJobs, 1)) * 100) : 0}" style="margin:0.75rem 0;"></vk-progress>
         <vk-steps orientation="vertical" labels="Changes requested,Ready for approval,Approved" current="${stepCurrent}"></vk-steps>
         <div style="margin-top:1rem; display:grid; gap:0.5rem;">
-          <vk-button id="approve-btn" variant="secondary" ${status.phase === "awaiting_approval" ? "" : "disabled"}>Approve</vk-button>
-          <vk-button id="merge-btn" variant="primary" ${status.phase === "approved" ? "" : "disabled"}>Merge</vk-button>
+          ${decisionHtml(status)}
         </div>
       `;
 
@@ -849,7 +923,8 @@ export async function bootstrapReviewShell(script) {
 
   const crTitle = shadow.getElementById("cr-title");
   if (crTitle && config.changeRequestId) {
-    const parts = [`MR !${config.changeRequestId}`];
+    const label = changeRequestLabel(config.changeRequestId);
+    const parts = [label.startsWith("!") ? `MR ${label}` : label];
     if (config.branch) parts.push(config.branch);
     crTitle.textContent = parts.join(" · ");
   }

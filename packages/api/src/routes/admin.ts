@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
-import { acpPlugin, acpSettingsSchema, createProvider, getPluginDefinition, gitlabPlugin, gitlabSettingsSchema, issueChangeRequestToken, listAccessibleGitLabProjects, normalizeGitLabUrl } from "@slopkit/roast-providers";
+import { acpPlugin, acpSettingsSchema, createProvider, getPluginDefinition, gitlabPlugin, gitlabSettingsSchema, issueChangeRequestToken, listAccessibleGitLabProjects, listAccessiblePileProjects, normalizeGitLabUrl, pilePlugin, pileSettingsSchema } from "@slopkit/roast-providers";
 import type { PluginRef, ProjectPlugins } from "@slopkit/roast-providers";
 import {
   adminSessionMiddleware,
@@ -165,6 +165,7 @@ interface SettingsField {
 function settingsSchemaFor(pluginId: string): Record<string, SettingsField> | undefined {
   if (pluginId === gitlabPlugin.id) return gitlabSettingsSchema;
   if (pluginId === acpPlugin.id) return acpSettingsSchema;
+  if (pluginId === pilePlugin.id) return pileSettingsSchema;
   return undefined;
 }
 
@@ -225,7 +226,7 @@ function validatePluginRef(
   for (const key of requiredNonSecretKeysFor(ref)) {
     const configured = String(ref.settings[key] ?? "");
     const fallback =
-      ref.plugin === gitlabPlugin.id
+      ref.plugin === gitlabPlugin.id || ref.plugin === pilePlugin.id
         ? String(base[key as keyof PluginBaseSettings] ?? "")
         : "";
     if (!configured && !fallback) {
@@ -241,9 +242,13 @@ export interface AdminRouteOptions {
   authLimiter?: AuthRateLimiter;
   /** Header the proxy sets to the visitor's address; empty when there is none. */
   clientAddressHeader?: string;
+  /** Address of the Pile this server works with. Without it, Pile is not offered. */
+  pileUrl?: string;
 }
 
 const MISSING_GITLAB_TOKEN_ERROR = "Connect with GitLab or enter an access token.";
+const MISSING_PILE_TOKEN_ERROR = "Enter the token of Roast's agent in Pile.";
+const PILE_NOT_CONFIGURED_ERROR = "Pile is not configured on this server";
 
 export function normalizedAccount(email: string): string {
   return email.trim().toLowerCase();
@@ -322,6 +327,7 @@ export function createAdminRoutes(
   const signupDisabled = options.signupDisabled ?? false;
   const clientAddressHeader = options.clientAddressHeader ?? "";
   const authLimiter = options.authLimiter ?? new AuthRateLimiter();
+  const pileUrl = options.pileUrl?.trim().replace(/\/+$/, "") ?? "";
 
   app.get("/gitlab/oauth/config", () => {
     return jsonResponse({
@@ -329,6 +335,7 @@ export function createAdminRoutes(
       configured: isGitLabOAuthConfigured(),
       defaultGitlabUrl: defaultGitLabUrl(),
       signupDisabled,
+      ...(pileUrl ? { pileUrl } : {}),
     });
   });
 
@@ -603,6 +610,15 @@ export function createAdminRoutes(
           capabilities: acpPlugin.capabilities,
           settingsSchema: acpSettingsSchema,
         },
+        ...(pileUrl
+          ? [
+              {
+                id: pilePlugin.id,
+                capabilities: pilePlugin.capabilities,
+                settingsSchema: pileSettingsSchema,
+              },
+            ]
+          : []),
       ],
     });
   });
@@ -749,21 +765,48 @@ export function createAdminRoutes(
     }
   });
 
+  app.post("/pile/projects", async (c) => {
+    if (!pileUrl) {
+      return jsonResponse({ error: PILE_NOT_CONFIGURED_ERROR }, 503);
+    }
+    const body = await c.req
+      .json<{ accessToken?: string }>()
+      .catch(() => ({} as { accessToken?: string }));
+    const accessToken = String(body.accessToken || "").trim();
+    if (!accessToken) {
+      return jsonResponse({ error: MISSING_PILE_TOKEN_ERROR }, 400);
+    }
+    try {
+      const projects = await listAccessiblePileProjects(pileUrl, accessToken);
+      return jsonResponse({ ok: true, remoteUrl: pileUrl, projects });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Failed to load Pile repositories";
+      return jsonResponse({ error: message }, 400);
+    }
+  });
+
   app.post("/projects", async (c) => {
     const userId = sessionUserIdFromContext(c)!;
     const body = await c.req.json<Record<string, unknown>>();
-    const resolved = resolveGitLabAccessToken(
-      userId,
-      String(body.accessToken || ""),
-      String(body.remoteUrl || ""),
-    );
+    const onPile = body.provider === "pile";
+    if (onPile && !pileUrl) {
+      return jsonResponse({ error: PILE_NOT_CONFIGURED_ERROR }, 503);
+    }
+    const givenToken = String(body.accessToken || "").trim();
+    // The address of Pile is the server's to say, so a token goes nowhere else.
+    const resolved = onPile
+      ? givenToken && { accessToken: givenToken, remoteUrl: pileUrl, fromPending: false }
+      : resolveGitLabAccessToken(userId, givenToken, String(body.remoteUrl || ""));
     if (!resolved) {
-      return jsonResponse({ error: MISSING_GITLAB_TOKEN_ERROR }, 400);
+      return jsonResponse(
+        { error: onPile ? MISSING_PILE_TOKEN_ERROR : MISSING_GITLAB_TOKEN_ERROR },
+        400,
+      );
     }
     try {
       const project = store.create(
         {
-          provider: "gitlab",
+          provider: onPile ? "pile" : "gitlab",
           remoteUrl: resolved.remoteUrl,
           remoteProjectId: String(body.remoteProjectId || ""),
           projectPath: String(body.projectPath || ""),
@@ -815,10 +858,12 @@ export function createAdminRoutes(
     const userId = sessionUserIdFromContext(c)!;
     const id = c.req.param("id");
     const body = await c.req.json<Record<string, unknown>>();
+    const onPile = store.get(id, userId)?.provider === "pile";
     const updated = store.update(
       id,
       {
-        remoteUrl: body.remoteUrl ? normalizeGitLabUrl(String(body.remoteUrl)) : undefined,
+        remoteUrl:
+          body.remoteUrl && !onPile ? normalizeGitLabUrl(String(body.remoteUrl)) : undefined,
         remoteProjectId: body.remoteProjectId ? String(body.remoteProjectId) : undefined,
         projectPath: body.projectPath ? String(body.projectPath) : undefined,
         accessToken: body.accessToken ? String(body.accessToken) : undefined,

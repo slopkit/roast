@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- A provider for SlopKit Pile beside the GitLab one. A project can stand on a repository in Pile: comments become messages of Roast's own agent in the Thread, a screenshot becomes an Artifact, and the state of a comment follows pushes, answers and the landing. The admin offers it only when `PILE_URL` is set. See [Projects on Pile](docs/pile.md).
+- Where the host can show them, the review panel takes a name and a screenshot (pasted or chosen) with a comment. On GitLab nothing changes.
 - The sample page at `/sample/` is a working public demo. Visitors sign up with an email address and password or a SlopKit account, and their comments go to one demo merge request, posted by the Roast bot. A demo account works in the demo only. See [Public demo](docs/guide.md#public-demo).
 
 ### Changed
