@@ -7,7 +7,13 @@ import {
   setAdminSessionCookie,
   SESSION_COOKIE,
 } from "../admin-auth.ts";
-import type { AuthRateLimiter } from "../auth-rate-limit.ts";
+import {
+  type AuthRateLimiter,
+  loginRateLimitKeys,
+  normalizedAccount,
+  rateLimited,
+  resetLoginRateLimit,
+} from "../auth-rate-limit.ts";
 import { clientAddress } from "../client-address.ts";
 import type { ProjectMembers } from "../members.ts";
 import type { ProjectRecord } from "@slopkit/roast-providers";
@@ -16,16 +22,7 @@ import { jsonResponse } from "../review-auth.ts";
 import { signViewerToken } from "../site-tokens.ts";
 import type { UserStore } from "../users.ts";
 import { isGitLabOAuthConfigured } from "../gitlab-oauth.ts";
-import {
-  authPageShell,
-  escapeHtml,
-  loginRateLimitKeys,
-  normalizedAccount,
-  rateLimited,
-  renderSignInFields,
-  resetLoginRateLimit,
-  siteNameForProject,
-} from "./admin.ts";
+import { authPageShell, escapeHtml, renderSignInFields, siteNameForProject } from "../auth-page.ts";
 
 interface ViewerUser {
   id: string;

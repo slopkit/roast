@@ -136,6 +136,15 @@ test("with no session the viewer login renders the sign-in form", async () => {
   assert.ok(html.includes('id="signin-form"'));
 });
 
+test("viewer login escapes the site name and leaves apostrophes bare", async () => {
+  const { app, store } = makeFixture();
+  store.updateSite("quickpage", { config: { name: `A&B "quoted" <tag> don't` } });
+
+  const response = await app.request(`/viewer/login?site=quickpage&origin=${encodeURIComponent(ORIGIN)}`);
+  const html = await response.text();
+  assert.ok(html.includes("Sign in to A&amp;B &quot;quoted&quot; &lt;tag&gt; don't to comment."));
+});
+
 test("GET /me returns the viewer user and role for a viewer token", async () => {
   const { app, userStore, members, site } = makeFixture();
   const member = await userStore.create({
