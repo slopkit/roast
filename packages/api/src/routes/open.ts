@@ -56,7 +56,30 @@ function escapeHtml(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
+/** What the page calls a change request and its host. */
+interface HostWords {
+  request: (id: string) => string;
+  view: string;
+  noPreview: string;
+  hint: string;
+}
+
+const GITLAB_WORDS: HostWords = {
+  request: (id) => `MR !${id}`,
+  view: "View on GitLab",
+  noPreview: "No preview URL in merge request",
+  hint: "Add a preview URL block to the merge request description, then refresh this page.",
+};
+
+const PILE_WORDS: HostWords = {
+  request: () => "Thread",
+  view: "View in Pile",
+  noPreview: "This Thread has no preview",
+  hint: "Refresh this page after a Check of the Thread has put up a preview.",
+};
+
 function launcherHtml(options: {
+  words?: HostWords;
   title: string;
   mrIid: string;
   mrUrl: string;
@@ -67,6 +90,7 @@ function launcherHtml(options: {
   openHref: string | null;
   gitlabHref: string;
 }) {
+  const words = options.words ?? GITLAB_WORDS;
   const statusLabel = options.deployed
     ? "Preview is deployed"
     : options.previewStatus === "deploying"
@@ -75,7 +99,7 @@ function launcherHtml(options: {
         ? "Preview deploy failed"
         : options.previewUrl
           ? "Preview URL found"
-          : "No preview URL in merge request";
+          : words.noPreview;
 
   const statusVariant = options.deployed
     ? "success"
@@ -85,7 +109,7 @@ function launcherHtml(options: {
 
   const actions = options.openHref
     ? `<p><a class="btn primary" href="${escapeHtml(options.openHref)}">Open preview with review</a></p>`
-    : `<p class="muted">Add a preview URL block to the merge request description, then refresh this page.</p>`;
+    : `<p class="muted">${escapeHtml(words.hint)}</p>`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -143,11 +167,11 @@ function launcherHtml(options: {
 <body>
   <div class="panel">
     <h1>${escapeHtml(options.title)}</h1>
-    <p class="meta">MR !${escapeHtml(options.mrIid)}${options.branch ? ` · ${escapeHtml(options.branch)}` : ""}</p>
+    <p class="meta">${escapeHtml(words.request(options.mrIid))}${options.branch ? ` · ${escapeHtml(options.branch)}` : ""}</p>
     <span class="badge ${statusVariant}">${escapeHtml(statusLabel)}</span>
     ${actions}
     <div class="links">
-      <a class="btn ghost" href="${escapeHtml(options.gitlabHref)}">View on GitLab</a>
+      <a class="btn ghost" href="${escapeHtml(options.gitlabHref)}">${escapeHtml(words.view)}</a>
       ${options.previewUrl && !options.openHref ? `<a class="btn ghost" href="${escapeHtml(options.previewUrl)}" target="_blank" rel="noopener">Preview site</a>` : ""}
     </div>
   </div>
@@ -206,6 +230,9 @@ export function createOpenRoutes(store: ProjectStore, databasePath: string) {
       return c.text(authz.error, authz.status as 403);
     }
 
+    const onPile = ctx.project.provider === "pile";
+    const words = onPile ? PILE_WORDS : GITLAB_WORDS;
+    const untitled = onPile ? "Thread" : `Merge request !${mrIid}`;
     const deepLink: ReviewDeepLinkConfig = {
       apiUrl: origin,
       projectId: ctx.project.remoteProjectId,
@@ -250,7 +277,8 @@ export function createOpenRoutes(store: ProjectStore, databasePath: string) {
       const openHref = appendReviewDeepLink(target, deepLink);
       return c.html(
         launcherHtml({
-          title: preview.title || `Merge request !${mrIid}`,
+          words,
+          title: preview.title || untitled,
           mrIid,
           mrUrl: preview.mrUrl,
           previewUrl: preview.previewUrl,
@@ -266,7 +294,8 @@ export function createOpenRoutes(store: ProjectStore, databasePath: string) {
 
     return c.html(
       launcherHtml({
-        title: preview.title || `Merge request !${mrIid}`,
+        words,
+        title: preview.title || untitled,
         mrIid,
         mrUrl: preview.mrUrl,
         previewUrl: null,

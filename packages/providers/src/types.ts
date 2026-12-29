@@ -1,6 +1,6 @@
 import type { AcpRuntimePort } from "./acp/types.ts";
 
-export type ProviderKind = "gitlab" | "github" | "bitbucket";
+export type ProviderKind = "gitlab" | "github" | "bitbucket" | "pile";
 
 export interface ProjectRecord {
   id: string;
@@ -141,6 +141,12 @@ export interface PreviewInfo {
   state: string;
 }
 
+/** A picture that came with a comment. */
+export interface Screenshot {
+  contentType: string;
+  bytes: Uint8Array;
+}
+
 /** A comment by somebody without access to the project, posted with its token. */
 export interface GuestComment {
   /** Display name. Never an email address: the comment may be public. */
@@ -148,6 +154,8 @@ export interface GuestComment {
   /** Page and element the comment points at. */
   location?: string;
   body: string;
+  /** Kept only by providers that can hold a picture. */
+  screenshot?: Screenshot;
 }
 
 export interface GuestCommentReceipt {
@@ -277,6 +285,8 @@ export interface Comment {
   authorId?: string;
   authorName?: string;
   authorRole: "reviewer" | "agent" | "system";
+  /** Only while the comment is delivered. Roast does not store it. */
+  screenshot?: Screenshot;
   externalRefs: ExternalRef[];
   createdAt: string;
   updatedAt: string;
@@ -352,6 +362,8 @@ export interface ExternalDiscussionNote {
   updatedAt: string;
   kind: "comment" | "reply";
   roastCommentId?: string;
+  /** The host shows that work on the comment has begun, but not that it is done. */
+  inProgress?: boolean;
 }
 
 export interface ExternalCommentState {
@@ -360,6 +372,8 @@ export interface ExternalCommentState {
 }
 
 export interface ChangeRequestHost {
+  /** Approving and merging happen in the host, because Roast's token must not decide. */
+  decidesItself?: boolean;
   list(): Promise<ChangeRequestSummary[]>;
   create(options?: {
     title?: string;
@@ -386,6 +400,8 @@ export interface FileSource {
 }
 
 export interface CommentSink {
+  /** What a reviewer may add to a comment because this sink can show it. */
+  accepts?: { author?: boolean; screenshot?: boolean };
   deliver(review: Review, comments: Comment[]): Promise<SinkReceipt[]>;
   reply(review: Review, parent: Comment, reply: Comment): Promise<SinkReceipt | null>;
   setResolution(review: Review, comment: Comment, resolved: boolean): Promise<void>;
