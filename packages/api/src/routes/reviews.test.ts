@@ -4,32 +4,13 @@ import { Hono } from "hono";
 import {
   issueChangeRequestToken,
   issueProductionBootstrapToken,
-  type ProjectRecord,
 } from "@slopkit/roast-providers";
+import { fakeStore } from "./project-fixture.ts";
 import { createReviewRoutes } from "./review.ts";
 import { tokenSeesChangeRequest } from "../review-auth.ts";
 import { ReviewStore } from "../reviews.ts";
 
-const project: ProjectRecord = {
-  id: "p1",
-  provider: "gitlab",
-  remoteUrl: "https://gitlab.example.com",
-  remoteProjectId: "291",
-  projectPath: "group/site",
-  accessToken: "glpat-x",
-  allowedOrigins: [],
-  reviewSecret: "secret",
-  routeMap: {},
-  automationWebhookUrl: null,
-  cursorBotUsername: "agentpol-bot",
-  createdAt: "2026-01-01T00:00:00.000Z",
-  updatedAt: "2026-01-01T00:00:00.000Z",
-};
-
-const store = {
-  get: (id: string) => (id === "p1" ? project : null),
-  getByRemoteProjectId: (id: string) => (id === "291" ? project : null),
-} as never;
+const store = fakeStore();
 
 function appWithPlugins(reviewStore: ReviewStore, resolvePlugins: () => unknown) {
   const app = new Hono();

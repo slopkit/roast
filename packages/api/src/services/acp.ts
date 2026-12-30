@@ -11,7 +11,6 @@ import {
   type AcpRuntimePort,
   type AcpSessionSpec,
   type AcpSettings,
-  type ConnectorSocket,
 } from "@slopkit/roast-providers";
 import type { ProjectStore } from "../projects.ts";
 import type { ReviewStore } from "../reviews.ts";
@@ -19,7 +18,6 @@ import type { ReviewHub } from "./review-hub.ts";
 
 export interface ConnectorSockets {
   isOnline(projectId: string): boolean;
-  socketFor(projectId: string): ConnectorSocket | null;
   onConnect(listener: (projectId: string) => void): () => void;
 }
 

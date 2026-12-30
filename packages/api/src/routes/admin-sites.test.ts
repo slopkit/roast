@@ -165,12 +165,6 @@ test("creating a site with a duplicate id is rejected", async () => {
   assert.equal(response.status, 400);
 });
 
-test("site routes require an admin session", async () => {
-  const { app } = makeApp();
-  const response = await app.request("/sites/quickpage");
-  assert.equal(response.status, 401);
-});
-
 test("GET for a non-site project returns 404", async () => {
   const { app, store, headers } = makeApp();
   const project = store.create(

@@ -457,25 +457,18 @@ export function createReviewRoutes(
     const active = review.submittedAt !== null;
     const statusLabel = hostStatus ? pickStatusLabel(hostStatus.labels) : null;
 
+    const storedPreview = () => ({
+      previewUrl: review.previewUrl,
+      status: review.previewStatus,
+      deployed: false,
+      mrUrl: "",
+      branch: review.branch ?? "",
+      title: review.title,
+      state: hostStatus?.state ?? "",
+    });
     const preview = plugins.preview
-      ? await plugins.preview.resolve(review, hostStatus).catch(() => ({
-          previewUrl: review.previewUrl,
-          status: review.previewStatus,
-          deployed: false,
-          mrUrl: "",
-          branch: review.branch ?? "",
-          title: review.title,
-          state: hostStatus?.state ?? "",
-        }))
-      : {
-          previewUrl: review.previewUrl,
-          status: review.previewStatus,
-          deployed: false,
-          mrUrl: "",
-          branch: review.branch ?? "",
-          title: review.title,
-          state: hostStatus?.state ?? "",
-        };
+      ? await plugins.preview.resolve(review, hostStatus).catch(storedPreview)
+      : storedPreview();
 
     const accepts = acceptedExtras(plugins);
     const items = [

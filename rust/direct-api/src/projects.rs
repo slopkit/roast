@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 
 pub const DIRECT_PROVIDER: &str = "direct";
 
-#[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub struct Project {
     pub id: String,

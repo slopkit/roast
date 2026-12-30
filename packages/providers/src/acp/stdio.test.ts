@@ -147,7 +147,6 @@ test("createSession sends mcpServers and spawns with env", async () => {
   const child = new FakeChild((method, params) => {
     if (method === "initialize") return { protocolVersion: 1 };
     if (method === "session/new") {
-      seenSpawns.push({ env: undefined });
       assert.deepEqual((params as { mcpServers: unknown }).mcpServers, [
         { name: "roast", command: "npx" },
       ]);

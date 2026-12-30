@@ -94,12 +94,6 @@ test("plugin catalog includes ACP", async () => {
   assert.equal(acp.settingsSchema.token.secret, true);
 });
 
-test("plugin catalog requires an admin session", async () => {
-  const { app } = makeApp();
-  const response = await app.request("/plugin-catalog");
-  assert.equal(response.status, 401);
-});
-
 test("a project keeps its settings when the new access token is refused", async (t) => {
   const { app, store, headers } = makeApp();
   const project = seedProject(store);

@@ -35,7 +35,6 @@ export async function submitVisualReview(
   ctx: GitLabContext,
   meta: ReviewMeta,
   comments: ReviewComment[],
-  _reviewSecret: string,
 ): Promise<SubmitResult> {
   const discussions: unknown[] = [];
   let withHtmlCount = 0;

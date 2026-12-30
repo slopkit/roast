@@ -209,8 +209,6 @@ export function bootstrapPageShell(targetOrOptions = {}, maybeOptions = {}) {
     },
   };
 
-  // --- rendering ---
-
   function readTextareaValue(el) {
     return el?.value?.trim() || "";
   }
@@ -346,8 +344,6 @@ export function bootstrapPageShell(targetOrOptions = {}, maybeOptions = {}) {
     if (el) el.textContent = config.pagePath;
   }
 
-  // --- sign in ---
-
   function openSignIn() {
     window.open(viewerLoginUrl(config), "slopkit-roast-viewer", "width=480,height=640");
   }
@@ -377,8 +373,6 @@ export function bootstrapPageShell(targetOrOptions = {}, maybeOptions = {}) {
     if (postBtn) postBtn.disabled = !on;
     if (attachBtn) attachBtn.disabled = !on;
   }
-
-  // --- composer wiring ---
 
   function wireMentionSuggest() {
     const input = shadow.getElementById("composer-input");
@@ -467,8 +461,6 @@ export function bootstrapPageShell(targetOrOptions = {}, maybeOptions = {}) {
   }
 
   window.addEventListener("message", handleViewerMessage);
-
-  // --- build the dock once the kit loads ---
 
   void (async () => {
     await loadKit(config.kitBase, KIT_MODULES);

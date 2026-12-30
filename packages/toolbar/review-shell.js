@@ -402,10 +402,7 @@ export async function bootstrapReviewShell(script) {
         prompt: (text) => api.promptAgent(reviewId, text),
         cancel: () => api.cancelAgent(reviewId),
       });
-      unwireAgentAttachments = wireAttachmentPicker(chat, {
-        filter: (el) =>
-          !el.closest("#slopkit-roast-root, #slopkit-roast-pins, vk-dock, vk-popover, .sr-mode-bar"),
-      });
+      unwireAgentAttachments = wireAttachmentPicker(chat);
     } finally {
       agentMountingId = "";
     }
@@ -672,7 +669,6 @@ export async function bootstrapReviewShell(script) {
       });
       setCommentMode(false);
     },
-    filter: (el) => !el.closest("#slopkit-roast-root, #slopkit-roast-pins, vk-dock, vk-popover, .sr-mode-bar"),
   });
 
   popover.querySelector("#save-comment").addEventListener("click", () => {

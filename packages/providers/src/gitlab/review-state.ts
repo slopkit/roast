@@ -10,8 +10,6 @@ import type { GitLabContext } from "./client.ts";
 import { gitlabFetch, gitlabFetchAllPages, mrApiUrl } from "./client.ts";
 import { formatLocation } from "../location.ts";
 
-export { formatLocation };
-
 const VISUAL_REVIEW_MARKER = "visual-review:submitted";
 const VISUAL_REVIEW_META_RE = /<!-- visual-review:meta\s+(\{[\s\S]*?\})\s*-->/;
 const COMMENT_HEADER_RE =
@@ -19,9 +17,6 @@ const COMMENT_HEADER_RE =
 const BASELINE_PIPELINE_RE = /baseline-pipeline-id="(\d+)"/;
 
 export function parseVisualCommentMeta(body: string): Record<string, unknown> {
-  if (!body || typeof body !== "string") {
-    return {};
-  }
   const match = body.match(VISUAL_REVIEW_META_RE);
   if (!match) {
     return {};
@@ -35,9 +30,6 @@ export function parseVisualCommentMeta(body: string): Record<string, unknown> {
 }
 
 export function parseVisualCommentNote(body: string): { location: string; comment: string } | null {
-  if (!body || typeof body !== "string") {
-    return null;
-  }
   const withoutMeta = body.replace(VISUAL_REVIEW_META_RE, "").trim();
   const match = withoutMeta.match(COMMENT_HEADER_RE);
   if (!match) {

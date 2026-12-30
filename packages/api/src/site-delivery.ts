@@ -37,7 +37,6 @@ export interface DeliverMentionInput {
   runtime: SiteRuntime | null;
   runtimeClient: RuntimeClient;
   roastUrl: string;
-  now?: Date;
 }
 
 function buildPrompt(input: DeliverMentionInput): string {

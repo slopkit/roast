@@ -6,6 +6,7 @@ import type {
   FileSource,
   HostRecord,
   HostStatus,
+  MergeRequestStatus,
   PluginContext,
   PreviewSource,
   ProjectRecord,
@@ -109,20 +110,7 @@ function toReviewComment(comment: Comment): ReviewComment {
   };
 }
 
-function toHostStatus(status: {
-  mr: {
-    state: string;
-    sha: string;
-    approved: boolean;
-    approvedByCursor: boolean;
-    approvers: string[];
-    cursorBotUsername: string;
-    webUrl: string;
-    labels: string[];
-  };
-  pipeline: HostStatus["pipeline"];
-  record: HostRecord;
-}): HostStatus {
+function toHostStatus(status: MergeRequestStatus & { record: HostRecord }): HostStatus {
   return {
     state: status.mr.state,
     sha: status.mr.sha,

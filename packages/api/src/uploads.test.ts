@@ -89,9 +89,6 @@ async function makeUploadFixture() {
   );
   return {
     app,
-    uploads,
-    secret: site.reviewSecret,
-    siteId: site.id,
     aToken: signViewerToken(site.reviewSecret, { uid: memberA.id, site: site.id }),
     bToken: signViewerToken(site.reviewSecret, { uid: memberB.id, site: site.id }),
   };

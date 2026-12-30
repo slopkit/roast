@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { readFileSync } from "node:fs";
 import type { PreviewInfo, Review } from "@slopkit/roast-providers";
+import { escapeHtml } from "../auth-page.ts";
 import type { ProjectStore } from "../projects.ts";
 import { SAMPLE_REMOTE_PROJECT_ID, sampleConfigPath } from "../ensure-sample.ts";
 import { resolveKitBase } from "../kit-base.ts";
@@ -48,14 +49,6 @@ function isSampleProject(projectRemoteId: string, databasePath: string): boolean
   return sample?.remoteProjectId === projectRemoteId;
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
 /** What the page calls a change request and its host. */
 interface HostWords {
   request: (id: string) => string;
@@ -82,30 +75,22 @@ function launcherHtml(options: {
   words?: HostWords;
   title: string;
   mrIid: string;
-  mrUrl: string;
   previewUrl: string | null;
   previewStatus: string | null;
-  deployed: boolean;
   branch: string;
   openHref: string | null;
   gitlabHref: string;
 }) {
   const words = options.words ?? GITLAB_WORDS;
-  const statusLabel = options.deployed
-    ? "Preview is deployed"
-    : options.previewStatus === "deploying"
-      ? "Preview is deploying"
-      : options.previewStatus === "failed"
-        ? "Preview deploy failed"
-        : options.previewUrl
-          ? "Preview URL found"
-          : words.noPreview;
-
-  const statusVariant = options.deployed
-    ? "success"
+  const statusLabel = options.previewStatus === "deploying"
+    ? "Preview is deploying"
     : options.previewStatus === "failed"
-      ? "danger"
-      : "info";
+      ? "Preview deploy failed"
+      : options.previewUrl
+        ? "Preview URL found"
+        : words.noPreview;
+
+  const statusVariant = options.previewStatus === "failed" ? "danger" : "info";
 
   const actions = options.openHref
     ? `<p><a class="btn primary" href="${escapeHtml(options.openHref)}">Open preview with review</a></p>`
@@ -208,10 +193,8 @@ export function createOpenRoutes(store: ProjectStore, databasePath: string) {
         launcherHtml({
           title: "Review link invalid",
           mrIid,
-          mrUrl: "",
           previewUrl: null,
           previewStatus: null,
-          deployed: false,
           branch: "",
           openHref: null,
           gitlabHref: "/",
@@ -280,10 +263,8 @@ export function createOpenRoutes(store: ProjectStore, databasePath: string) {
           words,
           title: preview.title || untitled,
           mrIid,
-          mrUrl: preview.mrUrl,
           previewUrl: preview.previewUrl,
           previewStatus: preview.status,
-          deployed: preview.deployed,
           branch: preview.branch,
           openHref,
           gitlabHref: preview.mrUrl,
@@ -297,10 +278,8 @@ export function createOpenRoutes(store: ProjectStore, databasePath: string) {
         words,
         title: preview.title || untitled,
         mrIid,
-        mrUrl: preview.mrUrl,
         previewUrl: null,
         previewStatus: preview.status,
-        deployed: false,
         branch: preview.branch,
         openHref: null,
         gitlabHref: preview.mrUrl,

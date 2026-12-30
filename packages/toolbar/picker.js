@@ -84,7 +84,7 @@ export function renderPins(layer, comments, { onSelect } = {}) {
   });
 }
 
-export function createPicker({ onPick, filter }) {
+export function createPicker({ onPick }) {
   let active = false;
   let highlight = null;
 
@@ -103,9 +103,6 @@ export function createPicker({ onPick, filter }) {
     if (!active) return;
     const target = document.elementFromPoint(event.clientX, event.clientY);
     if (!target || target.closest(OWN_UI)) {
-      return;
-    }
-    if (filter && !filter(target)) {
       return;
     }
     const rect = target.getBoundingClientRect();

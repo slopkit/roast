@@ -50,7 +50,6 @@ async function api(path, options = {}) {
     credentials: "same-origin",
     headers: {
       "Content-Type": "application/json",
-      ...options.headers,
     },
     ...options,
   });
@@ -1117,12 +1116,8 @@ function renderProjects(root, user) {
   }
 }
 
-function serviceOrigin() {
-  return window.location.origin;
-}
-
 function buildCiSnippets(project, reviewSecret) {
-  const apiUrl = serviceOrigin();
+  const apiUrl = window.location.origin;
   const request = project.provider === "pile" ? "$PILE_THREAD" : "$CI_MERGE_REQUEST_IID";
   return {
     variables: `VISUAL_REVIEW_SECRET=${reviewSecret}\nVISUAL_REVIEW_API_URL=${apiUrl}`,
@@ -1404,7 +1399,6 @@ function resetProjectModal(root) {
     submitBtn.textContent = "Create project";
     submitBtn.loading = false;
   }
-  root._editingProject = null;
 }
 
 function openProjectModal(root, project = null) {
@@ -1414,7 +1408,6 @@ function openProjectModal(root, project = null) {
   const submitBtn = root.querySelector("#submit-project");
   const footer = root.querySelector(".modal-footer");
 
-  root._editingProject = project;
   title.textContent = project ? "Edit project" : "New project";
   submitBtn.textContent = project ? "Save changes" : "Create project";
   const showFields = (host) => {
@@ -1538,7 +1531,6 @@ async function boot(root, preloadedMe = null) {
 async function main() {
   const root = document.getElementById("app");
   setAuthLayout(true);
-  root.classList.add("auth-view");
 
   const urlParams = new URLSearchParams(window.location.search);
   const oauthStatus = urlParams.get("gitlab_oauth");

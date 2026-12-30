@@ -25,9 +25,7 @@ export const acpSettingsSchema = {
 } as const;
 
 function settingsFrom(raw: Record<string, unknown>): AcpSettings {
-  const transport = raw.transport === "connector" || raw.transport === "http" || raw.transport === "rig"
-    ? (raw.transport === "connector" ? "connector" : "http")
-    : "http";
+  const transport = raw.transport === "connector" ? "connector" : "http";
   return {
     transport,
     baseUrl: String(raw.baseUrl ?? ""),

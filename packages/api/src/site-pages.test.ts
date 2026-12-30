@@ -140,7 +140,7 @@ function startFakeRuntime(
   });
 }
 
-async function makeRegistrationApp(runtimeUrl?: string) {
+async function makeRegistrationApp(runtimeUrl: string) {
   const dir = mkdtempSync(join(tmpdir(), "roast-pages-route-"));
   const path = join(dir, "test.db");
   const store = new ProjectStore(path, KEY);
@@ -150,12 +150,10 @@ async function makeRegistrationApp(runtimeUrl?: string) {
   const sitePages = new SitePages(path);
   const uploads = new Uploads(path);
   const { token: siteToken, hash } = createSiteToken();
-  const config = runtimeUrl
-    ? {
-        name: "Quickpage",
-        runtimes: [{ host: "rig.example.com", url: runtimeUrl, token: "runtime-secret" }],
-      }
-    : { name: "Quickpage" };
+  const config = {
+    name: "Quickpage",
+    runtimes: [{ host: "rig.example.com", url: runtimeUrl, token: "runtime-secret" }],
+  };
   store.createSite(
     { id: "quickpage", allowedOrigins: [], siteTokenHash: hash, config },
     "owner-1",
