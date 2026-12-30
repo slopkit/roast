@@ -21,5 +21,8 @@
   },
   "scripts": {
     "prepack": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@slopkit/runtime-client": "^0.5.139"
   }
 }

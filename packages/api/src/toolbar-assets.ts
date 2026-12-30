@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 
 const ASSET_EXTENSIONS = new Set([".js", ".css"]);
 
@@ -19,12 +19,15 @@ export interface ToolbarAssets {
 }
 
 /** Files that stand for a library, which a browser cannot find by its name. */
-const LIBRARIES: Record<string, string> = { "modern-screenshot.js": "modern-screenshot" };
+const LIBRARIES: Record<string, { name: string; module?: string }> = {
+  "modern-screenshot.js": { name: "modern-screenshot", module: "index.mjs" },
+  "runtime-acp.js": { name: "@slopkit/runtime-client/acp" },
+};
 
-/** The ES module of a library, which sits next to what `require` finds. */
-function libraryFile(dir: string, name: string): string {
-  const found = createRequire(join(dir, "package.json")).resolve(name);
-  return join(dirname(found), "index.mjs");
+/** The ES module of a library: what `require` finds, or `module` next to it. */
+function libraryFile(dir: string, library: { name: string; module?: string }): string {
+  const found = createRequire(join(dir, "package.json")).resolve(library.name);
+  return join(dirname(found), library.module ?? basename(found));
 }
 
 /**

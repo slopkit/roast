@@ -168,9 +168,7 @@ itself. Set `data-mode="direct"` on the embed script.
 
 These attribute names are a stable contract. `data-direct-token` and
 `data-runtime-base-url` are accepted as aliases for the token and runtime URL.
-The client sends the token in the `rig.acp.token.<token>` WebSocket subprotocol;
-a first-message fallback is available for runtimes that cannot read the
-handshake.
+The client sends the token in the first message on the WebSocket.
 
 The durable runtime token never reaches the browser. Put only the session token
 in the page.
