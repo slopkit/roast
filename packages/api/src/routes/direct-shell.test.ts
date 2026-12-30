@@ -11,8 +11,8 @@ const shell = read("review-shell.js");
 const toolbar = read("toolbar.js");
 const direct = read("direct.js");
 const directShell = read("direct-shell.js");
-const admin = readFileSync(
-  fileURLToPath(new URL("../../../admin/admin.js", import.meta.url)),
+const connections = readFileSync(
+  fileURLToPath(new URL("../../../admin/connections.js", import.meta.url)),
   "utf8",
 );
 
@@ -87,10 +87,10 @@ test("direct shell disables the composer without a token", () => {
 });
 
 test("admin UI lists connections and can approve, deny, rotate, and revoke", () => {
-  assert.match(admin, /\/admin\/oauth/);
-  assert.match(admin, /loadConnections/);
-  assert.match(admin, /data-approve/);
-  assert.match(admin, /data-deny/);
-  assert.match(admin, /data-revoke/);
-  assert.match(admin, /data-rotate/);
+  assert.match(connections, /\/admin\/oauth/);
+  assert.match(connections, /loadConnections/);
+  assert.match(connections, /data-approve/);
+  assert.match(connections, /data-deny/);
+  assert.match(connections, /data-revoke/);
+  assert.match(connections, /data-rotate/);
 });
