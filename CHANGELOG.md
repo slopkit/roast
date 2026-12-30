@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Comments on a live page, without a change request: `data-mode="feedback"`. The first comment starts the change request and the later ones go to the same. Each takes a picture of the page with a frame around the element, which the visitor can remove, and says the address, the window's size and the browser. See [feedback mode](docs/embed.md#feedback-mode).
 - On Pile such feedback starts a Thread that waits for a person. A Workflow Template named `roast` decides what follows. See [Comments that start a Thread](docs/pile.md#comments-that-start-a-thread).
 - `@slopkit/roast-toolbar` on npm has the same for apps with a bundler.
-- `POST /v1/manage/projects` and `PUT /v1/manage/projects/:id` set up projects without a browser, for a server with `MANAGE_TOKEN`.
+- `POST /v1/manage/projects` and `PUT /v1/manage/projects/:id` set up projects without a browser, for a server with `MANAGE_TOKEN`, and `POST /v1/manage/accounts` makes the account that owns them.
 - The admin has a field for the sites that show the toolbar. Before, a new project worked only on pages of the Roast server itself.
 - A provider for SlopKit Pile beside the GitLab one. A project can stand on a repository in Pile: comments become messages of Roast's own agent in the Thread, a screenshot becomes an Artifact, and the state of a comment follows pushes, answers and the landing. The admin offers it only when `PILE_URL` is set. See [Projects on Pile](docs/pile.md).
 - Where the host can show them, the review panel takes a name and a screenshot (pasted or chosen) with a comment. On GitLab nothing changes.
