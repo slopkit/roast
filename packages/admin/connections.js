@@ -1,4 +1,4 @@
-import { escapeHtml } from "./shared.js?v=11";
+import { escapeHtml } from "./shared.js?v=12";
 
 const CONNECTIONS_API = "/admin/oauth";
 
