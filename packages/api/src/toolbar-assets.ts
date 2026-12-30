@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
-import { extname, join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, extname, join } from "node:path";
 
 const ASSET_EXTENSIONS = new Set([".js", ".css"]);
 
@@ -17,6 +18,15 @@ export interface ToolbarAssets {
   transform(name: string, content: string): string;
 }
 
+/** Files that stand for a library, which a browser cannot find by its name. */
+const LIBRARIES: Record<string, string> = { "modern-screenshot.js": "modern-screenshot" };
+
+/** The ES module of a library, which sits next to what `require` finds. */
+function libraryFile(dir: string, name: string): string {
+  const found = createRequire(join(dir, "package.json")).resolve(name);
+  return join(dirname(found), "index.mjs");
+}
+
 /**
  * Version the toolbar's relative ESM imports with a content hash so every
  * module URL is immutable. The entry point and any un-hashed request are
@@ -24,13 +34,15 @@ export interface ToolbarAssets {
  * cache; the hash-pinned modules never need re-fetching.
  */
 export function createToolbarAssets(dir: string): ToolbarAssets {
+  const source = (name: string) =>
+    readFileSync(LIBRARIES[name] ? libraryFile(dir, LIBRARIES[name]) : join(dir, name), "utf8");
   const files = readdirSync(dir)
     .filter((name) => ASSET_EXTENSIONS.has(extname(name)))
     .sort();
   const hasher = createHash("sha256");
   for (const name of files) {
     hasher.update(name).update("\0");
-    hasher.update(readFileSync(join(dir, name), "utf8")).update("\0");
+    hasher.update(source(name)).update("\0");
   }
   const hash = hasher.digest("hex").slice(0, 12);
 
@@ -40,7 +52,7 @@ export function createToolbarAssets(dir: string): ToolbarAssets {
     read(name) {
       // Whitelist by name: never join an untrusted path.
       if (!files.includes(name)) return null;
-      return readFileSync(join(dir, name), "utf8");
+      return source(name);
     },
     transform(name, content) {
       if (!name.endsWith(".js")) return content;

@@ -46,6 +46,8 @@ in
       # can forge it, so the cluster must answer this host only to Cloudflare:
       # `cloudflareOnlyHosts` in nix-configs, kubenix/clusters/agentix.nix.
       CLIENT_ADDRESS_HEADER = "CF-Connecting-IP";
+      # Projects may stand on repositories there (docs/pile.md).
+      PILE_URL = "https://code.slopkit.dev";
       # The cluster's DNS answers only the IPv4 query for gitlab.techtailors.net.
       DNS_IPV4_FIRST = "true";
     }

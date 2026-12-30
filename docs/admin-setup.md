@@ -71,4 +71,4 @@ create-session endpoint.
 
 ## Optional settings (defaults)
 
-Advanced fields (allowed origins, route map, webhooks) use server defaults for v1. Configure later via API if needed.
+**Sites that show the toolbar** takes the addresses of the pages that embed it, one in each line. Without them only pages on the Roast server itself work. The route map and the webhooks keep the server's defaults.

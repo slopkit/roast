@@ -1,5 +1,5 @@
-import { API, api, escapeHtml, formErrorEl, gitlabHost } from "./shared.js?v=9";
-import { gitlabConfig } from "./config.js?v=9";
+import { API, api, escapeHtml, formErrorEl, gitlabHost } from "./shared.js?v=10";
+import { gitlabConfig } from "./config.js?v=10";
 
 const config = gitlabConfig();
 
@@ -409,6 +409,15 @@ function setProjectPickerOptions(form, projects, { previousValue = "" } = {}) {
   }
 }
 
+function originsField(project) {
+  return `
+    <label>Sites that show the toolbar
+      <span class="field-hint">Their addresses, one in each line, such as https://preview.example.com. A * stands for every site.</span>
+      <textarea name="allowedOrigins" rows="2" autocomplete="off">${escapeHtml((project?.allowedOrigins ?? []).join("\n"))}</textarea>
+    </label>
+  `;
+}
+
 /** The choice of the host, for a new project on a server that knows a Pile. */
 function hostField(host) {
   if (!config.pileUrl) return "";
@@ -437,6 +446,7 @@ function pileFormFields(project) {
       </div>
     </div>
     ${projectPickerField({ project, disabled: !project, placeholder: "Choose a repository…" })}
+    ${originsField(project)}
     ${integrationsBlock("pile")}
     <vk-callout id="form-error" variant="danger" class="hidden"></vk-callout>
     <div id="created-secret"></div>
@@ -462,6 +472,7 @@ export function projectFormFields(project = null, provider = "gitlab") {
         <vk-button type="button" id="load-gitlab-projects" variant="secondary">Reload projects</vk-button>
       </div>
       ${projectPickerField({ project, disabled: false })}
+      ${originsField(project)}
       ${integrationsBlock()}
       <vk-callout id="form-error" variant="danger" class="hidden"></vk-callout>
       <div id="created-secret"></div>
@@ -526,6 +537,7 @@ export function projectFormFields(project = null, provider = "gitlab") {
     }
 
     ${projectPickerField({ disabled: true })}
+    ${originsField(project)}
     ${integrationsBlock()}
     <vk-callout id="form-error" variant="danger" class="hidden"></vk-callout>
     <div id="created-secret"></div>
@@ -700,6 +712,7 @@ export function projectPayloadFromForm(form, { isEdit }) {
       : { remoteUrl: normalizeGitLabUrl(formData.get("remoteUrl")) }),
     remoteProjectId: picker?.value || "",
     projectPath: projectPathFromPicker(picker),
+    allowedOrigins: String(formData.get("allowedOrigins") ?? "").split(/\s+/).filter(Boolean),
   };
 
   if (accessToken) {

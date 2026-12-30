@@ -40,6 +40,27 @@ export interface PileThread extends PileThreadSummary {
   repos: Array<{ repo: string; branch: string; head: string | null; landed: string | null }>;
 }
 
+/** What a Thread is started in. `stack` is null for a repository of its own. */
+export interface PileProject {
+  id: string;
+  repos: string[];
+  stack: string | null;
+}
+
+/** The part of a Workflow that Roast looks at. The rest goes back as it came. */
+export interface PileWorkflow {
+  name: string;
+  stages: Array<{ id: string; owner: string }>;
+  edges?: Array<{ from: string; to: string; back?: boolean }>;
+}
+
+export interface PileTemplate {
+  name: string;
+  /** Null when its file has a mistake, which `error` then names. */
+  workflow: PileWorkflow | null;
+  error: string | null;
+}
+
 export interface PileEnvironment {
   kind: string;
   url: string | null;
@@ -131,7 +152,29 @@ export const fetchThreads = (ctx: PileContext, state: "waiting" | "working") =>
   get<PileThreadSummary[]>(ctx, `${org(ctx)}/threads?state=${state}&limit=200`);
 
 export const fetchProjects = (ctx: PileContext) =>
-  get<Array<{ id: string; repos: string[] }>>(ctx, `${org(ctx)}/projects`);
+  get<PileProject[]>(ctx, `${org(ctx)}/projects`);
+
+export const fetchTemplates = (ctx: PileContext, project: string) =>
+  get<PileTemplate[]>(ctx, `${org(ctx)}/workflows?${new URLSearchParams({ project })}`);
+
+export async function startThread(
+  ctx: PileContext,
+  start: {
+    project: string;
+    title: string;
+    text: string;
+    repos: string[];
+    workflow: PileWorkflow;
+    template?: string;
+  },
+): Promise<PileThread> {
+  const response = await request(ctx, `${org(ctx)}/threads`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(start),
+  });
+  return response.json() as Promise<PileThread>;
+}
 
 export const fetchEnvironments = (ctx: PileContext, thread?: string) =>
   get<PileEnvironment[]>(
@@ -228,19 +271,25 @@ export function tokenProblem(token: PileToken): string | null {
 }
 
 // Whom a token belongs to never changes, and every status request asks for it.
-const agents = new Map<string, string>();
+const holders = new Map<string, { agent: string; person: string | null }>();
 
-/** The agent that Roast speaks as. Throws when the token is not fit for that. */
-export async function ownAgent(ctx: PileContext): Promise<string> {
+/**
+ * The agent that Roast speaks as, and the person it does that for, if there is
+ * one. Throws when the token is not fit for that.
+ */
+export async function ownHolder(ctx: PileContext): Promise<{ agent: string; person: string | null }> {
   const key = `${ctx.remoteUrl}\n${ctx.token}`;
-  const known = agents.get(key);
+  const known = holders.get(key);
   if (known) return known;
   const token = await fetchToken(ctx);
   const problem = tokenProblem(token);
   if (problem) throw new Error(problem);
-  agents.set(key, token.holder.agent!);
-  return token.holder.agent!;
+  const holder = { agent: token.holder.agent!, person: token.holder.person };
+  holders.set(key, holder);
+  return holder;
 }
+
+export const ownAgent = async (ctx: PileContext): Promise<string> => (await ownHolder(ctx)).agent;
 
 /** The repositories a token reaches, in the shape of the admin's project picker. */
 export async function listAccessiblePileProjects(

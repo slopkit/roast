@@ -22,6 +22,10 @@ Install a dev build:
 npm install @slopkit/roast-mcp@dev
 ```
 
+## The toolbar, on npmjs.org
+
+`@slopkit/roast-toolbar` ([packages/toolbar](../packages/toolbar)) is for pages outside SlopKit too, so it is public. It has no build step. Raise `version` in its `package.json`, merge, and start the manual job `publish:toolbar` in the pipeline of `main`. It uses the protected variable `NPM_TOKEN`.
+
 ## Consumers
 
 Add the group registry to a project `.npmrc`:

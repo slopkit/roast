@@ -108,6 +108,26 @@ const MISSING_GITLAB_TOKEN_ERROR = "Connect with GitLab or enter an access token
 const MISSING_PILE_TOKEN_ERROR = "Enter the token of Roast's agent in Pile.";
 const PILE_NOT_CONFIGURED_ERROR = "Pile is not configured on this server";
 
+/** The origins of what somebody entered, which may be whole addresses. */
+function readOrigins(value: unknown): string[] | Error | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return new Error("allowedOrigins has to be a list of addresses.");
+  const origins = new Set<string>();
+  for (const entry of value) {
+    const text = String(entry).trim();
+    if (text === "*") {
+      origins.add(text);
+      continue;
+    }
+    const url = URL.parse(text);
+    if (!url || !/^https?:$/.test(url.protocol)) {
+      return new Error(`${text} is not the address of a site. It begins with https://.`);
+    }
+    origins.add(url.origin);
+  }
+  return [...origins];
+}
+
 function resolveGitLabAccessToken(
   userId: string,
   bodyToken: string,
@@ -293,6 +313,10 @@ export function createProjectHandlers(deps: ProjectHandlerDeps) {
     createProject: async (c: Context<Env, "/projects">) => {
       const userId = sessionUserIdFromContext(c)!;
       const body = await c.req.json<Record<string, unknown>>();
+      const allowedOrigins = readOrigins(body.allowedOrigins);
+      if (allowedOrigins instanceof Error) {
+        return jsonResponse({ error: allowedOrigins.message }, 400);
+      }
       const onPile = body.provider === "pile";
       if (onPile && !pileUrl) {
         return jsonResponse({ error: PILE_NOT_CONFIGURED_ERROR }, 503);
@@ -316,7 +340,7 @@ export function createProjectHandlers(deps: ProjectHandlerDeps) {
             remoteProjectId: String(body.remoteProjectId || ""),
             projectPath: String(body.projectPath || ""),
             accessToken: resolved.accessToken,
-            allowedOrigins: [],
+            allowedOrigins: allowedOrigins ?? [],
             routeMap: {},
             automationWebhookUrl: null,
             cursorBotUsername: "agentpol-bot",
@@ -362,6 +386,10 @@ export function createProjectHandlers(deps: ProjectHandlerDeps) {
       const userId = sessionUserIdFromContext(c)!;
       const id = c.req.param("id");
       const body = await c.req.json<Record<string, unknown>>();
+      const allowedOrigins = readOrigins(body.allowedOrigins);
+      if (allowedOrigins instanceof Error) {
+        return jsonResponse({ error: allowedOrigins.message }, 400);
+      }
       const onPile = store.get(id, userId)?.provider === "pile";
       const updated = store.update(
         id,
@@ -371,6 +399,7 @@ export function createProjectHandlers(deps: ProjectHandlerDeps) {
           remoteProjectId: body.remoteProjectId ? String(body.remoteProjectId) : undefined,
           projectPath: body.projectPath ? String(body.projectPath) : undefined,
           accessToken: body.accessToken ? String(body.accessToken) : undefined,
+          allowedOrigins,
         },
         userId,
       );

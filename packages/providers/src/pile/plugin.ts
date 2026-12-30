@@ -76,7 +76,7 @@ export const pilePlugin: ReviewPluginDefinition = {
     const changeRequestHost: ChangeRequestHost = {
       decidesItself: true,
       list: () => provider.listChangeRequests(),
-      create: () => provider.createChangeRequest(),
+      create: (options) => provider.createChangeRequest(undefined, options),
       approve: (review) => provider.approve(meta(review)),
       merge: (review) => provider.merge(meta(review)),
     };
@@ -108,7 +108,7 @@ export const pilePlugin: ReviewPluginDefinition = {
     };
 
     const commentSink: CommentSink = {
-      accepts: { author: true, screenshot: true },
+      accepts: { author: true, screenshot: true, view: true },
       deliver: async (review, comments) => {
         const delivered = await provider.deliver(
           review.changeRequestId,
@@ -116,6 +116,7 @@ export const pilePlugin: ReviewPluginDefinition = {
             comment: toReviewComment(comment),
             author: comment.authorName,
             screenshot: comment.screenshot,
+            view: comment.view,
           })),
           review.previewUrl ?? undefined,
         );

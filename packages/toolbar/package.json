@@ -1,0 +1,35 @@
+{
+  "name": "@slopkit/roast-toolbar",
+  "version": "0.1.0",
+  "description": "Comments on a live page, sent to SlopKit Roast with a picture of the page",
+  "license": "EUPL-1.2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitlab.techtailors.net/slopkit/roast.git",
+    "directory": "packages/toolbar"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./feedback.js"
+    }
+  },
+  "files": [
+    "api.js",
+    "feedback.js",
+    "index.d.ts",
+    "modern-screenshot.js",
+    "page-picture.js",
+    "page-view.js",
+    "picker.js",
+    "screenshots.js",
+    "state.js"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "modern-screenshot": "4.7.0"
+  }
+}

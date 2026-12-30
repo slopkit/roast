@@ -20,8 +20,9 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 COPY packages/providers/package.json packages/providers/
 COPY packages/api/package.json packages/api/
+COPY packages/toolbar/package.json packages/toolbar/
 
-RUN npm install --omit=dev --workspace=@slopkit/roast-api --workspace=@slopkit/roast-providers
+RUN npm install --omit=dev --workspace=@slopkit/roast-api --workspace=@slopkit/roast-providers --workspace=@slopkit/roast-toolbar
 
 COPY packages/providers packages/providers
 COPY packages/api packages/api

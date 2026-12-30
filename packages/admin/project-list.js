@@ -1,4 +1,4 @@
-import { api, escapeHtml, formErrorEl, gitlabHost, setAuthLayout } from "./shared.js?v=9";
+import { api, escapeHtml, formErrorEl, gitlabHost, setAuthLayout } from "./shared.js?v=10";
 import {
   applyOAuthTokenToForm,
   fetchPluginCatalog,
@@ -11,7 +11,7 @@ import {
   projectPayloadFromForm,
   wireAcpConnector,
   wireGitlabProjectForm,
-} from "./project-form.js?v=9";
+} from "./project-form.js?v=10";
 
 /**
  * Render the signed-in admin page: header, project list and its three modals.
