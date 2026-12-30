@@ -13,7 +13,7 @@ import type { ProjectStore } from "../projects.ts";
 import type { ReviewStore } from "../reviews.ts";
 import type { ReviewHub } from "../services/review-hub.ts";
 import { callReviewTool, type McpToolContext } from "../services/mcp-tools.ts";
-import { getBearerToken, jsonResponse } from "../review-auth.ts";
+import { getBearerToken, jsonResponse, projectIdFromRawToken } from "../review-auth.ts";
 
 export interface McpRouteDeps {
   store: ProjectStore;
@@ -27,19 +27,6 @@ interface JsonRpcRequest {
   id?: string | number | null;
   method?: string;
   params?: Record<string, unknown>;
-}
-
-function tokenProjectId(token: string): string {
-  const payloadPart = token.split(".")[0];
-  if (!payloadPart) return "";
-  try {
-    const payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString()) as {
-      pid?: unknown;
-    };
-    return payload.pid == null ? "" : String(payload.pid);
-  } catch {
-    return "";
-  }
 }
 
 const TOOLS = [
@@ -100,7 +87,7 @@ export function createMcpRoutes(deps: McpRouteDeps) {
 
   app.post(MCP_ENDPOINT, async (c) => {
     const token = getBearerToken(c);
-    const projectId = tokenProjectId(token);
+    const projectId = projectIdFromRawToken(token);
     const project = projectId
       ? deps.store.get(projectId) || deps.store.getByRemoteProjectId(projectId)
       : null;

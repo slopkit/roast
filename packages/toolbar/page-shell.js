@@ -19,25 +19,26 @@
 
 import { escapeHtml } from "./html.js";
 import { createSiteApiClient } from "./api.js";
-import { resolveKitBase } from "./kit.js";
+import { ensureKitCss, KIT_CSS, loadKit, resolveKitBase } from "./kit.js";
 import { getViewerToken, setViewerToken } from "./state.js";
 
-const KIT_CSS = "slopkit-ui.css";
+// The kit files this shell needs, not all of `vk-all.js`: one for every `vk-*`
+// tag in its markup, and `vk-spinner`, which a loading `vk-button` renders but
+// does not import. `kit-modules.test.ts` checks the list.
+const KIT_MODULES = [
+  "core/vk-theme.js",
+  "data-display/vk-card.js",
+  "data-display/vk-empty.js",
+  "feedback/vk-callout.js",
+  "feedback/vk-skeleton.js",
+  "feedback/vk-spinner.js",
+  "forms/vk-button.js",
+  "layout/vk-page-header.js",
+  "overlay/vk-dock.js",
+];
+
 const DEFAULT_PAGE_PATH = "/";
 const MENTION_SUGGESTION = "@author";
-
-async function loadKit(base) {
-  await import(`${base}vk-all.js`);
-}
-
-function ensureKitCss(base) {
-  if (document.querySelector("link[data-slopkit-ui]")) return;
-  const link = document.createElement("link");
-  link.rel = "stylesheet";
-  link.href = `${base}${KIT_CSS}`;
-  link.dataset.slopkitUi = "";
-  document.head.appendChild(link);
-}
 
 function formatTime(iso) {
   if (!iso) return "";
@@ -470,7 +471,7 @@ export function bootstrapPageShell(targetOrOptions = {}, maybeOptions = {}) {
   // --- build the dock once the kit loads ---
 
   void (async () => {
-    await loadKit(config.kitBase);
+    await loadKit(config.kitBase, KIT_MODULES);
     if (destroyed) return;
 
     const style = document.createElement("link");

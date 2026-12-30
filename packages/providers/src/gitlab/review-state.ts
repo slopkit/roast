@@ -8,6 +8,9 @@ import type {
 import { pickStatusLabel } from "./status-labels.ts";
 import type { GitLabContext } from "./client.ts";
 import { gitlabFetch, gitlabFetchAllPages, mrApiUrl } from "./client.ts";
+import { formatLocation } from "../location.ts";
+
+export { formatLocation };
 
 const VISUAL_REVIEW_MARKER = "visual-review:submitted";
 const VISUAL_REVIEW_META_RE = /<!-- visual-review:meta\s+(\{[\s\S]*?\})\s*-->/;
@@ -54,48 +57,6 @@ export function parseSummaryMarker(body: string): { baselinePipelineId: number |
   return {
     baselinePipelineId: baselineMatch ? Number(baselineMatch[1]) : null,
   };
-}
-
-function shortenPagePath(pagePath: string): string {
-  const path = pagePath || "/";
-  if (path === "/" || path === "/index.html") {
-    return "Home";
-  }
-  const match = path.match(/^\/([^/]+)/);
-  if (match) {
-    return match[1].charAt(0).toUpperCase() + match[1].slice(1);
-  }
-  return path;
-}
-
-function shortenSelector(selector: string): string {
-  if (!selector) {
-    return "element";
-  }
-  if (selector.length <= 50) {
-    return selector;
-  }
-  const last = selector.split(" > ").pop() || selector;
-  return last.length <= 50 ? last : `${last.slice(0, 47)}…`;
-}
-
-function shortenElementLabel(label: string): string {
-  const text = label.includes(":") ? label.split(":").slice(1).join(":").trim() : label;
-  if (!text) {
-    return "element";
-  }
-  return text.length <= 60 ? text : `${text.slice(0, 57)}…`;
-}
-
-export function formatLocation(comment: ReviewComment): string {
-  const page = shortenPagePath(comment.pagePath);
-  const element = comment.elementLabel
-    ? shortenElementLabel(comment.elementLabel)
-    : shortenSelector(comment.selector);
-  if (comment.type === "text-change") {
-    return `${page} — ${element} (text change)`;
-  }
-  return `${page} — ${element}`;
 }
 
 function fenceBlock(content: string, language = ""): string {
@@ -209,6 +170,20 @@ export function mapDiscussionNotes(
   return { items, notes, ...(baselinePipelineId === undefined ? {} : { baselinePipelineId }) };
 }
 
+export async function fetchReviewDiscussions(
+  ctx: GitLabContext,
+  meta: ReviewMeta,
+  agentUsername = "",
+): Promise<ReturnType<typeof mapDiscussionNotes>> {
+  const discussions = await gitlabFetchAllPages<Record<string, unknown>>(
+    ctx.token,
+    `${mrApiUrl(ctx, meta)}/discussions?per_page=100`,
+  );
+  const mapped = mapDiscussionNotes(discussions, agentUsername);
+  mapped.items.sort((a, b) => Date.parse(a.createdAt || "0") - Date.parse(b.createdAt || "0"));
+  return mapped;
+}
+
 export async function fetchReviewState(
   ctx: GitLabContext,
   meta: ReviewMeta,
@@ -216,8 +191,8 @@ export async function fetchReviewState(
   agentUsername = "",
 ): Promise<ReviewState> {
   const mrUrl = mrApiUrl(ctx, meta);
-  const [discussions, notes] = await Promise.all([
-    gitlabFetchAllPages<Record<string, unknown>>(ctx.token, `${mrUrl}/discussions?per_page=100`),
+  const [mapped, notes] = await Promise.all([
+    fetchReviewDiscussions(ctx, meta, agentUsername),
     gitlabFetchAllPages<Record<string, unknown>>(
       ctx.token,
       `${mrUrl}/notes?per_page=100&sort=desc&order_by=updated_at`,
@@ -225,10 +200,7 @@ export async function fetchReviewState(
   ]);
 
   const statusLabel = pickStatusLabel(labels);
-  const mapped = mapDiscussionNotes(discussions, agentUsername);
   const items = mapped.items;
-
-  items.sort((a, b) => Date.parse(a.createdAt || "0") - Date.parse(b.createdAt || "0"));
 
   let summaryNote: Record<string, unknown> | null = null;
   for (const note of notes) {

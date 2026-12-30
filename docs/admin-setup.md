@@ -35,6 +35,10 @@ OAuth works only with the server's `DEFAULT_GITLAB_URL`. For a project on anothe
 5. **Project** — pick from the dropdown.
 6. **Create project** — copy the **review secret** immediately (shown once).
 
+### A repository in Pile
+
+With `PILE_URL` on the server, **New project** also asks for the host. See [Projects on Pile](pile.md).
+
 ## CI setup
 
 From the project list, click **CI setup** to copy:

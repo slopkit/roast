@@ -26,10 +26,19 @@ test("the admin page publishes the kit base the script imports from", () => {
   assert.match(page, /globalThis\.__SLOPKIT_UI_BASE__\s*=\s*base/);
   assert.match(page, /data-kit-base/);
   assert.match(admin, /globalThis\.__SLOPKIT_UI_BASE__/);
-  assert.match(admin, /import\(`\$\{base\}vk-all\.js`\)/);
+  assert.match(admin, /import\(`\$\{base\}\$\{module\}`\)/);
+  // Every component imports the base class, so the preload is always used.
+  assert.match(page, /preload\.href = base \+ "core\/vk-base\.js"/);
   assert.match(admin, /DEFAULT_KIT_BASE = "https:\/\/ui\.slopkit\.dev\/"/);
 });
 
 test("the admin page versions its script so the loader change reaches browsers", () => {
   assert.match(page, /<script type="module" src="admin\.js\?v=\d+"><\/script>/);
+});
+
+test("the admin page takes its fonts from the kit, not from Google", () => {
+  // slopkit-ui.css declares Bricolage Grotesque itself; a Google stylesheet
+  // would only hold up the first paint.
+  assert.doesNotMatch(page, /fonts\.(googleapis|gstatic)\.com/);
+  assert.match(page, /data-kit-asset="slopkit-ui\.css"/);
 });

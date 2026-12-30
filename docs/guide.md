@@ -41,7 +41,9 @@ Copy `.env.example` to `.env` for local development. Important variables:
 | `GITLAB_OAUTH_CLIENT_ID` / `GITLAB_OAUTH_CLIENT_SECRET` | no | GitLab OAuth — sign-in, sign-up, and **Connect with GitLab** in admin |
 | `SLOPKIT_ROAST_PUBLIC_URL` | production | Public base URL (OAuth callbacks, embed links) |
 | `SIGNUP_DISABLED` | no | Set to `true` to block new account registration in the admin. Invitations and the [public demo](#public-demo) keep working |
+| `CLIENT_ADDRESS_HEADER` | no | Header your proxy sets to the visitor's address, for example `CF-Connecting-IP`. The limits on sign-in (admin and `/viewer/login`), sign-up and the demo count that address. Set it only when the proxy overwrites it on every request and nobody can reach the server without the proxy: anyone who can may forge it. Without it the limits use the last `X-Forwarded-For` entry |
 | `DEFAULT_GITLAB_URL` | no | Default GitLab instance (default `https://gitlab.com`), and the one the OAuth app must be registered on |
+| `PILE_URL` | no | Address of the SlopKit Pile that projects may stand on. Without it the admin offers GitLab only. See [Projects on Pile](pile.md) |
 | `DATABASE_PATH` | no | SQLite file path (default `./data/slopkit-roast.db`) |
 | `PORT` | no | HTTP port (default `8787`) |
 | `DIRECT_API_URL` | no | Enable direct agent sessions; Node reverse-proxies the OAuth and agent-session routes to the Rust service here |
@@ -74,7 +76,6 @@ To run the demo on your own server, create a project with one open merge request
 | `DEMO_PROJECT_ID` / `DEMO_PROJECT_PATH` | The project's ID and path |
 | `DEMO_CHANGE_REQUEST_ID` | The merge request's IID |
 | `DEMO_REMOTE_URL` | GitLab URL (default `DEFAULT_GITLAB_URL`) |
-| `DEMO_CLIENT_ADDRESS_HEADER` | Header your proxy sets to the visitor's address, for example `CF-Connecting-IP`. Set it only when the proxy overwrites it on every request; without it the limits use `X-Forwarded-For` |
 | `SLOPKIT_ACCOUNT_CLIENT_ID` / `SLOPKIT_ACCOUNT_CLIENT_SECRET` | OAuth client for **Continue with SlopKit account**; the redirect URI is `https://<your-domain>/demo/auth/callback`. The button is hidden without them |
 | `SLOPKIT_ACCOUNT_ISSUER` | OAuth issuer (default `https://clerk.slopkit.dev`) |
 

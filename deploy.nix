@@ -41,6 +41,11 @@ in
       GITLAB_OAUTH_CLIENT_ID = variables.GITLAB_OAUTH_CLIENT_ID;
       GITLAB_OAUTH_CLIENT_SECRET = variables.GITLAB_OAUTH_CLIENT_SECRET;
       RIG_DEFAULT_AGENT = defaultAgent;
+      # Cloudflare sets this header; without it the sign-in and demo limits see
+      # Cloudflare's address for every visitor. Anybody who can skip Cloudflare
+      # can forge it, so the cluster must answer this host only to Cloudflare:
+      # `cloudflareOnlyHosts` in nix-configs, kubenix/clusters/agentix.nix.
+      CLIENT_ADDRESS_HEADER = "CF-Connecting-IP";
       # The cluster's DNS answers only the IPv4 query for gitlab.techtailors.net.
       DNS_IPV4_FIRST = "true";
     }
@@ -56,9 +61,6 @@ in
           DEMO_PROJECT_ID = "1085";
           DEMO_PROJECT_PATH = "slopkit/demos/roast";
           DEMO_CHANGE_REQUEST_ID = "1";
-          # Cloudflare sets this header; every visitor shares one address
-          # behind the cluster's load balancer without it.
-          DEMO_CLIENT_ADDRESS_HEADER = "CF-Connecting-IP";
         }
     )
     // (

@@ -27,7 +27,7 @@ GitLab MR labels drive phase tracking:
 3. **Comment** — Enter comment mode, click elements, draft pins (popover + dock panel).
 4. **Submit** — Toolbar POSTs `/v1/submit`; API creates GitLab discussions and sets `status::changing`.
 5. **Automation** — Optional webhook notifies Cursor/agent with structured context.
-6. **Poll** — Toolbar polls `/v1/status` for labels, pipeline, restored comments.
+6. **Poll** — Toolbar polls `/v1/status` for labels, pipeline, restored comments, 5 seconds after the last answer. It pauses in hidden tabs and stops after the merge.
 7. **Approve / merge** — Reviewer uses Status tab or GitLab UI.
 
 ## Tokens

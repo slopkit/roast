@@ -135,6 +135,11 @@ export function elementLabel(element) {
   return text ? `${tag}: ${text}` : tag;
 }
 
+/** GitLab counts merge requests; Pile's Threads have ids nobody reads aloud. */
+export function changeRequestLabel(id) {
+  return /^\d+$/.test(String(id)) ? `!${id}` : "Thread";
+}
+
 export function createCommentId() {
   return `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }

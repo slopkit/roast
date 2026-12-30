@@ -4,6 +4,7 @@ import type {
   CommentSink,
   ExternalCommentState,
   FileSource,
+  HostRecord,
   HostStatus,
   PluginContext,
   PreviewSource,
@@ -120,6 +121,7 @@ function toHostStatus(status: {
     labels: string[];
   };
   pipeline: HostStatus["pipeline"];
+  record: HostRecord;
 }): HostStatus {
   return {
     state: status.mr.state,
@@ -131,6 +133,7 @@ function toHostStatus(status: {
     webUrl: status.mr.webUrl,
     labels: status.mr.labels,
     pipeline: status.pipeline,
+    record: status.record,
   };
 }
 
@@ -166,7 +169,7 @@ export const gitlabPlugin: ReviewPluginDefinition = {
     };
 
     const previewSource: PreviewSource = {
-      resolve: (review) => provider.fetchPreviewInfo(meta(review)),
+      resolve: (review, status) => provider.fetchPreviewInfo(meta(review), status?.record),
     };
 
     const fileSource: FileSource = {
@@ -216,12 +219,11 @@ export const gitlabPlugin: ReviewPluginDefinition = {
 
     const stateSync: StateSync = {
       sync: async (review): Promise<ExternalCommentState> => {
-        const state = await provider.fetchReviewState(
+        const { items, notes } = await provider.fetchReviewDiscussions(
           meta(review),
-          undefined,
           effective.cursorBotUsername,
         );
-        return { items: state.items, notes: state.notes ?? [] };
+        return { items, notes };
       },
     };
 

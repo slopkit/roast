@@ -34,3 +34,20 @@ export function resolveKitBase(el) {
     DEFAULT_KIT_BASE
   );
 }
+
+export const KIT_CSS = "slopkit-ui.css";
+
+/** Load the kit files in `modules` (paths under `base`), not all of `vk-all.js`. */
+export async function loadKit(base, modules) {
+  await Promise.all(modules.map((module) => import(`${base}${module}`)));
+}
+
+/** Add the kit stylesheet to the host document once. */
+export function ensureKitCss(base) {
+  if (document.querySelector("link[data-slopkit-ui]")) return;
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = `${base}${KIT_CSS}`;
+  link.dataset.slopkitUi = "";
+  document.head.appendChild(link);
+}
