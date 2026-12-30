@@ -272,9 +272,6 @@ export async function fetchFile(
   const response = await fetch(url, {
     headers: gitlabAuthHeaders(ctx.token, { Accept: "text/plain" }),
   });
-  if (response.status === 404) {
-    return null;
-  }
   if (!response.ok) {
     return null;
   }

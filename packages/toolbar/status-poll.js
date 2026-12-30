@@ -10,17 +10,13 @@ const POLL_MS = 5000;
  */
 export function createStatusPoll({ load, onStatus, onError, isFinal, ...options }) {
   const doc = options.document ?? document;
-  const timers = options.timers ?? {
-    setTimeout: (fn, ms) => setTimeout(fn, ms),
-    clearTimeout: (id) => clearTimeout(id),
-  };
   let timer;
   let polling = false;
   let loading = false;
   let turn = 0;
 
   async function refresh() {
-    timers.clearTimeout(timer);
+    clearTimeout(timer);
     const mine = ++turn;
     loading = true;
     try {
@@ -33,14 +29,14 @@ export function createStatusPoll({ load, onStatus, onError, isFinal, ...options 
     } finally {
       if (mine === turn) {
         loading = false;
-        if (polling && !doc.hidden) timer = timers.setTimeout(refresh, POLL_MS);
+        if (polling && !doc.hidden) timer = setTimeout(refresh, POLL_MS);
       }
     }
   }
 
   doc.addEventListener("visibilitychange", () => {
     if (doc.hidden) {
-      timers.clearTimeout(timer);
+      clearTimeout(timer);
     } else if (polling && !loading) {
       refresh();
     }
@@ -53,7 +49,7 @@ export function createStatusPoll({ load, onStatus, onError, isFinal, ...options 
       if (!doc.hidden) await refresh();
     },
     stop() {
-      timers.clearTimeout(timer);
+      clearTimeout(timer);
       polling = false;
       loading = false;
       turn += 1;

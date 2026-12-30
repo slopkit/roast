@@ -197,6 +197,21 @@ export function createDirectAcp(options) {
 
   let ready = Promise.resolve("");
 
+  const close = () => {
+    disposed = true;
+    if (retryTimer) {
+      clearTimeoutImpl(retryTimer);
+      retryTimer = null;
+    }
+    failPending(new Error("ACP connection closed"));
+    try {
+      socket?.close();
+    } catch {
+      /* already closed */
+    }
+    socket = null;
+  };
+
   const source = (nextHandlers) => {
     handlers = nextHandlers;
     if (!connecting) {
@@ -206,20 +221,7 @@ export function createDirectAcp(options) {
         connecting = false;
       });
     }
-    return () => {
-      disposed = true;
-      if (retryTimer) {
-        clearTimeoutImpl(retryTimer);
-        retryTimer = null;
-      }
-      failPending(new Error("ACP connection closed"));
-      try {
-        socket?.close();
-      } catch {
-        /* already closed */
-      }
-      socket = null;
-    };
+    return close;
   };
 
   return {
@@ -238,20 +240,7 @@ export function createDirectAcp(options) {
       const id = sessionId || (await ready.catch(() => undefined));
       if (id) send({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId: id } });
     },
-    close() {
-      disposed = true;
-      if (retryTimer) {
-        clearTimeoutImpl(retryTimer);
-        retryTimer = null;
-      }
-      failPending(new Error("ACP connection closed"));
-      try {
-        socket?.close();
-      } catch {
-        /* already closed */
-      }
-      socket = null;
-    },
+    close,
     get sessionId() {
       return sessionId;
     },

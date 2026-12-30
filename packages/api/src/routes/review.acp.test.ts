@@ -5,32 +5,33 @@ import { issueChangeRequestToken, issueMcpToken } from "@slopkit/roast-providers
 import { createReviewRoutes } from "./review.ts";
 import { ReviewStore } from "../reviews.ts";
 
+const project = {
+  id: "p1",
+  provider: "gitlab",
+  remoteUrl: "https://gitlab.example.com",
+  remoteProjectId: "291",
+  projectPath: "group/site",
+  accessToken: "",
+  allowedOrigins: [],
+  reviewSecret: "secret",
+  routeMap: {},
+  automationWebhookUrl: null,
+  cursorBotUsername: "agentpol-bot",
+  plugins: {
+    host: { plugin: "gitlab", settings: {} },
+    sinks: [{ plugin: "acp", settings: { baseUrl: "https://rig.test", token: "t", agent: "a" } }],
+  },
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+const store = {
+  get: (id: string) => (id === "p1" ? project : null),
+  getByRemoteProjectId: (id: string) => (id === "291" ? project : null),
+} as never;
+
 test("submit fans out to an ACP sink and starts a turn", async () => {
   const reviewStore = new ReviewStore(":memory:");
   const started: string[] = [];
-  const project = {
-    id: "p1",
-    provider: "gitlab",
-    remoteUrl: "https://gitlab.example.com",
-    remoteProjectId: "291",
-    projectPath: "group/site",
-    accessToken: "",
-    allowedOrigins: [],
-    reviewSecret: "secret",
-    routeMap: {},
-    automationWebhookUrl: null,
-    cursorBotUsername: "agentpol-bot",
-    plugins: {
-      host: { plugin: "gitlab", settings: {} },
-      sinks: [{ plugin: "acp", settings: { baseUrl: "https://rig.test", token: "t", agent: "a" } }],
-    },
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-  };
-  const store = {
-    get: (id: string) => (id === "p1" ? project : null),
-    getByRemoteProjectId: (id: string) => (id === "291" ? project : null),
-  } as never;
   const app = new Hono();
   app.route(
     "/v1",
@@ -66,29 +67,6 @@ test("submit fans out to an ACP sink and starts a turn", async () => {
 
 test("an mcp-audience token is rejected by review routes", async () => {
   const reviewStore = new ReviewStore(":memory:");
-  const project = {
-    id: "p1",
-    provider: "gitlab",
-    remoteUrl: "https://gitlab.example.com",
-    remoteProjectId: "291",
-    projectPath: "group/site",
-    accessToken: "",
-    allowedOrigins: [],
-    reviewSecret: "secret",
-    routeMap: {},
-    automationWebhookUrl: null,
-    cursorBotUsername: "agentpol-bot",
-    plugins: {
-      host: { plugin: "gitlab", settings: {} },
-      sinks: [{ plugin: "acp", settings: { baseUrl: "https://rig.test", token: "t", agent: "a" } }],
-    },
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-  };
-  const store = {
-    get: (id: string) => (id === "p1" ? project : null),
-    getByRemoteProjectId: (id: string) => (id === "291" ? project : null),
-  } as never;
   const app = new Hono();
   app.route("/v1", createReviewRoutes(store, reviewStore, {}));
 

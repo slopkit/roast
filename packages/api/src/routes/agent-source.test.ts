@@ -11,7 +11,6 @@ class FakeSocket {
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
   onmessage: ((ev: { data: string }) => void) | null = null;
-  closed = false;
   constructor(url: string) {
     this.url = url;
     FakeSocket.instances.push(this);
@@ -19,9 +18,7 @@ class FakeSocket {
   send(data: string) {
     this.sent.push(data);
   }
-  close() {
-    this.closed = true;
-  }
+  close() {}
 }
 
 function fakeTimers() {

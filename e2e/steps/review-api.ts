@@ -264,8 +264,6 @@ After(async (ctx) => {
   }
 });
 
-// --- Scenario setup -------------------------------------------------------
-
 Given("an admin account exists", async (ctx) => {
   await signUpAdmin(ctx);
 });
@@ -333,8 +331,6 @@ Given("a site that allows only the origin {string}", async (ctx, origin: string)
   ctx.state.siteOrigin = origin;
   ctx.state.siteToken = (created.body as { siteToken?: string }).siteToken;
 });
-
-// --- Origin policy requests ----------------------------------------------
 
 When("a browser at {string} reads the threads of that site", async (ctx, origin: string) => {
   const siteId = ctx.state.siteId as string | undefined;
@@ -423,8 +419,6 @@ When("a client without an Origin header lists reviews with that project's token"
   });
 });
 
-// --- Change request listing requests -------------------------------------
-
 When(
   "the merge request list is requested with the token for change request {string}",
   async (ctx, mr: string) => {
@@ -512,8 +506,6 @@ When(
   },
 );
 
-// --- Admin and viewer cookie requests ------------------------------------
-
 When("the admin signs in", async (ctx) => {
   const admin = await signUpAdmin(ctx);
   const response = await send(ctx, "/admin/api/login", {
@@ -586,8 +578,6 @@ When("a viewer signs in through the site login", async (ctx) => {
     throw new Error(`Viewer sign-in failed: ${describe(login)}`);
   }
 });
-
-// --- Assertions ----------------------------------------------------------
 
 Then("the server accepts the request with status {int}", (ctx, status: number) => {
   const response = lastResponse(ctx);

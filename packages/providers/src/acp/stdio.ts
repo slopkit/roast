@@ -142,9 +142,6 @@ export class StdioAcpClient implements AcpClient {
   }
 
   private request(session: Session, method: string, params: unknown): Promise<unknown> {
-    if (session.closed || session.child.stdin.writable === false) {
-      return Promise.reject(new Error("ACP process is not running"));
-    }
     const id = session.nextId++;
     const timeoutMs = this.options.requestTimeoutMs ?? 120_000;
     return new Promise((resolve, reject) => {

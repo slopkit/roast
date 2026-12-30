@@ -29,9 +29,6 @@ use rusqlite::{Connection, OptionalExtension};
 
 use crate::crypto::{random_token, token_hash};
 use crate::db::now_ms;
-use crate::projects::{self, Project};
-
-pub const CONSENT_COOKIE: &str = "sr_admin_session";
 
 /// A recorded token claim set.
 #[derive(Clone, Debug, PartialEq)]
@@ -42,12 +39,6 @@ pub struct TokenClaims {
     pub scope: String,
     pub audience: String,
     pub expires_at: i64,
-}
-
-impl TokenClaims {
-    pub fn project_id(&self) -> Option<&str> {
-        self.project_id.as_deref()
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -509,11 +500,6 @@ impl OAuthState {
         );
     }
 
-    pub fn project_for_client(&self, client_id: &str) -> Option<Project> {
-        let project_id = self.get_client(client_id)?.project_id?;
-        projects::get(&self.conn(), &project_id, &self.encryption_key)
-    }
-
     fn load_stored(&self, client_id: &str) -> Option<StoredClient> {
         let record = self.get_client(client_id)?;
         Some(StoredClient {
@@ -923,16 +909,7 @@ mod tests {
     use super::*;
 
     fn state() -> OAuthState {
-        let conn = crate::db::open_memory().unwrap();
-        OAuthState::new(
-            Arc::new(Mutex::new(conn)),
-            "test-key".into(),
-            "https://roast.example".into(),
-            Duration::from_secs(3600),
-            Duration::from_secs(86_400),
-            Duration::from_secs(600),
-            Duration::from_secs(60),
-        )
+        state_with_code_ttl(60_000)
     }
 
     fn state_with_code_ttl(ms: u64) -> OAuthState {

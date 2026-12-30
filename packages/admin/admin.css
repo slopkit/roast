@@ -2,9 +2,7 @@
 
 :root {
   --vk-font-display: 'Bricolage Grotesque', var(--vk-font-family);
-  --brand-primary: #6366f1;
   --roast-primary: #ea580c;
-  --roast-secondary: #c2410c;
   --page-bg: #0a0c10;
   --text: #e8e8ec;
   --text-muted: #8b92a0;
@@ -564,10 +562,6 @@ a:hover {
 
 #project-form vk-callout {
   margin-top: 0.25rem;
-}
-
-#project-form .secret-box {
-  margin-top: 1rem;
 }
 
 .secret-box {

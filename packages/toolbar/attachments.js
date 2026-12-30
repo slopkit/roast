@@ -65,12 +65,11 @@ export function deliverAttachment(chat, attachment) {
  * Wire a chat element's pick/shot requests to the host picker. Returns a
  * disposer that also tears down the document-level picker listeners.
  */
-export function wireAttachmentPicker(chat, { filter } = {}) {
+export function wireAttachmentPicker(chat) {
   const picker = createPicker({
     onPick(element) {
       deliverAttachment(chat, captureElement(element));
     },
-    filter,
   });
   const region = createRegionPicker({
     onRegion(rect) {

@@ -37,7 +37,7 @@ function sessionFor(userId: string) {
 }
 
 async function seedSite(fixture: Fixture, ownerId: string) {
-  const site = fixture.store.createSite(
+  fixture.store.createSite(
     {
       id: "quickpage",
       allowedOrigins: [],
@@ -46,12 +46,11 @@ async function seedSite(fixture: Fixture, ownerId: string) {
     },
     ownerId,
   );
-  const user = await fixture.userStore.create({
+  await fixture.userStore.create({
     email: `${ownerId}@example.com`,
     name: ownerId,
     password: "password123",
   });
-  return { site, user };
 }
 
 function invitationTokenFromUrl(url: string): string {

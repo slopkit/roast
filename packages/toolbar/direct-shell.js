@@ -338,8 +338,7 @@ export function bootstrapDirectShell(targetOrOptions = {}, maybeOptions = {}) {
       chat.addEventListener("stop", () => {
         void acp.cancel().catch(() => {});
       });
-      chat.addEventListener("cancel", (event) => {
-        void event;
+      chat.addEventListener("cancel", () => {
         void acp.cancel().catch(() => {});
       });
       // Left/right layouts need room for a chat column plus a side pane; grow
@@ -358,10 +357,7 @@ export function bootstrapDirectShell(targetOrOptions = {}, maybeOptions = {}) {
       };
       chat.addEventListener("layout", (event) => syncDockWidth(event.detail?.side));
       syncDockWidth(chat.layout);
-      unwireAttachments = wireAttachmentPicker(chat, {
-        filter: (el) =>
-          !el.closest("#slopkit-roast-root, #slopkit-roast-pins, vk-dock, vk-popover, .sr-mode-bar"),
-      });
+      unwireAttachments = wireAttachmentPicker(chat);
     };
 
     remount();

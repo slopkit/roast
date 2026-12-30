@@ -33,13 +33,4 @@ anyhow = "1"
 
 [dev-dependencies]
 tempfile = "3"
-axum = { version = "0.8", features = ["macros", "json", "form", "query"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
 tower = { version = "0.5", features = ["util"] }
-serde_json = "1"
-rusqlite = { version = "0.32", features = ["bundled"] }
-base64 = "0.22"
-sha2 = "0.10"
-url = "2"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
-oxide-auth = "0.6"

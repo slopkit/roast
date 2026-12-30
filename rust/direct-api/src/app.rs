@@ -249,10 +249,9 @@ async fn consent_page(
     let Some((client_id, query, _status, csrf)) = consent else {
         return error(StatusCode::NOT_FOUND, "consent request expired");
     };
-    let Some(user) = admin_user(&state, &headers) else {
+    if admin_user(&state, &headers).is_none() {
         return login_page(&state, &format!("/oauth/consent/{id}"));
-    };
-    let _ = user;
+    }
     let client = state.oauth.lock().expect("oauth").get_client(&client_id);
     let name = client
         .as_ref()
@@ -344,7 +343,7 @@ async fn consent_submit(
         .as_ref()
         .map(|client| client.name.clone())
         .unwrap_or_else(|| "dashboard".to_string());
-    let project_id = bind_project(&state, &name, &client_id, &origin, redirect_uri.as_deref());
+    let project_id = bind_project(&state, &name, &origin, redirect_uri.as_deref());
     let Some(project_id) = project_id else {
         return error(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -601,10 +600,9 @@ fn admin_user(state: &Arc<AppState>, headers: &HeaderMap) -> Option<String> {
 }
 
 async fn admin_list_clients(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    let Some(user) = admin_user(&state, &headers) else {
+    if admin_user(&state, &headers).is_none() {
         return error(StatusCode::UNAUTHORIZED, "admin session required");
-    };
-    let _ = user;
+    }
     let clients = state.oauth.lock().expect("oauth").list_clients();
     let list: Vec<_> = clients
         .iter()
@@ -651,7 +649,6 @@ async fn admin_approve(
         bind_project(
             &state,
             &client.name,
-            &client.id,
             &origin,
             client.redirect_uris.first().map(String::as_str),
         )
@@ -734,7 +731,6 @@ async fn admin_rotate_secret(
 fn bind_project(
     state: &Arc<AppState>,
     name: &str,
-    _client_id: &str,
     origin: &str,
     remote_url: Option<&str>,
 ) -> Option<String> {
