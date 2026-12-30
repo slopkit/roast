@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
+import { closeStoreDatabase, openStoreDatabase } from "./sqlite-store.ts";
 import { generateProjectId } from "./crypto.ts";
 import type { MemberRole } from "./members.ts";
 import type { ProjectMembers } from "./members.ts";
@@ -44,8 +45,7 @@ export class Invitations {
 
   constructor(databasePath: string, members: ProjectMembers) {
     this.members = members;
-    this.db = new DatabaseSync(databasePath);
-    this.db.exec("PRAGMA journal_mode = WAL");
+    this.db = openStoreDatabase(databasePath);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS invitations (
         id TEXT PRIMARY KEY,
@@ -61,10 +61,7 @@ export class Invitations {
   }
 
   close() {
-    try {
-      this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-    } catch {}
-    this.db.close();
+    closeStoreDatabase(this.db);
   }
 
   createInvitation(

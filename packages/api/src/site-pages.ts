@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
+import { closeStoreDatabase, openStoreDatabase } from "./sqlite-store.ts";
 
 /**
  * A page registration links a published page to the agent session that created
@@ -81,8 +82,7 @@ export class SitePages {
   private readonly db: DatabaseSync;
 
   constructor(databasePath: string) {
-    this.db = new DatabaseSync(databasePath);
-    this.db.exec("PRAGMA journal_mode = WAL");
+    this.db = openStoreDatabase(databasePath);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS site_pages (
         site_id TEXT NOT NULL,
@@ -98,10 +98,7 @@ export class SitePages {
   }
 
   close() {
-    try {
-      this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-    } catch {}
-    this.db.close();
+    closeStoreDatabase(this.db);
   }
 
   /**
