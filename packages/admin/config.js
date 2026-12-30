@@ -1,4 +1,4 @@
-import { api } from "./shared.js?v=7";
+import { api } from "./shared.js?v=8";
 
 const config = {
   defaultGitlabUrl: "https://gitlab.com",
