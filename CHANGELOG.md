@@ -33,8 +33,13 @@ All notable changes to this project are documented here. The format follows [Kee
 - On a narrow screen the open panel covered the page in comment mode. It now closes while you pick an element and opens again after you save.
 - Fixed `/admin/` failing to boot with "The specifier `@slopkit/vk-all.js` was a bare specifier, but was not remapped to anything"; the page now loads the SlopKit UI kit from an absolute URL built from the UI kit base.
 
+- A new access token for a project is checked before it is saved. Before, a refused token replaced the working one.
+- A message to the review agent that the server refuses shows an error in the chat. Before, the chat kept waiting and held back every later message.
+
 ### Security
 
+- A submitted comment changes only an earlier version of itself. When its id already belongs to a comment of another review or of the agent, it is stored under a new id.
+- Revoking a client in the direct-agent service answers with an error when its tokens could not be deleted, instead of reporting success.
 - Failed sign-ins at `/viewer/login` count towards the same limit as the admin sign-in: 5 per account and per address in 15 minutes. Before, passwords could be guessed there without end.
 - Behind a CDN, the limits on failed admin sign-ins and sign-ups count each visitor's own address when `CLIENT_ADDRESS_HEADER` names the header that holds it. On roast.slopkit.dev everybody shared one limit, so one person's wrong passwords could block email sign-in for all.
 - **Sign in with GitLab** always uses the server's `DEFAULT_GITLAB_URL`. Before, a link could name any other server, which could then sign in as any existing account.

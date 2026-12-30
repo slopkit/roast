@@ -1,3 +1,4 @@
+import { wireAgentActions } from "./agent-actions.js";
 import { createApiClient } from "./api.js";
 import { bootstrapDirectShell, readDirectConfig } from "./direct-shell.js";
 import { wireAttachmentPicker } from "./attachments.js";
@@ -397,21 +398,9 @@ export async function bootstrapReviewShell(script) {
           url: `${apiUrlToWs(config.apiUrl)}/v1/reviews/${encodeURIComponent(reviewId)}/ws?projectId=${encodeURIComponent(config.projectId)}&t=${encodeURIComponent(config.token)}`,
         }),
       );
-      chat.addEventListener("prompt", (ev) => {
-        const text = String(ev.detail?.text ?? "").trim();
-        if (!text) return;
-        void fetch(`${config.apiUrl.replace(/\/$/, "")}/v1/reviews/${encodeURIComponent(reviewId)}/prompt`, {
-          method: "POST",
-          headers: { authorization: `Bearer ${config.token}`, "content-type": "application/json" },
-          body: JSON.stringify({ projectId: config.projectId, text }),
-        }).catch(() => {});
-      });
-      chat.addEventListener("stop", () => {
-        void fetch(`${config.apiUrl.replace(/\/$/, "")}/v1/reviews/${encodeURIComponent(reviewId)}/cancel`, {
-          method: "POST",
-          headers: { authorization: `Bearer ${config.token}`, "content-type": "application/json" },
-          body: JSON.stringify({ projectId: config.projectId }),
-        }).catch(() => {});
+      wireAgentActions(chat, {
+        prompt: (text) => api.promptAgent(reviewId, text),
+        cancel: () => api.cancelAgent(reviewId),
       });
       unwireAgentAttachments = wireAttachmentPicker(chat, {
         filter: (el) =>

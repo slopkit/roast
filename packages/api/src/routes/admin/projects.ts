@@ -392,28 +392,30 @@ export function createProjectHandlers(deps: ProjectHandlerDeps) {
       if (allowedOrigins instanceof Error) {
         return jsonResponse({ error: allowedOrigins.message }, 400);
       }
-      const onPile = store.get(id, userId)?.provider === "pile";
-      const updated = store.update(
-        id,
-        {
-          remoteUrl:
-            body.remoteUrl && !onPile ? normalizeGitLabUrl(String(body.remoteUrl)) : undefined,
-          remoteProjectId: body.remoteProjectId ? String(body.remoteProjectId) : undefined,
-          projectPath: body.projectPath ? String(body.projectPath) : undefined,
-          accessToken: body.accessToken ? String(body.accessToken) : undefined,
-          allowedOrigins,
-        },
-        userId,
-      );
-
-      if (!updated) {
+      const project = store.get(id, userId);
+      if (!project) {
         return jsonResponse({ error: "Project not found" }, 404);
       }
+      const changes = {
+        ...(body.remoteUrl && project.provider !== "pile"
+          ? { remoteUrl: normalizeGitLabUrl(String(body.remoteUrl)) }
+          : {}),
+        ...(body.remoteProjectId ? { remoteProjectId: String(body.remoteProjectId) } : {}),
+        ...(body.projectPath ? { projectPath: String(body.projectPath) } : {}),
+        ...(body.accessToken ? { accessToken: String(body.accessToken) } : {}),
+        ...(allowedOrigins ? { allowedOrigins } : {}),
+      };
 
-      const provider = createProvider(updated);
+      // Checked before it is saved, so a refused token does not replace a working one.
+      const provider = createProvider({ ...project, ...changes });
       const validation = await provider.validateCredentials();
       if (!validation.ok) {
         return jsonResponse({ error: validation.error || "Invalid credentials" }, 400);
+      }
+
+      const updated = store.update(id, changes, userId);
+      if (!updated) {
+        return jsonResponse({ error: "Project not found" }, 404);
       }
 
       return jsonResponse({

@@ -40,6 +40,21 @@ test("submitted comments and drafts are separated by status and session", () => 
   assert.equal(s.listDraftComments("p1", "42", "rs-1").length, 0);
 });
 
+test("a comment does not take over the id of an agent's reply in the same review", () => {
+  const s = store();
+  const review = s.upsertReview({ projectId: "p1", changeRequestId: "42" });
+  const [reply] = s.addComments(review.id, [
+    { pagePath: "/", selector: "h1", body: "done", authorRole: "agent" },
+  ]);
+  const [added] = s.addComments(review.id, [
+    { id: reply.id, pagePath: "/", selector: "h1", body: "not done" },
+  ]);
+  assert.notEqual(added.id, reply.id);
+  assert.equal(added.body, "not done");
+  assert.equal(s.getComment(reply.id)?.body, "done");
+  assert.equal(s.getComment(reply.id)?.authorRole, "agent");
+});
+
 test("comment status transitions and events persist", () => {
   const s = store();
   const review = s.upsertReview({ projectId: "p1", changeRequestId: "42" });

@@ -287,9 +287,7 @@ impl OAuthState {
     }
 
     pub fn revoke_client_tokens(&self, client_id: &str) -> rusqlite::Result<()> {
-        let conn = self.conn();
-        delete_client_tokens(&conn, client_id);
-        Ok(())
+        delete_client_tokens(&self.conn(), client_id)
     }
 
     // ---- consent --------------------------------------------------------
@@ -387,7 +385,7 @@ impl OAuthState {
         if consumed != 0 {
             // Reuse detection: a consumed refresh token was replayed. Revoke
             // every token for the client so the blast radius is consistent.
-            delete_client_tokens(&conn, &grant.client_id);
+            let _ = delete_client_tokens(&conn, &grant.client_id);
             return Err(());
         }
         if expires_at <= now_ms() {
@@ -481,7 +479,7 @@ impl OAuthState {
         if consumed != 0 {
             // Reuse detection: revoke every token for the client, matching the
             // other reuse path.
-            delete_client_tokens(&conn, &claims.client_id);
+            let _ = delete_client_tokens(&conn, &claims.client_id);
             return None;
         }
         if claims.expires_at <= now_ms() {
@@ -901,15 +899,17 @@ fn insert_refresh_token(
     Ok(())
 }
 
-fn delete_client_tokens(conn: &Connection, client_id: &str) {
-    let _ = conn.execute(
+fn delete_client_tokens(conn: &Connection, client_id: &str) -> rusqlite::Result<()> {
+    let access = conn.execute(
         "DELETE FROM oauth_access_tokens WHERE client_id = ?",
         [client_id],
     );
-    let _ = conn.execute(
+    // Also when the first one failed: fewer working tokens are left.
+    conn.execute(
         "DELETE FROM oauth_refresh_tokens WHERE client_id = ?",
         [client_id],
-    );
+    )?;
+    access.map(|_| ())
 }
 
 /// Scope used by dashboard clients. Roast's AS is OAuth 2.0 only: it issues

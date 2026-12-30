@@ -151,6 +151,43 @@ test("submit is idempotent for a repeated comment id", async () => {
   assert.equal(reviewStore.listComments(firstBody.review.id).length, 1);
 });
 
+test("submit keeps a comment that already holds the id in another review", async () => {
+  const reviewStore = new ReviewStore(":memory:");
+  const other = reviewStore.upsertReview({ projectId: "p2", changeRequestId: "7" });
+  reviewStore.addComments(other.id, [
+    { id: "c1", pagePath: "/", selector: "h1", body: "theirs", authorName: "Ada" },
+  ]);
+  const app = new Hono();
+  app.route(
+    "/v1",
+    createReviewRoutes(fakeStore(), reviewStore, {
+      resolvePlugins: () => ({ sinks: [] }),
+    }),
+  );
+
+  const token = issueChangeRequestToken("secret", "291", "42");
+  const response = await app.request("/v1/submit", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      meta: { projectId: "291", mrIid: "42" },
+      comments: [{ id: "c1", pagePath: "/", selector: "h2", comment: "mine" }],
+    }),
+  });
+
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as { review: { id: string } };
+  const kept = reviewStore.getComment("c1");
+  assert.equal(kept?.body, "theirs");
+  assert.equal(kept?.authorName, "Ada");
+  assert.equal(kept?.projectId, "p2");
+  assert.equal(kept?.reviewId, other.id);
+  assert.deepEqual(
+    reviewStore.listComments(body.review.id).map((comment) => comment.body),
+    ["mine"],
+  );
+});
+
 test("status merges synced external items into review items", async () => {
   const reviewStore = new ReviewStore(":memory:");
   const app = new Hono();
