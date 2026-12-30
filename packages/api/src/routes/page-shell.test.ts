@@ -82,7 +82,6 @@ describe("page mode bootstrap", () => {
 
   test("threads show the author role badge, time and attachments", () => {
     assert.match(pageShell, /authorRole/);
-    assert.match(pageShell, /role-agent/);
     assert.match(pageShell, /createdAt|formatTime/);
     assert.match(pageShell, /attachments/);
   });

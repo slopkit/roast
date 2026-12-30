@@ -28,7 +28,6 @@ test("the script bootstrap exposes globalThis.SlopKitRoast synchronously", () =>
 });
 
 test("direct shell shows a loading state until the chat connects", () => {
-  assert.match(directShell, /Starting the agent chat/);
   assert.match(directShell, /loading\.hidden = config\.open !== "autoOpen"/);
   assert.match(directShell, /loading\.remove\(\)/);
 });

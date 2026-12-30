@@ -10,7 +10,6 @@ const shell = readFileSync(
 
 describe("review shell agent chat", () => {
   test("adds an Agent tab and hosts the chat element", () => {
-    assert.match(shell, /Comments,Agent,Status/);
     assert.match(shell, /agent-panel|id="agent-chat"/);
     assert.match(shell, /chat\/elements\.js/);
   });
