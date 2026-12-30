@@ -1,5 +1,5 @@
 import type { Context, Env } from "hono";
-import { getCookie } from "hono/cookie";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import {
   clearAdminSessionCookie,
   createAdminSession,
@@ -7,6 +7,7 @@ import {
   sessionUserIdFromContext,
   setAdminSessionCookie,
   SESSION_COOKIE,
+  sessionCookieOptions,
 } from "../../admin-auth.ts";
 import type { ProjectStore } from "../../projects.ts";
 import { jsonResponse } from "../../review-auth.ts";
@@ -29,6 +30,8 @@ import {
   exchangeGitLabOAuthCode,
   fetchGitLabUser,
   isGitLabOAuthConfigured,
+  OAUTH_STATE_TTL_MS,
+  oauthBindingCookieName,
   peekPendingOAuthToken,
   storePendingOAuthToken,
 } from "../../gitlab-oauth.ts";
@@ -121,6 +124,19 @@ function gitlabOAuthRedirectUri(c: Context): string {
   return `${requestOrigin(c)}${gitlabOAuthCallbackPath()}`;
 }
 
+/** Same Secure rule as the session cookie; sent only to the OAuth routes. */
+function oauthBindingCookieOptions() {
+  return { ...sessionCookieOptions(), path: "/admin/api/gitlab/oauth" };
+}
+
+/** Hand the starting browser the value the callback must see again for this state. */
+function setOAuthBinding(c: Context, state: string, binding: string) {
+  setCookie(c, oauthBindingCookieName(state), binding, {
+    ...oauthBindingCookieOptions(),
+    maxAge: OAUTH_STATE_TTL_MS / 1000,
+  });
+}
+
 /**
  * Only internal invite and viewer paths may be used as a post-OAuth return
  * target, so a crafted `returnTo` cannot turn the callback into an open
@@ -175,7 +191,8 @@ export function createAuthHandlers(deps: AuthHandlerDeps) {
       // The host decides whose session this becomes, so it is never the caller's
       // choice: any other server could claim any email address.
       const returnTo = sanitizeReturnTo(String(c.req.query("returnTo") || ""));
-      const state = createOAuthState("", "auth", returnTo ?? undefined);
+      const { state, binding } = createOAuthState("", "auth", returnTo ?? undefined);
+      setOAuthBinding(c, state, binding);
       const redirectUri = gitlabOAuthRedirectUri(c);
       const authorizeUrl = buildGitLabAuthorizeUrl(redirectUri, state);
       return styledOAuthRedirect(
@@ -361,6 +378,11 @@ export function createAuthHandlers(deps: AuthHandlerDeps) {
       const state = String(c.req.query("state") || "");
       const oauthError = String(c.req.query("error") || "");
 
+      // The flow's cookie is for this one callback, whatever its outcome.
+      const bindingCookie = oauthBindingCookieName(state);
+      const binding = getCookie(c, bindingCookie);
+      deleteCookie(c, bindingCookie, oauthBindingCookieOptions());
+
       if (oauthError) {
         const description = encodeURIComponent(String(c.req.query("error_description") || oauthError));
         return adminRedirect(c, `/admin/?gitlab_auth=error&message=${description}`);
@@ -370,9 +392,15 @@ export function createAuthHandlers(deps: AuthHandlerDeps) {
         return adminRedirect(c, "/admin/?gitlab_auth=error&message=Missing+OAuth+code+or+state");
       }
 
-      const oauthState = consumeOAuthState(state);
+      const oauthState = consumeOAuthState(state, binding);
       if (!oauthState) {
         return adminRedirect(c, "/admin/?gitlab_auth=error&message=Invalid+or+expired+OAuth+state");
+      }
+      if (oauthState.purpose === "connect" && sessionUserIdFromContext(c) !== oauthState.userId) {
+        return adminRedirect(
+          c,
+          "/admin/?gitlab_oauth=error&message=Sign+in+as+the+admin+who+started+the+connection",
+        );
       }
 
       const redirectUri = gitlabOAuthRedirectUri(c);
@@ -418,7 +446,8 @@ export function createAuthHandlers(deps: AuthHandlerDeps) {
         return jsonResponse({ error: "Unauthorized" }, 401);
       }
 
-      const state = createOAuthState(userId);
+      const { state, binding } = createOAuthState(userId);
+      setOAuthBinding(c, state, binding);
       const redirectUri = gitlabOAuthRedirectUri(c);
       const authorizeUrl = buildGitLabAuthorizeUrl(redirectUri, state);
       return styledOAuthRedirect(

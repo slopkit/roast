@@ -1,5 +1,6 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { normalizeGitLabUrl } from "@slopkit/roast-providers";
+import { constantTimeEqual } from "./crypto.ts";
 
 export type OAuthPurpose = "connect" | "auth";
 
@@ -7,6 +8,8 @@ export interface OAuthState {
   purpose: OAuthPurpose;
   userId: string;
   returnTo?: string;
+  /** Random value the browser that started the flow holds in a cookie. */
+  binding: string;
   expiresAt: number;
 }
 
@@ -15,6 +18,8 @@ interface PendingOAuthToken {
   remoteUrl: string;
   expiresAt: number;
 }
+
+export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
 const oauthStates = new Map<string, OAuthState>();
 const pendingTokens = new Map<string, PendingOAuthToken>();
@@ -71,25 +76,38 @@ export function formatGitLabOAuthStartupLog(origin: string): string {
   return `GitLab OAuth: disabled — set ${missing} to enable Connect with GitLab`;
 }
 
+/**
+ * Name of the cookie that ties one flow's `state` to the browser that started
+ * it. Each flow has its own, so flows open in two tabs do not replace each
+ * other; the name is a hash so a callback's `state` can never make it invalid.
+ */
+export function oauthBindingCookieName(state: string): string {
+  return `sr_gitlab_oauth_${createHash("sha256").update(state).digest("base64url").slice(0, 16)}`;
+}
+
+/** The caller sets `binding` in a cookie named for `state` and hands both to the callback. */
 export function createOAuthState(
   userId: string,
   purpose: OAuthPurpose = "connect",
   returnTo?: string,
-): string {
+): { state: string; binding: string } {
   const state = randomBytes(24).toString("base64url");
+  const binding = randomBytes(24).toString("base64url");
   oauthStates.set(state, {
     purpose,
     userId,
     returnTo,
-    expiresAt: Date.now() + 10 * 60 * 1000,
+    binding,
+    expiresAt: Date.now() + OAUTH_STATE_TTL_MS,
   });
-  return state;
+  return { state, binding };
 }
 
-export function consumeOAuthState(state: string): OAuthState | null {
+/** A state works once, and only with the `binding` its starting browser was given. */
+export function consumeOAuthState(state: string, binding: string | undefined): OAuthState | null {
   const entry = oauthStates.get(state);
   oauthStates.delete(state);
-  if (!entry || entry.expiresAt < Date.now()) {
+  if (!entry || entry.expiresAt < Date.now() || !binding || !constantTimeEqual(entry.binding, binding)) {
     return null;
   }
   return entry;

@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAdminRoutes } from "./admin.ts";
-import { createAdminSession, SESSION_COOKIE } from "../admin-auth.ts";
+import { configureAdminCookie, createAdminSession, SESSION_COOKIE } from "../admin-auth.ts";
 import { Invitations } from "../invitations.ts";
 import { ProjectMembers } from "../members.ts";
 import { ProjectStore } from "../projects.ts";
@@ -40,6 +40,40 @@ function sessionHeaders(userId: string): Record<string, string> {
   return { Cookie: `${SESSION_COOKIE}=${session}` };
 }
 
+/** Start a GitLab flow the way a browser does: read the state off the page and keep the cookies. */
+async function startOAuthFlow(
+  app: ReturnType<typeof makeApp>["app"],
+  path: string,
+  headers: Record<string, string> = {},
+) {
+  const response = await app.request(path, { headers });
+  const page = await response.text();
+  const authorizeUrl = new URL(
+    JSON.parse(/location\.replace\(("[^"]+")\)/.exec(page)?.[1] ?? '""') as string,
+  );
+  const setCookies = response.headers.getSetCookie();
+  return {
+    page,
+    setCookies,
+    state: authorizeUrl.searchParams.get("state") ?? "",
+    cookie: setCookies.map((value) => value.split(";")[0]).join("; "),
+  };
+}
+
+function oauthCallback(
+  app: ReturnType<typeof makeApp>["app"],
+  state: string,
+  ...cookies: string[]
+) {
+  return app.request(`/gitlab/oauth/callback?code=test-code&state=${encodeURIComponent(state)}`, {
+    headers: { Cookie: cookies.filter(Boolean).join("; ") },
+  });
+}
+
+function tokenCalls(stub: ReturnType<typeof installGitLabStub>, remoteUrl: string) {
+  return stub.calls.filter((call) => call.url === `${remoteUrl}/oauth/token`).length;
+}
+
 function postJson(
   app: ReturnType<typeof makeApp>["app"],
   path: string,
@@ -68,6 +102,12 @@ function installGitLabStub(remoteUrl: string, accessToken: string) {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
+    }
+    if (url === `${remoteUrl}/api/v4/user`) {
+      return new Response(
+        JSON.stringify({ email: "signin@example.com", name: "Sign In" }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
     }
     if (url.startsWith(`${remoteUrl}/api/v4/projects?`)) {
       return new Response(
@@ -455,18 +495,15 @@ test("GitLab OAuth connect, project listing, and creation keep the access token 
     const stub = installGitLabStub(remoteUrl, rawToken);
 
     try {
-      const start = await fixture.app.request("/gitlab/oauth/start", { headers });
-      assert.equal(start.status, 200);
-      const startHtml = await start.text();
-      assert.equal(startHtml.includes(rawToken), false);
-      const replaceMatch = /location\.replace\(("[^"]+")\)/.exec(startHtml);
-      assert.ok(replaceMatch);
-      const authorizeUrl = JSON.parse(replaceMatch[1]) as string;
-      const state = new URL(authorizeUrl).searchParams.get("state");
-      assert.ok(state);
+      const start = await startOAuthFlow(fixture.app, "/gitlab/oauth/start", headers);
+      assert.equal(start.page.includes(rawToken), false);
+      assert.ok(start.state);
 
-      const callback = await fixture.app.request(
-        `/gitlab/oauth/callback?code=test-code&state=${encodeURIComponent(state)}`,
+      const callback = await oauthCallback(
+        fixture.app,
+        start.state,
+        headers.Cookie,
+        start.cookie,
       );
       assert.equal(callback.status, 200);
       const callbackText = await callback.text();
@@ -538,25 +575,22 @@ test("GitLab OAuth connect sends the client secret only to the configured GitLab
     const stub = installGitLabStub(remoteUrl, "raw-oauth-token-host");
 
     try {
-      const start = await fixture.app.request(
+      const start = await startOAuthFlow(
+        fixture.app,
         `/gitlab/oauth/start?remoteUrl=${encodeURIComponent("https://evil.example")}`,
-        { headers },
+        headers,
       );
-      const page = await start.text();
       const authorizeUrl = new URL(
-        JSON.parse(/location\.replace\(("[^"]+")\)/.exec(page)?.[1] ?? '""') as string,
+        JSON.parse(/location\.replace\(("[^"]+")\)/.exec(start.page)?.[1] ?? '""') as string,
       );
-      const state = authorizeUrl.searchParams.get("state") ?? "";
-      await fixture.app.request(
-        `/gitlab/oauth/callback?code=test-code&state=${encodeURIComponent(state)}`,
-      );
+      await oauthCallback(fixture.app, start.state, headers.Cookie, start.cookie);
 
       const secretWentTo = stub.calls
         .filter((call) => call.body.includes("client-secret"))
         .map((call) => call.url);
       assert.deepEqual(secretWentTo, [`${remoteUrl}/oauth/token`]);
       assert.equal(authorizeUrl.origin, remoteUrl);
-      assert.ok(!page.includes("evil.example"));
+      assert.ok(!start.page.includes("evil.example"));
 
       const status = await fixture.app.request("/gitlab/oauth/token", { headers });
       assert.deepEqual(await status.json(), { ok: true, connected: true, remoteUrl });
@@ -849,6 +883,233 @@ test("GitLab sign-in always goes to the configured GitLab, whatever the request 
     } finally {
       if (previous === undefined) delete process.env.DEFAULT_GITLAB_URL;
       else process.env.DEFAULT_GITLAB_URL = previous;
+    }
+  });
+});
+
+async function twoAdmins(fixture: ReturnType<typeof makeApp>) {
+  const owner = await fixture.userStore.create({
+    email: "owner@example.com",
+    name: "Owner",
+    password: "password123",
+  });
+  const other = await fixture.userStore.create({
+    email: "other@example.com",
+    name: "Other",
+    password: "password123",
+  });
+  return { ownerHeaders: sessionHeaders(owner.id), otherHeaders: sessionHeaders(other.id) };
+}
+
+test("a GitLab connection started in one browser is refused when the callback arrives in another", async () => {
+  const remoteUrl = "https://gitlab.stub.test";
+  await withOAuthEnv(async () => {
+    const fixture = makeApp();
+    const { ownerHeaders, otherHeaders } = await twoAdmins(fixture);
+    const stub = installGitLabStub(remoteUrl, "raw-oauth-token-bound");
+
+    try {
+      // The owner starts the flow; the callback lands in a browser with its own admin session
+      // and without the cookie the start page set.
+      const start = await startOAuthFlow(fixture.app, "/gitlab/oauth/start", ownerHeaders);
+      const callback = await oauthCallback(fixture.app, start.state, otherHeaders.Cookie);
+      assert.equal(callback.status, 302);
+      assert.match(callback.headers.get("location") ?? "", /gitlab_auth=error/);
+      assert.equal(tokenCalls(stub, remoteUrl), 0);
+
+      for (const headers of [ownerHeaders, otherHeaders]) {
+        const status = await fixture.app.request("/gitlab/oauth/token", { headers });
+        assert.deepEqual(await status.json(), { ok: true, connected: false });
+      }
+    } finally {
+      stub.restore();
+    }
+  }, remoteUrl);
+});
+
+test("a GitLab connection is refused when a cookie from another flow or a made-up one comes with it", async () => {
+  const remoteUrl = "https://gitlab.stub.test";
+  await withOAuthEnv(async () => {
+    const fixture = makeApp();
+    const { ownerHeaders } = await twoAdmins(fixture);
+    const stub = installGitLabStub(remoteUrl, "raw-oauth-token-wrong-cookie");
+
+    try {
+      const first = await startOAuthFlow(fixture.app, "/gitlab/oauth/start", ownerHeaders);
+      const second = await startOAuthFlow(fixture.app, "/gitlab/oauth/start", ownerHeaders);
+      const [firstName] = first.cookie.split("=");
+      const [secondName] = second.cookie.split("=");
+      assert.notEqual(firstName, secondName);
+
+      // The cookie holds the right name but another flow's value.
+      const swapped = `${firstName}=${second.cookie.split("=")[1]}`;
+      const wrongValue = await oauthCallback(fixture.app, first.state, ownerHeaders.Cookie, swapped);
+      assert.match(wrongValue.headers.get("location") ?? "", /error/);
+      const madeUp = await oauthCallback(
+        fixture.app,
+        second.state,
+        ownerHeaders.Cookie,
+        `${secondName}=not-the-value`,
+      );
+      assert.match(madeUp.headers.get("location") ?? "", /error/);
+      // A state that could not be part of a cookie name is just an unknown state.
+      const odd = await oauthCallback(fixture.app, "not a state; x=y\r\n", ownerHeaders.Cookie);
+      assert.match(odd.headers.get("location") ?? "", /error/);
+      assert.equal(tokenCalls(stub, remoteUrl), 0);
+
+      const status = await fixture.app.request("/gitlab/oauth/token", { headers: ownerHeaders });
+      assert.deepEqual(await status.json(), { ok: true, connected: false });
+    } finally {
+      stub.restore();
+    }
+  }, remoteUrl);
+});
+
+test("a GitLab connection is refused when another admin is signed in at the callback", async () => {
+  const remoteUrl = "https://gitlab.stub.test";
+  await withOAuthEnv(async () => {
+    const fixture = makeApp();
+    const { ownerHeaders, otherHeaders } = await twoAdmins(fixture);
+    const stub = installGitLabStub(remoteUrl, "raw-oauth-token-switched");
+
+    try {
+      // Same browser, so the cookie is right, but it now holds another admin's session.
+      const start = await startOAuthFlow(fixture.app, "/gitlab/oauth/start", ownerHeaders);
+      const callback = await oauthCallback(fixture.app, start.state, otherHeaders.Cookie, start.cookie);
+      assert.equal(callback.status, 302);
+      assert.match(callback.headers.get("location") ?? "", /gitlab_oauth=error/);
+      assert.equal(tokenCalls(stub, remoteUrl), 0);
+
+      for (const headers of [ownerHeaders, otherHeaders]) {
+        const status = await fixture.app.request("/gitlab/oauth/token", { headers });
+        assert.deepEqual(await status.json(), { ok: true, connected: false });
+      }
+
+      // Signed out at the callback is refused as well.
+      const again = await startOAuthFlow(fixture.app, "/gitlab/oauth/start", ownerHeaders);
+      const signedOut = await oauthCallback(fixture.app, again.state, again.cookie);
+      assert.match(signedOut.headers.get("location") ?? "", /gitlab_oauth=error/);
+      assert.equal(tokenCalls(stub, remoteUrl), 0);
+    } finally {
+      stub.restore();
+    }
+  }, remoteUrl);
+});
+
+test("two GitLab flows open at once each finish with their own cookie, and the cookie is cleared after use", async () => {
+  const remoteUrl = "https://gitlab.stub.test";
+  await withOAuthEnv(async () => {
+    const fixture = makeApp();
+    const { ownerHeaders } = await twoAdmins(fixture);
+    const stub = installGitLabStub(remoteUrl, "raw-oauth-token-two-tabs");
+
+    try {
+      const first = await startOAuthFlow(fixture.app, "/gitlab/oauth/start", ownerHeaders);
+      const second = await startOAuthFlow(fixture.app, "/gitlab/oauth/start", ownerHeaders);
+      const jar = [ownerHeaders.Cookie, first.cookie, second.cookie];
+
+      // The second tab finishes first; the first tab's cookie is still there for it.
+      const secondDone = await oauthCallback(fixture.app, second.state, ...jar);
+      assert.equal(secondDone.status, 200);
+      assert.match(await secondDone.text(), /gitlab_oauth=connected/);
+      const cleared = secondDone.headers
+        .getSetCookie()
+        .find((value) => value.startsWith(`${second.cookie.split("=")[0]}=;`));
+      assert.ok(cleared, "the finished flow's cookie is deleted");
+      assert.match(cleared, /Max-Age=0/i);
+
+      const firstDone = await oauthCallback(fixture.app, first.state, ...jar);
+      assert.equal(firstDone.status, 200);
+      assert.match(await firstDone.text(), /gitlab_oauth=connected/);
+      assert.equal(tokenCalls(stub, remoteUrl), 2);
+
+      // A state works once, even with its cookie.
+      const replay = await oauthCallback(fixture.app, first.state, ...jar);
+      assert.equal(replay.status, 302);
+      assert.equal(tokenCalls(stub, remoteUrl), 2);
+    } finally {
+      stub.restore();
+    }
+  }, remoteUrl);
+});
+
+test("GitLab sign-in finishes only in the browser that started it", async () => {
+  const remoteUrl = "https://gitlab.stub.test";
+  await withOAuthEnv(async () => {
+    const fixture = makeApp();
+    await fixture.userStore.create({
+      email: "signin@example.com",
+      name: "Sign In",
+      password: "password123",
+    });
+    const stub = installGitLabStub(remoteUrl, "raw-oauth-token-signin");
+    const returnTo = "/viewer/login?site=quickpage&origin=https%3A%2F%2Fquickpage.example";
+
+    try {
+      // Another browser carries the link GitLab sends back; it has no cookie from the start page.
+      const start = await startOAuthFlow(
+        fixture.app,
+        `/gitlab/oauth/auth/start?returnTo=${encodeURIComponent(returnTo)}`,
+      );
+      const foreign = await oauthCallback(fixture.app, start.state);
+      assert.equal(foreign.status, 302);
+      assert.match(foreign.headers.get("location") ?? "", /gitlab_auth=error/);
+      assert.deepEqual(
+        foreign.headers.getSetCookie().filter((value) => value.startsWith(`${SESSION_COOKIE}=`)),
+        [],
+      );
+      assert.equal(tokenCalls(stub, remoteUrl), 0);
+
+      // The state was spent by that try, so the right browser starts again.
+      const again = await startOAuthFlow(
+        fixture.app,
+        `/gitlab/oauth/auth/start?returnTo=${encodeURIComponent(returnTo)}`,
+      );
+      const done = await oauthCallback(fixture.app, again.state, again.cookie);
+      assert.equal(done.status, 200);
+      const page = await done.text();
+      assert.match(page, /Signed in with GitLab/);
+      assert.ok(page.includes("/viewer/login?site=quickpage"));
+      const session = done.headers
+        .getSetCookie()
+        .find((value) => value.startsWith(`${SESSION_COOKIE}=`));
+      assert.ok(session);
+      const me = await fixture.app.request("/me", { headers: { Cookie: session.split(";")[0] } });
+      const body = (await me.json()) as { user: { email: string } | null };
+      assert.equal(body.user?.email, "signin@example.com");
+    } finally {
+      stub.restore();
+    }
+  }, remoteUrl);
+});
+
+test("the GitLab flow cookie is HttpOnly and Lax, and Secure only on an HTTPS public origin", async () => {
+  await withOAuthEnv(async () => {
+    const fixture = makeApp();
+    const { ownerHeaders } = await twoAdmins(fixture);
+    try {
+      for (const [publicOrigin, secure] of [
+        ["http://localhost:8787", false],
+        ["https://roast.example", true],
+      ] as const) {
+        configureAdminCookie({ publicOrigin });
+        for (const [path, headers] of [
+          ["/gitlab/oauth/start", ownerHeaders],
+          ["/gitlab/oauth/auth/start", {}],
+        ] as const) {
+          const start = await startOAuthFlow(fixture.app, path, headers);
+          assert.equal(start.setCookies.length, 1);
+          const [cookie] = start.setCookies;
+          assert.match(cookie, /^sr_gitlab_oauth_[\w-]+=[\w-]{20,};/);
+          assert.match(cookie, /(?:^|;\s*)HttpOnly(?:;|$)/i);
+          assert.match(cookie, /(?:^|;\s*)SameSite=Lax(?:;|$)/i);
+          assert.match(cookie, /(?:^|;\s*)Path=\/admin\/api\/gitlab\/oauth(?:;|$)/i);
+          assert.match(cookie, /(?:^|;\s*)Max-Age=600(?:;|$)/i);
+          assert.equal(/(?:^|;\s*)Secure(?:;|$)/i.test(cookie), secure, `${publicOrigin} ${path}`);
+        }
+      }
+    } finally {
+      configureAdminCookie({ publicOrigin: null });
     }
   });
 });
