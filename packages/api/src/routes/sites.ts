@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { Context } from "hono";
 import type { ProjectRecord } from "@slopkit/roast-providers";
 import type { ProjectMembers } from "../members.ts";
 import type { ProjectStore, SiteConfig, SiteRuntime } from "../projects.ts";
@@ -47,6 +48,17 @@ export function createSiteRoutes(
   function siteProject(siteId: string): ProjectRecord | null {
     const project = store.get(siteId);
     return project && project.kind === "site" ? project : null;
+  }
+
+  function requireSite(c: Context): ProjectRecord | Response {
+    const project = siteProject(c.req.param("siteId") ?? "");
+    return project ?? jsonResponse({ error: "Site not found" }, 404);
+  }
+
+  /** The viewer a bearer token names for this site, or null for any other token. */
+  function siteViewer(token: string, project: ProjectRecord): { uid: string } | null {
+    const viewer = verifyViewerToken(project.reviewSecret, token);
+    return viewer && viewer.site === project.id ? viewer : null;
   }
 
   /** The runtime a mention on `pagePath` should start a session on. */
@@ -121,16 +133,10 @@ export function createSiteRoutes(
   }
 
   app.get("/:siteId/me", (c) => {
-    const project = siteProject(c.req.param("siteId"));
-    if (!project) {
-      return jsonResponse({ error: "Site not found" }, 404);
-    }
-    const token = getBearerToken(c);
-    if (!token) {
-      return jsonResponse({ error: "Unauthorized" }, 401);
-    }
-    const viewer = verifyViewerToken(project.reviewSecret, token);
-    if (!viewer || viewer.site !== project.id) {
+    const project = requireSite(c);
+    if (project instanceof Response) return project;
+    const viewer = siteViewer(getBearerToken(c), project);
+    if (!viewer) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
     const user = userStore.getById(viewer.uid);
@@ -148,19 +154,15 @@ export function createSiteRoutes(
   });
 
   app.get("/:siteId/threads", (c) => {
-    const project = siteProject(c.req.param("siteId"));
-    if (!project) {
-      return jsonResponse({ error: "Site not found" }, 404);
-    }
+    const project = requireSite(c);
+    if (project instanceof Response) return project;
     const pagePath = c.req.query("path") || "/";
     return jsonResponse({ threads: reviewStore.listPageThreads(project.id, pagePath) });
   });
 
   app.post("/:siteId/pages", async (c) => {
-    const project = siteProject(c.req.param("siteId"));
-    if (!project) {
-      return jsonResponse({ error: "Site not found" }, 404);
-    }
+    const project = requireSite(c);
+    if (project instanceof Response) return project;
     const token = getBearerToken(c);
     if (!token || !store.verifySiteToken(project.id, token)) {
       return jsonResponse({ error: "Unauthorized" }, 401);
@@ -198,16 +200,10 @@ export function createSiteRoutes(
   });
 
   app.post("/:siteId/uploads", async (c) => {
-    const project = siteProject(c.req.param("siteId"));
-    if (!project) {
-      return jsonResponse({ error: "Site not found" }, 404);
-    }
-    const token = getBearerToken(c);
-    if (!token) {
-      return jsonResponse({ error: "Unauthorized" }, 401);
-    }
-    const viewer = verifyViewerToken(project.reviewSecret, token);
-    if (!viewer || viewer.site !== project.id) {
+    const project = requireSite(c);
+    if (project instanceof Response) return project;
+    const viewer = siteViewer(getBearerToken(c), project);
+    if (!viewer) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
     if (!isMemberRole(members.get(project.id, viewer.uid))) {
@@ -237,10 +233,8 @@ export function createSiteRoutes(
   });
 
   app.get("/:siteId/uploads/:id", (c) => {
-    const project = siteProject(c.req.param("siteId"));
-    if (!project) {
-      return jsonResponse({ error: "Site not found" }, 404);
-    }
+    const project = requireSite(c);
+    if (project instanceof Response) return project;
     const upload = deps.uploads.get(project.id, c.req.param("id"));
     if (!upload) {
       return jsonResponse({ error: "Not found" }, 404);
@@ -257,10 +251,8 @@ export function createSiteRoutes(
   });
 
   app.post("/:siteId/comments", async (c) => {
-    const project = siteProject(c.req.param("siteId"));
-    if (!project) {
-      return jsonResponse({ error: "Site not found" }, 404);
-    }
+    const project = requireSite(c);
+    if (project instanceof Response) return project;
 
     const body = await c.req.json<CommentBody>().catch(() => ({} as CommentBody));
     const pagePath = String(body.pagePath ?? "");
@@ -276,17 +268,9 @@ export function createSiteRoutes(
     const uploadIds = Array.isArray(body.uploadIds) ? body.uploadIds.map(String) : undefined;
 
     const token = getBearerToken(c);
-    if (!token) {
-      return jsonResponse({ error: "Unauthorized" }, 401);
-    }
-
-    const viewer = verifyViewerToken(project.reviewSecret, token);
+    const viewer = siteViewer(token, project);
     if (viewer) {
-      if (viewer.site !== project.id) {
-        return jsonResponse({ error: "Unauthorized" }, 401);
-      }
-      const role = members.get(project.id, viewer.uid);
-      if (!isMemberRole(role)) {
+      if (!isMemberRole(members.get(project.id, viewer.uid))) {
         return jsonResponse({ error: "Forbidden" }, 403);
       }
       const user = userStore.getById(viewer.uid);
@@ -343,23 +327,14 @@ export function createSiteRoutes(
   });
 
   app.post("/:siteId/threads/:threadId/resolve", async (c) => {
-    const project = siteProject(c.req.param("siteId"));
-    if (!project) {
-      return jsonResponse({ error: "Site not found" }, 404);
-    }
+    const project = requireSite(c);
+    if (project instanceof Response) return project;
     const threadId = c.req.param("threadId");
     const token = getBearerToken(c);
-    if (!token) {
-      return jsonResponse({ error: "Unauthorized" }, 401);
-    }
 
-    const viewer = verifyViewerToken(project.reviewSecret, token);
+    const viewer = siteViewer(token, project);
     if (viewer) {
-      if (viewer.site !== project.id) {
-        return jsonResponse({ error: "Unauthorized" }, 401);
-      }
-      const role = members.get(project.id, viewer.uid);
-      if (!isMemberRole(role)) {
+      if (!isMemberRole(members.get(project.id, viewer.uid))) {
         return jsonResponse({ error: "Forbidden" }, 403);
       }
       try {
@@ -386,20 +361,14 @@ export function createSiteRoutes(
   });
 
   app.post("/:siteId/threads/:threadId/reopen", async (c) => {
-    const project = siteProject(c.req.param("siteId"));
-    if (!project) {
-      return jsonResponse({ error: "Site not found" }, 404);
-    }
+    const project = requireSite(c);
+    if (project instanceof Response) return project;
     const threadId = c.req.param("threadId");
     const token = getBearerToken(c);
-    if (!token) {
-      return jsonResponse({ error: "Unauthorized" }, 401);
-    }
 
-    const viewer = verifyViewerToken(project.reviewSecret, token);
-    if (viewer && viewer.site === project.id) {
-      const role = members.get(project.id, viewer.uid);
-      if (!isMemberRole(role)) {
+    const viewer = siteViewer(token, project);
+    if (viewer) {
+      if (!isMemberRole(members.get(project.id, viewer.uid))) {
         return jsonResponse({ error: "Forbidden" }, 403);
       }
       try {
