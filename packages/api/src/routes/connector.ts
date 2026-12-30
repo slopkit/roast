@@ -1,18 +1,11 @@
-import { timingSafeEqual } from "node:crypto";
 import { CONNECTOR_PROTOCOL_VERSION } from "@slopkit/roast-providers";
+import { constantTimeEqual } from "../crypto.ts";
 import type { ProjectStore } from "../projects.ts";
 
 declare module "hono" {
   interface ContextVariableMap {
     connectorProjectId: string;
   }
-}
-
-export function constantTimeEqual(a: string, b: string): boolean {
-  const left = Buffer.from(a);
-  const right = Buffer.from(b);
-  if (left.length !== right.length) return false;
-  return timingSafeEqual(left, right);
 }
 
 export type ConnectorAuth =

@@ -34,8 +34,23 @@ function shell(name: string): EntryPoint {
   return { name: `${name} shell`, list, markup: shellFiles(list) };
 }
 
+/** The admin entry and every file reached through its static relative imports. */
+function adminFiles(path: string, seen = new Set<string>()): string[] {
+  seen.add(path);
+  const dir = path.slice(0, path.lastIndexOf("/") + 1);
+  for (const [, specifier] of read(path).matchAll(/(?:from\s+|import\s*\(\s*|import\s+)["'](\.[^"']+)["']/g)) {
+    const file = `${dir}${specifier.replace(/[?#].*$/, "")}`;
+    if (!seen.has(file)) adminFiles(file, seen);
+  }
+  return [...seen];
+}
+
 const entryPoints: EntryPoint[] = [
-  { name: "admin", list: "admin/admin.js", markup: ["admin/admin.js", "admin/index.html"] },
+  {
+    name: "admin",
+    list: "admin/admin.js",
+    markup: [...adminFiles("admin/admin.js"), "admin/index.html"],
+  },
   shell("review"),
   shell("page"),
   shell("direct"),

@@ -1,14 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+const adminDir = new URL("../../admin/", import.meta.url);
+
 function read(name: string): string {
-  return readFileSync(fileURLToPath(new URL(`../../admin/${name}`, import.meta.url)), "utf8");
+  return readFileSync(fileURLToPath(new URL(name, adminDir)), "utf8");
 }
 
 const page = read("index.html");
 const admin = read("admin.js");
+const scriptVersion = /<script type="module" src="admin\.js\?v=(\d+)"><\/script>/.exec(page)?.[1];
 
 // Actual import specifiers only: doc comments mention `@slopkit/vk-all.js` on
 // purpose, to explain why the page must not import it as a bare specifier.
@@ -34,6 +37,25 @@ test("the admin page publishes the kit base the script imports from", () => {
 
 test("the admin page versions its script so the loader change reaches browsers", () => {
   assert.match(page, /<script type="module" src="admin\.js\?v=\d+"><\/script>/);
+});
+
+// Each module import is static, so the page version is repeated on every one.
+// Drift would let a relative module bypass the bump and stay cached.
+test("every relative admin module import carries the page version", () => {
+  assert.ok(scriptVersion, "index.html must version admin.js with a numeric ?v=");
+  const modules = readdirSync(fileURLToPath(adminDir)).filter((name) => name.endsWith(".js"));
+  assert.ok(modules.includes("admin.js"), "the admin entry is missing");
+  let imports = 0;
+  for (const name of modules) {
+    const source = read(name);
+    for (const [, specifier] of source.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)["'](\.[^"']+)["']/g)) {
+      imports += 1;
+      const match = /^\.\/[\w.-]+\.js\?v=(\d+)$/.exec(specifier);
+      assert.ok(match, `${name} imports ${specifier} without a numeric ?v=`);
+      assert.equal(match[1], scriptVersion, `${name} imports ${specifier}, not admin.js?v=${scriptVersion}`);
+    }
+  }
+  assert.ok(imports > 0, "the admin entry should reach relative modules");
 });
 
 test("the admin page takes its fonts from the kit, not from Google", () => {

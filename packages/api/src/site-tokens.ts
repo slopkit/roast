@@ -1,4 +1,5 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
+import { constantTimeEqual } from "./crypto.ts";
 
 /**
  * Site tokens follow the same HMAC-SHA256 base64url scheme as the review
@@ -53,10 +54,7 @@ function verify<T>(token: string, secret: string): T | null {
     return null;
   }
   const expected = createHmac("sha256", secret).update(payloadPart).digest("base64url");
-  if (signature.length !== expected.length) {
-    return null;
-  }
-  if (!timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
+  if (!constantTimeEqual(signature, expected)) {
     return null;
   }
   try {
@@ -138,11 +136,5 @@ export function verifySiteToken(token: string, hash: string): boolean {
   if (!token || !hash) {
     return false;
   }
-  const candidate = hashToken(token);
-  const candidateBytes = Buffer.from(candidate);
-  const hashBytes = Buffer.from(hash);
-  if (candidateBytes.length !== hashBytes.length) {
-    return false;
-  }
-  return timingSafeEqual(candidateBytes, hashBytes);
+  return constantTimeEqual(hashToken(token), hash);
 }

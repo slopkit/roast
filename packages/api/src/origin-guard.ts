@@ -182,22 +182,3 @@ export function applyOriginPolicy(
   app.use("/v1/*", enforceOriginPolicy(store, options));
   app.use("/v1/*", originCors());
 }
-
-/** Backwards-compatible alias for the full `/v1/*` origin policy. */
-export function enforceProjectOrigin(store: ProjectStore, options: OriginPolicyOptions = {}) {
-  return enforceOriginPolicy(store, options);
-}
-
-/** Site-only guard kept for callers that mount site routes on their own. */
-export function enforceSiteOrigin(store: ProjectStore) {
-  return async (c: Context, next: Next) => {
-    const origin = c.req.header("Origin");
-    if (!origin) {
-      await next();
-      return;
-    }
-    const rejected = enforceSitePath(store, c, origin);
-    if (rejected) return rejected;
-    await next();
-  };
-}
