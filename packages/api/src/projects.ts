@@ -95,6 +95,11 @@ function mergeSecrets(
   return { ...ref, settings: { ...ref.settings, ...pluginSecrets } };
 }
 
+/** The plugin that serves a project unless its plugins say otherwise. */
+function hostPlugin(provider: ProviderKind): string {
+  return provider === "pile" ? "pile" : "gitlab";
+}
+
 export class ProjectStore {
   private readonly db: DatabaseSync;
 
@@ -191,24 +196,29 @@ export class ProjectStore {
   }
 
   private legacyPluginsFromInput(input: ProjectInput): ProjectPlugins {
+    const plugin = hostPlugin(input.provider);
     const base: PluginRef = {
-      plugin: "gitlab",
+      plugin,
       settings: {
         remoteUrl: input.remoteUrl.replace(/\/$/, ""),
         remoteProjectId: input.remoteProjectId,
         projectPath: input.projectPath,
-        cursorBotUsername: input.cursorBotUsername || "agentpol-bot",
-        automationWebhookUrl: input.automationWebhookUrl ?? "",
+        ...(plugin === "gitlab"
+          ? {
+              cursorBotUsername: input.cursorBotUsername || "agentpol-bot",
+              automationWebhookUrl: input.automationWebhookUrl ?? "",
+            }
+          : {}),
       },
     };
     return {
       host: base,
-      status: { plugin: "gitlab", settings: {} },
-      preview: { plugin: "gitlab", settings: {} },
-      files: { plugin: "gitlab", settings: {} },
-      stateSync: { plugin: "gitlab", settings: {} },
-      tokenIssuer: { plugin: "gitlab", settings: {} },
-      sinks: [{ plugin: "gitlab", settings: {} }],
+      status: { plugin, settings: {} },
+      preview: { plugin, settings: {} },
+      files: { plugin, settings: {} },
+      stateSync: { plugin, settings: {} },
+      tokenIssuer: { plugin, settings: {} },
+      sinks: [{ plugin, settings: {} }],
     };
   }
 
@@ -353,7 +363,9 @@ export class ProjectStore {
     const reviewSecret = generateReviewSecret();
     const plugins = input.plugins ?? this.legacyPluginsFromInput(input);
     const pluginSecrets = encryptSecret(
-      JSON.stringify(input.pluginSecrets ?? { gitlab: { accessToken: input.accessToken ?? "" } }),
+      JSON.stringify(
+        input.pluginSecrets ?? { [hostPlugin(input.provider)]: { accessToken: input.accessToken } },
+      ),
       this.encryptionKey,
     );
     const record: ProjectRow = {
@@ -445,7 +457,8 @@ export class ProjectStore {
 
     let plugins = input.plugins ?? this.pluginConfigFromRow(row);
     const host = plugins.host;
-    if (!input.plugins && host?.plugin === "gitlab") {
+    const plugin = hostPlugin(existing.provider);
+    if (!input.plugins && host?.plugin === plugin) {
       const settings = { ...host.settings };
       if (input.remoteUrl !== undefined) {
         settings.remoteUrl = nextRemoteUrl;
@@ -472,7 +485,7 @@ export class ProjectStore {
       }
     }
     if (input.accessToken) {
-      secrets.gitlab = { ...secrets.gitlab, accessToken: input.accessToken };
+      secrets[plugin] = { ...secrets[plugin], accessToken: input.accessToken };
     }
     const pluginSecretsEnc = encryptSecret(JSON.stringify(secrets), this.encryptionKey);
 

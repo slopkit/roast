@@ -204,12 +204,15 @@ function renderAuth(root, onSuccess, initialTab = "signin") {
 let defaultGitlabUrl = "https://gitlab.com";
 let gitlabOAuthConfigured = false;
 let signupDisabled = false;
+// Set only when the server names a Pile; without it the page knows GitLab alone.
+let pileUrl = "";
 
 async function refreshGitlabOAuthConfig() {
   try {
     const data = await api("/gitlab/oauth/config");
     gitlabOAuthConfigured = Boolean(data.configured);
     signupDisabled = Boolean(data.signupDisabled);
+    pileUrl = data.pileUrl || "";
     if (data.defaultGitlabUrl) {
       defaultGitlabUrl = data.defaultGitlabUrl;
     }
@@ -290,7 +293,7 @@ function pluginOptionsHtml() {
 
 function populatePluginSelects(form) {
   form.querySelectorAll("[data-plugin-role]").forEach((select) => {
-    const current = select.value;
+    const current = select.value || form.dataset.host;
     select.innerHTML = pluginOptionsHtml();
     if (current && pluginCatalog.some((plugin) => plugin.id === current)) {
       select.value = current;
@@ -298,7 +301,7 @@ function populatePluginSelects(form) {
   });
 }
 
-function integrationsBlock() {
+function integrationsBlock(host = "gitlab") {
   const roleFields = PLUGIN_ROLES.map(
     (role) => `
       <label>${escapeHtml(role.label)}
@@ -313,11 +316,11 @@ function integrationsBlock() {
     <details class="integrations">
       <summary>Integrations</summary>
       <div class="integrations-body">
-        <p class="auth-section-desc">Map each review capability to a plugin. GitLab hosts change requests; ACP delivers comments to a rig agent.</p>
+        <p class="auth-section-desc">Map each review capability to a plugin. ${host === "pile" ? "Pile hosts Threads" : "GitLab hosts change requests"}; ACP delivers comments to a rig agent.</p>
         <div class="integrations-roles">
           ${roleFields}
         </div>
-        <fieldset class="integrations-settings">
+        <fieldset class="integrations-settings${host === "pile" ? " hidden" : ""}">
           <legend>GitLab settings</legend>
           <label>GitLab URL
             <input name="gitlabRemoteUrl" placeholder="${escapeHtml(defaultGitlabUrl)}">
@@ -651,7 +654,42 @@ function setProjectPickerOptions(form, projects, { previousValue = "" } = {}) {
   }
 }
 
-function projectFormFields(project = null) {
+/** The choice of the host, for a new project on a server that knows a Pile. */
+function hostField(host) {
+  if (!pileUrl) return "";
+  return `
+    <label>Host
+      <select id="project-host">
+        <option value="gitlab" ${host === "gitlab" ? "selected" : ""}>GitLab</option>
+        <option value="pile" ${host === "pile" ? "selected" : ""}>Pile (${escapeHtml(gitlabHost(pileUrl))})</option>
+      </select>
+    </label>
+  `;
+}
+
+function pileFormFields(project) {
+  return `
+    ${project ? "" : hostField("pile")}
+    <div class="auth-section">
+      <p class="auth-section-title">Token of Roast's agent</p>
+      <p class="auth-section-desc">In Pile, make an agent for Roast and a token for that agent: level <code>write</code>, only the repositories of this project, no managing or releasing. A token of a person is refused.</p>
+      <label>Token
+        ${project ? '<span class="field-hint">Leave blank to keep the existing token</span>' : ""}
+        <input name="accessToken" type="password" autocomplete="off" ${project ? "" : "required"}>
+      </label>
+      <div class="form-actions-inline">
+        <vk-button type="button" id="load-gitlab-projects" variant="secondary">${project ? "Reload" : "Load"} repositories</vk-button>
+      </div>
+    </div>
+    ${projectPickerField({ project, disabled: !project, placeholder: "Choose a repository…" })}
+    ${integrationsBlock("pile")}
+    <vk-callout id="form-error" variant="danger" class="hidden"></vk-callout>
+    <div id="created-secret"></div>
+  `;
+}
+
+function projectFormFields(project = null, provider = "gitlab") {
+  if (provider === "pile") return pileFormFields(project);
   const isEdit = Boolean(project);
   const remoteUrl = project?.remoteUrl || defaultGitlabUrl;
   const host = gitlabHost(remoteUrl);
@@ -678,6 +716,7 @@ function projectFormFields(project = null) {
   const manualOnly = !gitlabOAuthConfigured;
 
   return `
+    ${hostField("gitlab")}
     <label>GitLab instance
       <input name="remoteUrl" required value="${escapeHtml(remoteUrl)}" placeholder="gitlab.com">
     </label>
@@ -766,18 +805,19 @@ async function loadGitlabProjectOptions(form, button) {
     picker.setAttribute("disabled", "");
   }
 
-  const requestBody = { remoteUrl: normalizeGitLabUrl(remoteUrlInput.value) };
+  const onPile = form.dataset.host === "pile";
+  const requestBody = onPile ? {} : { remoteUrl: normalizeGitLabUrl(remoteUrlInput.value) };
   if (!onOAuth) {
     requestBody.accessToken = String(accessToken);
   }
 
   try {
-    const { projects, remoteUrl } = await api("/gitlab/projects", {
+    const { projects, remoteUrl } = await api(onPile ? "/pile/projects" : "/gitlab/projects", {
       method: "POST",
       body: JSON.stringify(requestBody),
     });
 
-    remoteUrlInput.value = remoteUrl;
+    if (remoteUrlInput) remoteUrlInput.value = remoteUrl;
     if (onOAuth) {
       form.querySelector("#oauth-connected")?.classList.remove("hidden");
     }
@@ -890,8 +930,11 @@ function projectPayloadFromForm(form, { isEdit }) {
   const onOAuth = Boolean(oauthPanel && !oauthPanel.classList.contains("hidden"));
   const accessToken = onOAuth ? "" : getAccessTokenFromForm(form);
 
+  const onPile = form.dataset.host === "pile";
   const payload = {
-    remoteUrl: normalizeGitLabUrl(formData.get("remoteUrl")),
+    ...(onPile
+      ? { provider: "pile" }
+      : { remoteUrl: normalizeGitLabUrl(formData.get("remoteUrl")) }),
     remoteProjectId: picker?.value || "",
     projectPath: projectPathFromPicker(picker),
   };
@@ -907,7 +950,13 @@ function projectPayloadFromForm(form, { isEdit }) {
   }
 
   if (!payload.remoteProjectId || !payload.projectPath) {
-    throw new Error(onOAuth ? "Connect with GitLab and select a project." : "Select a GitLab project.");
+    throw new Error(
+      onOAuth
+        ? "Connect with GitLab and select a project."
+        : onPile
+          ? "Load the repositories and select one."
+          : "Select a GitLab project.",
+    );
   }
 
   return payload;
@@ -967,7 +1016,7 @@ function renderProjects(root, user) {
     <vk-modal id="review-link-modal" max-width="640px">
       <span slot="title">Review link</span>
       <form id="review-link-form" class="form-grid">
-        <label>Merge request IID
+        <label><span id="review-link-label">Merge request IID</span>
           <input name="mrIid" type="number" min="1" required placeholder="42">
         </label>
         <vk-callout variant="info">Share this link with reviewers. It redirects to the preview site and opens the review panel.</vk-callout>
@@ -1019,7 +1068,10 @@ function renderProjects(root, user) {
         ? "Preview is deployed."
         : result.previewUrl
           ? `Preview: ${result.previewUrl} (${result.previewStatus || "status unknown"})`
-          : result.previewError || "No preview URL found on the merge request.";
+          : result.previewError ||
+            (project.provider === "pile"
+              ? "The Thread has no preview."
+              : "No preview URL found on the merge request.");
 
       resultEl.classList.remove("hidden");
       resultEl.innerHTML = `
@@ -1031,7 +1083,7 @@ function renderProjects(root, user) {
           <pre class="ci-pre">${escapeHtml(result.url)}</pre>
         </div>
         <vk-callout variant="${result.deployed ? "success" : "info"}">${escapeHtml(previewNote)}</vk-callout>
-        ${result.mrUrl ? `<p style="margin:0.75rem 0 0; font-size:0.875rem;"><a href="${escapeHtml(result.mrUrl)}" target="_blank" rel="noopener">View MR on GitLab</a></p>` : ""}
+        ${result.mrUrl ? `<p style="margin:0.75rem 0 0; font-size:0.875rem;"><a href="${escapeHtml(result.mrUrl)}" target="_blank" rel="noopener">${project.provider === "pile" ? "View the Thread in Pile" : "View MR on GitLab"}</a></p>` : ""}
       `;
       resultEl.querySelector("#copy-review-link")?.setAttribute("text", result.url);
     } catch (error) {
@@ -1063,10 +1115,11 @@ function serviceOrigin() {
 
 function buildCiSnippets(project, reviewSecret) {
   const apiUrl = serviceOrigin();
+  const request = project.provider === "pile" ? "$PILE_THREAD" : "$CI_MERGE_REQUEST_IID";
   return {
     variables: `VISUAL_REVIEW_SECRET=${reviewSecret}\nVISUAL_REVIEW_API_URL=${apiUrl}`,
-    tokenCmd: `npm run generate-token -- \\\n  --secret="$VISUAL_REVIEW_SECRET" \\\n  --project-id=${project.remoteProjectId} \\\n  --mr=$CI_MERGE_REQUEST_IID`,
-    embed: `<link rel="stylesheet" href="${apiUrl}/toolbar.css">\n<script\n  src="${apiUrl}/toolbar/toolbar.js"\n  type="module"\n  defer\n  data-review-api-url="${apiUrl}"\n  data-project-id="${project.remoteProjectId}"\n  data-change-request-id="$CI_MERGE_REQUEST_IID"\n  data-remote-url="${project.remoteUrl}"\n  data-project-path="${project.projectPath}"\n  data-review-token="$VISUAL_REVIEW_TOKEN"\n  data-mode="preview"\n></script>`,
+    tokenCmd: `npm run generate-token -- \\\n  --secret="$VISUAL_REVIEW_SECRET" \\\n  --project-id=${project.remoteProjectId} \\\n  --mr=${request}`,
+    embed: `<link rel="stylesheet" href="${apiUrl}/toolbar.css">\n<script\n  src="${apiUrl}/toolbar/toolbar.js"\n  type="module"\n  defer\n  data-review-api-url="${apiUrl}"\n  data-project-id="${project.remoteProjectId}"\n  data-change-request-id="${request}"\n  data-remote-url="${project.remoteUrl}"\n  data-project-path="${project.projectPath}"\n  data-review-token="$VISUAL_REVIEW_TOKEN"\n  data-mode="preview"\n></script>`,
   };
 }
 
@@ -1090,6 +1143,11 @@ function openReviewLinkModal(root, project) {
 
   root._reviewLinkProject = project;
   form.reset();
+  const onPile = project.provider === "pile";
+  const idField = form.querySelector('[name="mrIid"]');
+  idField.type = onPile ? "text" : "number";
+  idField.placeholder = onPile ? "The last part of the Thread's address" : "42";
+  root.querySelector("#review-link-label").textContent = onPile ? "Thread ID" : "Merge request IID";
   resultEl.classList.add("hidden");
   errorEl.classList.add("hidden");
   modal.open = true;
@@ -1106,8 +1164,12 @@ async function openCiSetupModal(root, project) {
     const { reviewSecret } = await api(`/projects/${project.id}/secret`);
     const snippets = buildCiSnippets(project, reviewSecret);
     body.innerHTML = `
-      <vk-callout variant="info">Add variables in GitLab → Settings → CI/CD. Generate tokens per MR in preview jobs.</vk-callout>
-      ${ciBlock("GitLab CI variables", snippets.variables, "copy-ci-vars")}
+      <vk-callout variant="info">${
+        project.provider === "pile"
+          ? "Add the review secret to the Checks' secrets, and generate a token in the Check that puts up the preview."
+          : "Add variables in GitLab → Settings → CI/CD. Generate tokens per MR in preview jobs."
+      }</vk-callout>
+      ${ciBlock(project.provider === "pile" ? "Variables" : "GitLab CI variables", snippets.variables, "copy-ci-vars")}
       ${ciBlock("Generate token (preview job)", snippets.tokenCmd, "copy-ci-token")}
       ${ciBlock("Embed snippet (preview layout)", snippets.embed, "copy-ci-embed")}
     `;
@@ -1347,9 +1409,22 @@ function openProjectModal(root, project = null) {
   root._editingProject = project;
   title.textContent = project ? "Edit project" : "New project";
   submitBtn.textContent = project ? "Save changes" : "Create project";
-  form.innerHTML = projectFormFields(project);
-  wireGitlabProjectForm(form);
-  wireAcpConnector(form, project?.id || null);
+  const showFields = (host) => {
+    form.dataset.host = host;
+    form.innerHTML = projectFormFields(project, host);
+    wireGitlabProjectForm(form);
+    wireAcpConnector(form, project?.id || null);
+    if (host === "pile") {
+      form.querySelectorAll("[data-plugin-role]").forEach((select) => {
+        select.value = host;
+      });
+    }
+    form.querySelector("#project-host")?.addEventListener("change", (event) => {
+      showFields(event.target.value);
+      form.querySelector("#project-host").focus();
+    });
+  };
+  showFields(project?.provider === "pile" ? "pile" : "gitlab");
   form.classList.remove("hidden");
   footer.classList.remove("hidden");
   submitBtn.variant = "primary";

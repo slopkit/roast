@@ -214,7 +214,7 @@ app.get(
 
 app.route("/open", createOpenRoutes(store, databasePath));
 const authLimiter = new AuthRateLimiter();
-app.route("/admin/api", createAdminRoutes(store, userStore, members, invitations, { signupDisabled, authLimiter, clientAddressHeader }));
+app.route("/admin/api", createAdminRoutes(store, userStore, members, invitations, { signupDisabled, authLimiter, clientAddressHeader, pileUrl: process.env.PILE_URL }));
 app.route("/admin/invite", createInviteRoutes(store, invitations));
 app.route("/viewer", createViewerRoutes(store, userStore, members, { authLimiter, clientAddressHeader }));
 app.route("/demo", createDemoRoutes(demoStore, { publicOrigin, config: demoConfig, clientAddressHeader }));
