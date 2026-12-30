@@ -19,6 +19,10 @@ let
   demoToken = variables.DEMO_ACCESS_TOKEN or "";
   accountClientId = variables.SLOPKIT_ACCOUNT_CLIENT_ID or "";
   accountClientSecret = variables.SLOPKIT_ACCOUNT_CLIENT_SECRET or "";
+
+  # Lets a program set up projects (docs/admin-setup.md). Protected, so a review
+  # deploy has none and answers 503.
+  manageToken = variables.MANAGE_TOKEN or "";
 in
 {
   app = {
@@ -52,6 +56,7 @@ in
       DNS_IPV4_FIRST = "true";
     }
     // (if runtimeUrl == "" then { } else { RIG_RUNTIME_URL = runtimeUrl; })
+    // (if manageToken == "" then { } else { MANAGE_TOKEN = manageToken; })
     // (if runtimeToken == "" then { } else { RIG_RUNTIME_TOKEN = runtimeToken; })
     // (
       if demoToken == "" then

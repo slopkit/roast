@@ -157,10 +157,12 @@ function resolveGitLabAccessToken(
 interface ProjectHandlerDeps {
   store: ProjectStore;
   pileUrl: string;
+  /** Whose projects these are. Without it, the account of the admin session. */
+  callerId?: (c: Context) => string;
 }
 
 export function createProjectHandlers(deps: ProjectHandlerDeps) {
-  const { store, pileUrl } = deps;
+  const { store, pileUrl, callerId = (c: Context) => sessionUserIdFromContext(c)! } = deps;
 
   return {
     pluginCatalog: () => {
@@ -311,7 +313,7 @@ export function createProjectHandlers(deps: ProjectHandlerDeps) {
       }
     },
     createProject: async (c: Context<Env, "/projects">) => {
-      const userId = sessionUserIdFromContext(c)!;
+      const userId = callerId(c);
       const body = await c.req.json<Record<string, unknown>>();
       const allowedOrigins = readOrigins(body.allowedOrigins);
       if (allowedOrigins instanceof Error) {
@@ -383,7 +385,7 @@ export function createProjectHandlers(deps: ProjectHandlerDeps) {
       }
     },
     updateProject: async (c: Context<Env, "/projects/:id">) => {
-      const userId = sessionUserIdFromContext(c)!;
+      const userId = callerId(c);
       const id = c.req.param("id");
       const body = await c.req.json<Record<string, unknown>>();
       const allowedOrigins = readOrigins(body.allowedOrigins);
