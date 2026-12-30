@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
+import { closeStoreDatabase, openStoreDatabase } from "./sqlite-store.ts";
 import type {
   PluginRef,
   ProjectPlugins,
@@ -107,16 +108,12 @@ export class ProjectStore {
 
   constructor(databasePath: string, encryptionKey: string) {
     this.encryptionKey = encryptionKey;
-    this.db = new DatabaseSync(databasePath);
-    this.db.exec("PRAGMA journal_mode = WAL");
+    this.db = openStoreDatabase(databasePath);
     this.init();
   }
 
   close() {
-    try {
-      this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-    } catch {}
-    this.db.close();
+    closeStoreDatabase(this.db);
   }
 
   private init() {

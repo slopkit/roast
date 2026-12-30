@@ -20,3 +20,9 @@ Feature: Admin page modules
     When a visitor opens the admin page
     Then the admin page script and every module it imports carry the same version
     And the admin page loads the module "project-list.js"
+
+  Scenario: The admin page loads the connections module at the page version
+    Given the server runs with a local HTTP origin
+    When a visitor opens the admin page
+    Then the admin page script and every module it imports carry the same version
+    And the admin page loads the module "connections.js"

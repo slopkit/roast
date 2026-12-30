@@ -39,6 +39,19 @@ OAuth works only with the server's `DEFAULT_GITLAB_URL`. For a project on anothe
 
 With `PILE_URL` on the server, **New project** also asks for the host. See [Projects on Pile](pile.md).
 
+### By a program
+
+`POST /v1/manage/projects` makes a project without a browser, and `PUT /v1/manage/projects/:id` changes one, for example when its token was renewed. Both are off until `MANAGE_TOKEN` is set on the server, at least 32 characters (`openssl rand -hex 32`). Whoever has it may set up projects for every account, so keep it with the server's other secrets.
+
+```sh
+curl -sS "$ROAST_URL/v1/manage/projects" -H "Authorization: Bearer $MANAGE_TOKEN" -H "Content-Type: application/json" -d @- <<'JSON'
+{ "owner": "ada@example.com", "provider": "pile", "remoteProjectId": "…", "projectPath": "acme/shop",
+  "accessToken": "…", "allowedOrigins": ["https://shop.example.com"] }
+JSON
+```
+
+`owner` is the email address of an account that is there already; the project appears in that person's admin. The other fields are those of the admin's form. The answer has the `id` and, only here, the `reviewSecret`. These two routes list nothing and delete nothing.
+
 ## CI setup
 
 From the project list, click **CI setup** to copy:
@@ -71,4 +84,4 @@ create-session endpoint.
 
 ## Optional settings (defaults)
 
-Advanced fields (allowed origins, route map, webhooks) use server defaults for v1. Configure later via API if needed.
+**Sites that show the toolbar** takes the addresses of the pages that embed it, one in each line. Without them only pages on the Roast server itself work. The route map and the webhooks keep the server's defaults.

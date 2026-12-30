@@ -1,4 +1,4 @@
-import { api, escapeHtml, formErrorEl, gitlabHost, setAuthLayout } from "./shared.js?v=9";
+import { api, escapeHtml, formErrorEl, gitlabHost, setAuthLayout } from "./shared.js?v=12";
 import {
   applyOAuthTokenToForm,
   fetchPluginCatalog,
@@ -11,11 +11,11 @@ import {
   projectPayloadFromForm,
   wireAcpConnector,
   wireGitlabProjectForm,
-} from "./project-form.js?v=9";
+} from "./project-form.js?v=12";
 
 /**
  * Render the signed-in admin page: header, project list and its three modals.
- * `reboot` and `loadConnections` stay in the entry, so this module never imports it.
+ * `reboot` and `loadConnections` are wired by the entry, so this module never imports it.
  */
 export function renderProjects(root, user, { reboot, loadConnections }) {
   setAuthLayout(false);
@@ -92,7 +92,10 @@ export function renderProjects(root, user, { reboot, loadConnections }) {
 
   root.querySelector("#add-project").addEventListener("click", () => openProjectModal(root));
   root.querySelector("#cancel-project").addEventListener("click", () => closeProjectModal(root));
-  root.querySelector("#project-modal").addEventListener("vk-close", () => resetProjectModal(root));
+  root.querySelector("#project-modal").addEventListener("vk-close", (event) => {
+    // The project picker inside the form sends a `vk-close` of its own, which bubbles here.
+    if (event.target === event.currentTarget) resetProjectModal(root);
+  });
   root.querySelector("#close-ci-modal").addEventListener("click", () => {
     root.querySelector("#ci-modal").open = false;
   });

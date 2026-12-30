@@ -1,5 +1,5 @@
-import { API, api, escapeHtml, gitlabHost, setAuthLayout } from "./shared.js?v=9";
-import { gitlabConfig } from "./config.js?v=9";
+import { API, api, escapeHtml, gitlabHost, setAuthLayout } from "./shared.js?v=12";
+import { gitlabConfig } from "./config.js?v=12";
 
 export function renderAuth(root, onSuccess, initialTab = "signin") {
   const config = gitlabConfig();
