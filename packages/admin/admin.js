@@ -1,7 +1,7 @@
-import { api, escapeHtml, setAuthLayout } from "./shared.js?v=9";
-import { refreshGitlabOAuthConfig } from "./config.js?v=9";
-import { renderAuth } from "./auth.js?v=9";
-import { renderProjects } from "./project-list.js?v=9";
+import { api, escapeHtml, setAuthLayout } from "./shared.js?v=10";
+import { refreshGitlabOAuthConfig } from "./config.js?v=10";
+import { renderAuth } from "./auth.js?v=10";
+import { renderProjects } from "./project-list.js?v=10";
 
 const DEFAULT_KIT_BASE = "https://ui.slopkit.dev/";
 
