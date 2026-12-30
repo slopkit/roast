@@ -6,6 +6,7 @@ parent: split-admin-ui-by-concern
 spec: split-admin-ui-by-concern
 source_mr_iid: 50
 split_from_mr_iid: 50
+mr_iid: 53
 ---
 # Admin auth view and shared helpers live outside the entry, and every admin module carries the page version
 
