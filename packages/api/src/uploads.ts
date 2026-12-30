@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
+import { closeStoreDatabase, openStoreDatabase } from "./sqlite-store.ts";
 import { randomBytes } from "node:crypto";
 
 /** The largest comment attachment roast accepts: 5 MiB. */
@@ -61,8 +62,7 @@ export class Uploads {
   private readonly db: DatabaseSync;
 
   constructor(databasePath: string) {
-    this.db = new DatabaseSync(databasePath);
-    this.db.exec("PRAGMA journal_mode = WAL");
+    this.db = openStoreDatabase(databasePath);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS comment_attachments (
         id TEXT PRIMARY KEY,
@@ -77,10 +77,7 @@ export class Uploads {
   }
 
   close() {
-    try {
-      this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-    } catch {}
-    this.db.close();
+    closeStoreDatabase(this.db);
   }
 
   create(input: {

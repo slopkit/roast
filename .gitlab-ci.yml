@@ -108,6 +108,22 @@ publish:npm:
     - npm ci
     - bash scripts/ci/publish-npm-dev.sh
 
+# By hand, after `version` in packages/toolbar/package.json went up. NPM_TOKEN
+# is a protected variable, so only `main` has it.
+publish:toolbar:
+  extends: .node
+  stage: package
+  interruptible: false
+  needs: []
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
+      when: manual
+      allow_failure: true
+  script:
+    - cp LICENSE packages/toolbar/
+    - npm config set //registry.npmjs.org/:_authToken "${NPM_TOKEN}" --location=project
+    - npm publish --workspace @slopkit/roast-toolbar --access public --@slopkit:registry=https://registry.npmjs.org
+
 # Cross-compile the Rust direct-agent service once, with a persistent cargo
 # cache, and hand the static binary to the Docker image. The image just copies
 # it, so deploy never compiles Rust or its dependencies.

@@ -28,29 +28,6 @@ export function captureElement(element) {
   };
 }
 
-/** Build a `shot` attachment describing the picked node's region. */
-export function captureShot(element) {
-  const rect = element.getBoundingClientRect();
-  const stepX = Math.max(16, rect.width / 6);
-  const stepY = Math.max(16, rect.height / 6);
-  const seen = [];
-  for (let y = rect.top + 2; y < rect.bottom; y += stepY) {
-    for (let x = rect.left + 2; x < rect.right; x += stepX) {
-      const hit = document.elementFromPoint(x, y);
-      if (hit && !seen.includes(hit)) seen.push(hit);
-      if (seen.length >= 12) break;
-    }
-    if (seen.length >= 12) break;
-  }
-  return {
-    id: createCommentId(),
-    kind: "shot",
-    w: Math.round(rect.width),
-    h: Math.round(rect.height),
-    elements: seen.map((el) => ({ label: elementLabel(el), selector: buildSelector(el) })),
-  };
-}
-
 /** Build a `shot` attachment for a dragged region (viewport coordinates). */
 export function captureRegion(rect) {
   const stepX = Math.max(16, rect.w / 6);

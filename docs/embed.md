@@ -20,6 +20,10 @@ Generic HTML embed for visual review on any preview site.
 ></script>
 ```
 
+## Which sites may show the toolbar
+
+A project answers only pages whose origin it knows. Enter their addresses under **Sites that show the toolbar** when you create or edit the project in the admin. Pages on the Roast server itself always work.
+
 ## Cross-origin
 
 The host page is the preview site; the script is served by Roast on another
@@ -77,13 +81,60 @@ environment for its `slopkit-ui.css` link.
 | `data-remote-url` | yes | GitLab base URL |
 | `data-project-path` | yes | `group/project` path |
 | `data-review-token` | yes | HMAC token from CI or admin |
-| `data-mode` | no | `preview` (default when CR id set), `production`, `direct`, or `page` |
+| `data-mode` | no | `preview` (default when CR id set), `production`, `feedback`, `direct`, or `page` |
 | `data-branch` | no | Source branch name |
 | `data-kit-base` | no | Base URL for the SlopKit UI kit; overrides `globalThis.__SLOPKIT_UI_BASE__`, the `SLOPKIT_UI_BASE` env, and the `https://ui.slopkit.dev/` default |
 
 ## Preview-only gate
 
 For preview deployments, set `data-mode="preview"` and provide `data-change-request-id`. The toolbar will not load without both.
+
+## Feedback mode
+
+Set `data-mode="feedback"` on a live page to take comments without a change request. The first comment of a visit starts one, and the later ones go to the same. On Pile that is a Thread, see [Projects on Pile](pile.md#comments-that-start-a-thread).
+
+```html
+<script
+  src="https://review.example.com/toolbar.js"
+  type="module"
+  defer
+  data-mode="feedback"
+  data-review-api-url="https://review.example.com"
+  data-project-id="a7c0719df74313bf"
+  data-bootstrap-token="…"
+></script>
+```
+
+The token is a [production token](#token-generation). Everybody who sees the page can read it and comment with it, so put it only on pages whose readers may do that.
+
+Each comment is sent at once. It takes a picture of what the window shows, with a frame around the chosen element, and the visitor sees it and can remove it before sending. The browser draws the picture from the page's own elements, so frames of other sites stay empty in it. The address goes along without parameters that look like secrets.
+
+With `data-button="none"` the page shows no button, and calls `globalThis.SlopKitRoast.start()` from its own.
+
+### In an app with a bundler
+
+A page that runs no scripts of other servers takes the same thing from npm:
+
+```sh
+npm install @slopkit/roast-toolbar
+```
+
+```js
+import "@slopkit/ui/forms/vk-button.js";
+import "@slopkit/ui/forms/vk-input.js";
+import "@slopkit/ui/forms/vk-textarea.js";
+import { createFeedback } from "@slopkit/roast-toolbar";
+
+const feedback = createFeedback({
+  apiUrl: "https://review.example.com",
+  projectId: "a7c0719df74313bf",
+  getToken: () => fetch("/roast-token").then((response) => response.text()),
+  name: "Ada",
+});
+button.addEventListener("click", () => feedback.start());
+```
+
+The page's policy has to allow `connect-src` to the Roast server and `img-src data:`. Let your server make a short-lived token for each person instead of putting one into the page.
 
 ## Direct mode
 

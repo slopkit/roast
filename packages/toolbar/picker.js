@@ -1,7 +1,7 @@
 /** Light-DOM pin overlay and element picker */
 
 /** Roast's own UI, which is never picked. */
-const OWN_UI = "#slopkit-roast-root, #slopkit-roast-pins, vk-dock, vk-popover, .sr-mode-bar";
+export const OWN_UI = "#slopkit-roast-root, #slopkit-roast-pins, vk-dock, vk-popover, .sr-mode-bar, .sr-feedback-button";
 
 /**
  * Picker visuals live in `toolbar.css`, which the direct shell does not load.
@@ -84,7 +84,24 @@ export function renderPins(layer, comments, { onSelect } = {}) {
   });
 }
 
-export function createPicker({ onPick }) {
+/** The innermost element at a point, through the shadow roots of components. */
+function deepElementFromPoint(x, y) {
+  let found = document.elementFromPoint(x, y);
+  while (found?.shadowRoot && !found.closest(OWN_UI)) {
+    const inner = found.shadowRoot.elementFromPoint(x, y);
+    if (!inner || inner === found) break;
+    found = inner;
+  }
+  return found;
+}
+
+const PRESSES = ["pointerdown", "pointerup", "mousedown", "mouseup"];
+
+/**
+ * With `deep`, it reaches into web components, and the page gets no part of the
+ * click, so that nothing closes or opens before a picture of it is taken.
+ */
+export function createPicker({ onPick, filter, deep = false }) {
   let active = false;
   let highlight = null;
 
@@ -92,6 +109,7 @@ export function createPicker({ onPick }) {
     active = false;
     document.removeEventListener("mousemove", onMove, true);
     document.removeEventListener("click", onClick, true);
+    for (const type of PRESSES) window.removeEventListener(type, swallow, true);
     if (highlight) {
       highlight.remove();
       highlight = null;
@@ -99,10 +117,21 @@ export function createPicker({ onPick }) {
     document.documentElement.classList.remove("sr-comment-mode");
   }
 
+  function swallow(event) {
+    if (event.target?.closest?.(OWN_UI)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
   function onMove(event) {
     if (!active) return;
-    const target = document.elementFromPoint(event.clientX, event.clientY);
+    const target = deep
+      ? deepElementFromPoint(event.clientX, event.clientY)
+      : document.elementFromPoint(event.clientX, event.clientY);
     if (!target || target.closest(OWN_UI)) {
+      return;
+    }
+    if (filter && !filter(target)) {
       return;
     }
     const rect = target.getBoundingClientRect();
@@ -122,6 +151,8 @@ export function createPicker({ onPick }) {
     if (!active || event.target?.closest?.(OWN_UI)) return;
     event.preventDefault();
     event.stopPropagation();
+    // A finger does not move over the page before it taps. A click by key has no point.
+    if (event.detail > 0) onMove(event);
     const target = highlight?._target;
     if (target) {
       onPick(target, event);
@@ -137,6 +168,7 @@ export function createPicker({ onPick }) {
       document.documentElement.classList.add("sr-comment-mode");
       document.addEventListener("mousemove", onMove, true);
       document.addEventListener("click", onClick, true);
+      if (deep) for (const type of PRESSES) window.addEventListener(type, swallow, true);
     },
     stop: cleanup,
     isActive: () => active,

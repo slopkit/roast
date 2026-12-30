@@ -147,6 +147,15 @@ export interface Screenshot {
   bytes: Uint8Array;
 }
 
+/** What a reviewer had before them when they commented. Their browser says it. */
+export interface CommentView {
+  /** Address of the page, with its query. */
+  address?: string;
+  /** Size of the window, such as `1440 × 900 at 2x`. */
+  window?: string;
+  browser?: string;
+}
+
 /** A comment by somebody without access to the project, posted with its token. */
 export interface GuestComment {
   /** Display name. Never an email address: the comment may be public. */
@@ -173,7 +182,7 @@ export interface ReviewProvider {
   listChangeRequests(): Promise<ChangeRequestSummary[]>;
   createChangeRequest(
     meta: ReviewMeta,
-    options?: { title?: string; pagePath?: string },
+    options?: { title?: string; pagePath?: string; page?: string },
   ): Promise<CreateChangeRequestResult>;
   approve(meta: ReviewMeta): Promise<unknown>;
   merge(meta: ReviewMeta): Promise<unknown>;
@@ -287,6 +296,8 @@ export interface Comment {
   authorRole: "reviewer" | "agent" | "system";
   /** Only while the comment is delivered. Roast does not store it. */
   screenshot?: Screenshot;
+  /** Only while the comment is delivered, like the screenshot. */
+  view?: CommentView;
   externalRefs: ExternalRef[];
   createdAt: string;
   updatedAt: string;
@@ -378,6 +389,8 @@ export interface ChangeRequestHost {
   create(options?: {
     title?: string;
     pagePath?: string;
+    /** Whole address of the page that it is about. */
+    page?: string;
   }): Promise<CreateChangeRequestResult>;
   approve(review: Review): Promise<unknown>;
   merge(review: Review): Promise<unknown>;
@@ -401,7 +414,7 @@ export interface FileSource {
 
 export interface CommentSink {
   /** What a reviewer may add to a comment because this sink can show it. */
-  accepts?: { author?: boolean; screenshot?: boolean };
+  accepts?: { author?: boolean; screenshot?: boolean; view?: boolean };
   deliver(review: Review, comments: Comment[]): Promise<SinkReceipt[]>;
   reply(review: Review, parent: Comment, reply: Comment): Promise<SinkReceipt | null>;
   setResolution(review: Review, comment: Comment, resolved: boolean): Promise<void>;

@@ -4,6 +4,7 @@ import type { PreviewInfo, Review } from "@slopkit/roast-providers";
 import { escapeHtml } from "../auth-page.ts";
 import type { ProjectStore } from "../projects.ts";
 import { SAMPLE_REMOTE_PROJECT_ID, sampleConfigPath } from "../ensure-sample.ts";
+import { escapeHtml } from "../auth-page.ts";
 import { resolveKitBase } from "../kit-base.ts";
 import { publicOriginFromRequest } from "../request-origin.ts";
 import { appendReviewDeepLink, encodeReviewDeepLink, type ReviewDeepLinkConfig } from "../review-link.ts";

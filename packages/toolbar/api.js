@@ -30,9 +30,9 @@ export function createApiClient(config, options = {}) {
       projectPath: config.projectPath,
       branch: config.branch,
       previewUrl: window.location.origin,
-      mrUrl: /^\d+$/.test(String(config.changeRequestId))
+      mrUrl: config.changeRequestUrl || (/^\d+$/.test(String(config.changeRequestId))
         ? `${config.remoteUrl}/${config.projectPath}/-/merge_requests/${config.changeRequestId}`
-        : `${config.remoteUrl}/${config.projectPath.split("/")[0]}/threads/${config.changeRequestId}`,
+        : `${config.remoteUrl}/${config.projectPath.split("/")[0]}/threads/${config.changeRequestId}`),
       ...extra,
     };
   }
@@ -116,6 +116,11 @@ export function createApiClient(config, options = {}) {
         body: JSON.stringify({ meta: meta() }),
       });
     },
+    capabilities() {
+      return request(`/v1/capabilities?${new URLSearchParams({ projectId: config.projectId })}`, {
+        token: config.bootstrapToken,
+      });
+    },
     listChangeRequests() {
       const params = new URLSearchParams({
         projectId: config.projectId,
@@ -124,11 +129,12 @@ export function createApiClient(config, options = {}) {
       });
       return request(`/v1/change-requests?${params}`, { token: config.bootstrapToken || config.token });
     },
-    createChangeRequest(pagePath) {
+    /** `start` has the `title` and the `page` of feedback that a change request begins with. */
+    createChangeRequest(pagePath, start = {}) {
       return request("/v1/create-change-request", {
         method: "POST",
         token: config.bootstrapToken || config.token,
-        body: JSON.stringify({ meta: meta({ pagePath }), pagePath }),
+        body: JSON.stringify({ meta: meta({ pagePath }), pagePath, ...start }),
       });
     },
     issueToken(mrIid) {

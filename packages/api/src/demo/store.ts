@@ -1,6 +1,8 @@
-import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import { openStoreDatabase } from "../sqlite-store.ts";
 import bcrypt from "bcryptjs";
+import { hashToken } from "../site-tokens.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const DEMO_SESSION_TTL_MS = 7 * DAY_MS;
@@ -104,8 +106,7 @@ export class DemoStore {
     this.now = options.now ?? (() => Date.now());
     this.rounds = options.bcryptRounds ?? 10;
     this.dummyHash = bcrypt.hashSync(randomBytes(16).toString("hex"), this.rounds);
-    this.db = new DatabaseSync(databasePath);
-    this.db.exec("PRAGMA journal_mode = WAL");
+    this.db = openStoreDatabase(databasePath);
     this.db.exec("PRAGMA busy_timeout = 5000");
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS demo_accounts (
@@ -328,8 +329,4 @@ export class DemoStore {
     const statement = this.db.prepare("DELETE FROM demo_events WHERE id = ?");
     for (const id of ids) statement.run(id);
   }
-}
-
-function hashToken(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
 }

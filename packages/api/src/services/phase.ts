@@ -72,20 +72,3 @@ export function derivePhase(
   }
   return "awaiting_changes";
 }
-
-export function pagePathToSourceFile(
-  routeMap: Record<string, string>,
-  pagePath: string,
-): string | null {
-  const normalized = pagePath.replace(/\/index\.html$/, "/").replace(/\/$/, "") || "/";
-  if (routeMap[normalized]) {
-    return routeMap[normalized];
-  }
-  if (routeMap[`${normalized}/`]) {
-    return routeMap[`${normalized}/`];
-  }
-  if (normalized === "/" && routeMap["/"]) {
-    return routeMap["/"];
-  }
-  return null;
-}
