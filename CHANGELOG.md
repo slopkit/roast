@@ -48,5 +48,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - Production no longer serves a working review token at `/sample/config.json`. The hosted sample page posts through the demo instead.
 - Public signup is closed on roast.slopkit.dev. New accounts join through an invitation.
 - An admin sees and changes only the projects they own; the seeded sample project belongs to no admin.
+- **Sign in with GitLab** and **Connect with GitLab** finish only in the browser that started them. The start page sets a cookie for that one flow (HttpOnly, SameSite=Lax, sent to the OAuth routes only, valid for the 10 minutes the flow may take, `Secure` when `SLOPKIT_ROAST_PUBLIC_URL` is HTTPS), and the callback refuses a browser that does not send it back. **Connect** also needs the signed-in admin to be the one who started it. Flows open in two tabs finish on their own.
 
 [Unreleased]: https://gitlab.techtailors.net/slopkit/roast/-/commits/main
