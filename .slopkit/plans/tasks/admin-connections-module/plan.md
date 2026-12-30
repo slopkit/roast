@@ -6,6 +6,7 @@ parent: split-admin-ui-by-concern
 spec: split-admin-ui-by-concern
 source_mr_iid: 50
 split_from_mr_iid: 50
+mr_iid: 54
 ---
 # The dashboard connections view lives in its own admin module and the entry keeps only kit loading, boot and shell wiring
 
