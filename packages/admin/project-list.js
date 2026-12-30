@@ -1,4 +1,4 @@
-import { api, escapeHtml, formErrorEl, gitlabHost, setAuthLayout } from "./shared.js?v=10";
+import { api, escapeHtml, formErrorEl, gitlabHost, setAuthLayout } from "./shared.js?v=11";
 import {
   applyOAuthTokenToForm,
   fetchPluginCatalog,
@@ -11,11 +11,11 @@ import {
   projectPayloadFromForm,
   wireAcpConnector,
   wireGitlabProjectForm,
-} from "./project-form.js?v=10";
+} from "./project-form.js?v=11";
 
 /**
  * Render the signed-in admin page: header, project list and its three modals.
- * `reboot` and `loadConnections` stay in the entry, so this module never imports it.
+ * `reboot` and `loadConnections` are wired by the entry, so this module never imports it.
  */
 export function renderProjects(root, user, { reboot, loadConnections }) {
   setAuthLayout(false);

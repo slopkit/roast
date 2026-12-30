@@ -1,5 +1,5 @@
-import { API, api, escapeHtml, formErrorEl, gitlabHost } from "./shared.js?v=10";
-import { gitlabConfig } from "./config.js?v=10";
+import { API, api, escapeHtml, formErrorEl, gitlabHost } from "./shared.js?v=11";
+import { gitlabConfig } from "./config.js?v=11";
 
 const config = gitlabConfig();
 
