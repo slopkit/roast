@@ -811,3 +811,47 @@ async fn approval_binds_the_deployment_runtime_and_creates_a_session() {
     assert_eq!(created["runtimeUrl"], runtime_url);
     assert_eq!(created["token"], "browser-token");
 }
+
+#[tokio::test]
+async fn revoking_a_client_reports_tokens_that_were_not_deleted() {
+    let h = harness();
+    let admin = h.add_admin_session();
+    let client_id = {
+        let oauth = h.state.oauth.lock().unwrap();
+        let (record, _) = oauth
+            .create_client(
+                "gawk",
+                &["https://dash.example/cb".into()],
+                roast_direct_api::oauth::default_scope(),
+            )
+            .unwrap();
+        record.id
+    };
+    for table in ["oauth_access_tokens", "oauth_refresh_tokens"] {
+        h.state
+            .db
+            .lock()
+            .unwrap()
+            .execute_batch(&format!("ALTER TABLE {table} RENAME TO unavailable"))
+            .unwrap();
+        let revoke = || {
+            Request::builder()
+                .method("POST")
+                .uri(format!("/admin/oauth/clients/{client_id}/revoke"))
+                .header(header::COOKIE, format!("sr_admin_session={admin}"))
+                .body(Body::empty())
+                .unwrap()
+        };
+        let (status, _, _) = h.call(revoke()).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{table}");
+
+        h.state
+            .db
+            .lock()
+            .unwrap()
+            .execute_batch(&format!("ALTER TABLE unavailable RENAME TO {table}"))
+            .unwrap();
+        let (status, _, _) = h.call(revoke()).await;
+        assert_eq!(status, StatusCode::OK, "{table}");
+    }
+}

@@ -702,8 +702,11 @@ async fn admin_revoke(
         return error(StatusCode::UNAUTHORIZED, "admin session required");
     }
     let oauth = state.oauth.lock().expect("oauth");
-    let _ = oauth.set_client_status(&id, "revoked");
-    let _ = oauth.revoke_client_tokens(&id);
+    let marked = oauth.set_client_status(&id, "revoked");
+    let deleted = oauth.revoke_client_tokens(&id);
+    if marked.and(deleted).is_err() {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, "could not revoke client");
+    }
     Json(serde_json::json!({ "ok": true })).into_response()
 }
 
