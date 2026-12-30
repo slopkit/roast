@@ -896,8 +896,16 @@ function wireGitlabProjectForm(form) {
   const connectButton = form.querySelector("#connect-gitlab-oauth");
   connectButton?.addEventListener("click", () => {
     const remoteUrlInput = form.querySelector('[name="remoteUrl"]');
-    const remoteUrl = normalizeGitLabUrl(remoteUrlInput?.value || defaultGitlabUrl);
-    window.location.href = `${API}/gitlab/oauth/start?remoteUrl=${encodeURIComponent(remoteUrl)}`;
+    const host = gitlabHost(normalizeGitLabUrl(remoteUrlInput?.value || defaultGitlabUrl));
+    const oauthHost = gitlabHost(defaultGitlabUrl);
+    if (host !== oauthHost) {
+      const errorEl = formErrorEl(form);
+      errorEl.textContent = `Connect with GitLab works only with ${oauthHost}. For ${host}, use a personal access token.`;
+      errorEl.classList.remove("hidden");
+      errorEl.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    window.location.href = `${API}/gitlab/oauth/start`;
   });
 }
 

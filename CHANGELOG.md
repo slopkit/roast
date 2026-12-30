@@ -32,6 +32,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Failed sign-ins at `/viewer/login` count towards the same limit as the admin sign-in: 5 per account and per address in 15 minutes. Before, passwords could be guessed there without end.
 - Behind a CDN, the limits on failed admin sign-ins and sign-ups count each visitor's own address when `CLIENT_ADDRESS_HEADER` names the header that holds it. On roast.slopkit.dev everybody shared one limit, so one person's wrong passwords could block email sign-in for all.
 - **Sign in with GitLab** always uses the server's `DEFAULT_GITLAB_URL`. Before, a link could name any other server, which could then sign in as any existing account.
+- **Connect with GitLab** also uses only `DEFAULT_GITLAB_URL`. Before, a signed-in user could name any other server, and Roast sent it the secret of its GitLab OAuth app. Replace that secret after you update. Projects on another GitLab connect with an access token.
 - The sample page no longer loads the toolbar from a server named in a review link, and the review panel escapes comment and merge request text.
 - Production no longer serves a working review token at `/sample/config.json`. The hosted sample page posts through the demo instead.
 - Public signup is closed on roast.slopkit.dev. New accounts join through an invitation.

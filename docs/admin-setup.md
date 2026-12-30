@@ -15,7 +15,9 @@ The default GitLab instance is **https://gitlab.com**. Override with `DEFAULT_GI
 
 Requires `GITLAB_OAUTH_CLIENT_ID` and `GITLAB_OAUTH_CLIENT_SECRET` on the server (GitLab CI/CD variables → Kubernetes Secret).
 
-1. Create an OAuth application on your GitLab instance ([gitlab.com → User Settings → Applications](https://gitlab.com/-/user_settings/applications), or the equivalent on self-hosted GitLab):
+OAuth works only with the server's `DEFAULT_GITLAB_URL`. For a project on another GitLab, use [a personal access token](#option-b--personal-access-token).
+
+1. Create an OAuth application on that GitLab instance ([gitlab.com → User Settings → Applications](https://gitlab.com/-/user_settings/applications), or the equivalent on self-hosted GitLab):
    - **Redirect URI:** `https://roast.slopkit.dev/admin/api/gitlab/oauth/callback`
    - **Scopes:** `api`, `read_user`
    - **Confidential:** yes

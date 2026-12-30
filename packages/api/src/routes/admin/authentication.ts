@@ -1,6 +1,5 @@
 import type { Context, Env } from "hono";
 import { getCookie } from "hono/cookie";
-import { normalizeGitLabUrl } from "@slopkit/roast-providers";
 import {
   clearAdminSessionCookie,
   createAdminSession,
@@ -174,13 +173,11 @@ export function createAuthHandlers(deps: AuthHandlerDeps) {
       }
 
       // The host decides whose session this becomes, so it is never the caller's
-      // choice: any other server could claim any email address, and would
-      // receive this server's OAuth client secret.
-      const remoteUrl = defaultGitLabUrl();
+      // choice: any other server could claim any email address.
       const returnTo = sanitizeReturnTo(String(c.req.query("returnTo") || ""));
-      const state = createOAuthState("", remoteUrl, "auth", returnTo ?? undefined);
+      const state = createOAuthState("", "auth", returnTo ?? undefined);
       const redirectUri = gitlabOAuthRedirectUri(c);
-      const authorizeUrl = buildGitLabAuthorizeUrl(remoteUrl, redirectUri, state);
+      const authorizeUrl = buildGitLabAuthorizeUrl(redirectUri, state);
       return styledOAuthRedirect(
         c,
         authorizeUrl,
@@ -382,14 +379,10 @@ export function createAuthHandlers(deps: AuthHandlerDeps) {
       const authErrorParam = oauthState.purpose === "auth" ? "gitlab_auth" : "gitlab_oauth";
 
       try {
-        const { access_token } = await exchangeGitLabOAuthCode(
-          oauthState.remoteUrl,
-          code,
-          redirectUri,
-        );
+        const { access_token } = await exchangeGitLabOAuthCode(code, redirectUri);
 
         if (oauthState.purpose === "auth") {
-          const profile = await fetchGitLabUser(oauthState.remoteUrl, access_token);
+          const profile = await fetchGitLabUser(defaultGitLabUrl(), access_token);
           let user = userStore.getByEmail(profile.email);
           if (!user) {
             if (signupDisabled) {
@@ -406,7 +399,7 @@ export function createAuthHandlers(deps: AuthHandlerDeps) {
           return styledAdminReturn(c, oauthState.returnTo ?? "/admin/", "Signed in with GitLab");
         }
 
-        storePendingOAuthToken(oauthState.userId, access_token, oauthState.remoteUrl);
+        storePendingOAuthToken(oauthState.userId, access_token, defaultGitLabUrl());
         return styledAdminReturn(c, "/admin/?gitlab_oauth=connected", "GitLab connected");
       } catch (error) {
         const message = encodeURIComponent(
@@ -425,10 +418,9 @@ export function createAuthHandlers(deps: AuthHandlerDeps) {
         return jsonResponse({ error: "Unauthorized" }, 401);
       }
 
-      const remoteUrl = normalizeGitLabUrl(String(c.req.query("remoteUrl") || defaultGitLabUrl()));
-      const state = createOAuthState(userId, remoteUrl);
+      const state = createOAuthState(userId);
       const redirectUri = gitlabOAuthRedirectUri(c);
-      const authorizeUrl = buildGitLabAuthorizeUrl(remoteUrl, redirectUri, state);
+      const authorizeUrl = buildGitLabAuthorizeUrl(redirectUri, state);
       return styledOAuthRedirect(
         c,
         authorizeUrl,
