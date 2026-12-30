@@ -1,7 +1,8 @@
 import type { Context, Next } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { randomBytes } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
+import { openStoreDatabase } from "./sqlite-store.ts";
 
 const SESSION_COOKIE = "sr_admin_session";
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12;
@@ -21,8 +22,7 @@ interface Session {
  * in-memory map when not configured (tests, tooling).
  */
 export function configureAdminSessions(databasePath: string): void {
-  sharedDb = new DatabaseSync(databasePath);
-  sharedDb.exec("PRAGMA journal_mode = WAL");
+  sharedDb = openStoreDatabase(databasePath);
   sharedDb.exec("PRAGMA busy_timeout = 5000");
   sharedDb.exec(`
     CREATE TABLE IF NOT EXISTS admin_sessions (
