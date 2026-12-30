@@ -316,6 +316,22 @@ test("the Workflow Template `roast` decides what follows", async (t) => {
   assert.equal(started[0].template, "roast");
 });
 
+test("without `roast` a person chooses the Workflow in Pile's own `feedback`", async (t) => {
+  const template = (name: string) => ({
+    name,
+    workflow: { name, stages: [{ ...stage("choose", "starter"), kind: "choose" }], edges: [] },
+    error: null,
+  });
+  const { started } = pile(t, { ...forMia, templates: [template("feedback"), template("standard")] });
+  await new PileProvider(project()).createChangeRequest(undefined, feedback);
+  assert.equal(started[0].template, "feedback");
+  assert.deepEqual(started[0].workflow, template("feedback").workflow);
+
+  const both = pile(t, { ...forMia, templates: [template("feedback"), template("roast")] });
+  await new PileProvider(project()).createChangeRequest(undefined, feedback);
+  assert.equal(both.started[0].template, "roast");
+});
+
 for (const [name, options, problem] of [
   ["for a token that acts for nobody", {}, /acts for nobody/],
   [

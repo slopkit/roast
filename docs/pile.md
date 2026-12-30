@@ -20,11 +20,18 @@ The first comment makes Roast's agent start a Thread, called `Feedback:` and the
 Which Workflow the Thread gets:
 
 - the Workflow Template named `roast` of the repository or the Organisation, if there is one. In a repository it is the file `.pile/workflows/roast.toml`;
-- otherwise one Stage, in which you decide what becomes of the feedback.
+- otherwise `feedback`, which Pile brings along: you read the feedback and choose the Workflow that the Thread goes on with. A repository or the Organisation can have its own file with that name, for example to offer fewer Workflows;
+- on an older Pile, one Stage in which you decide what becomes of the feedback.
 
 The first Stage has to belong to a person. Anybody who sees the page can write a comment, so Roast starts no Thread with a workflow that begins with an agent. Such feedback starts at most 20 Threads a day for each project.
 
 The Thread is started in the repository's own project, not in a stack that the repository also belongs to.
+
+## Comments on the preview of a Thread
+
+A page that a Thread's Check put up knows its Thread: Pile gives every Check `PILE_THREAD`. Comments there belong into that Thread and not into a new one. With `data-change-request-id` the toolbar does that by itself.
+
+An app that talks to Roast through a server of its own can keep the button of the live page, `data-mode="feedback"`. When the toolbar asks it to start a change request, it answers with `PILE_THREAD` and a token for that Thread alone. [Solomon](https://solomon.wito.dev) does it this way.
 
 ## What happens where
 

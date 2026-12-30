@@ -63,10 +63,13 @@ const EXTENSIONS: Record<string, string> = {
   "image/webp": "webp",
 };
 
-/** The Workflow Template of a repository or an Organisation for feedback. */
-const TEMPLATE = "roast";
+/**
+ * Workflow Templates for feedback, the first one there counts. Pile brings the
+ * second along: in it a person chooses the Workflow that the Thread goes on with.
+ */
+const TEMPLATES = ["roast", "feedback"];
 
-/** Without that Template a person decides before anything happens. */
+/** On an older Pile without either, a person decides before anything happens. */
 const LOOK_FIRST = {
   name: "Look first",
   about: "Somebody left feedback in Roast. A person decides what becomes of it.",
@@ -381,14 +384,15 @@ export class PileProvider implements ReviewProvider {
     const ours = (await fetchProjects(this.ctx)).filter((p) => p.repos.includes(this.ctx.repoId));
     const home = ours.find((p) => p.stack === null) ?? ours[0];
     if (!home) throw new Error("Pile shows Roast no project with this repository.");
-    const template = (await fetchTemplates(this.ctx, home.id)).find((t) => t.name === TEMPLATE);
+    const there = await fetchTemplates(this.ctx, home.id);
+    const template = TEMPLATES.map((name) => there.find((t) => t.name === name)).find(Boolean);
     if (template && !template.workflow) {
-      throw new Error(`The workflow \`${TEMPLATE}\` in Pile has a mistake: ${template.error}`);
+      throw new Error(`The workflow \`${template.name}\` in Pile has a mistake: ${template.error}`);
     }
     const workflow = template?.workflow ?? LOOK_FIRST;
     if (agentBegins(workflow)) {
       throw new Error(
-        `The workflow \`${TEMPLATE}\` in Pile begins with an agent. Its first stage has to belong to a person, because anybody who sees the page can write feedback.`,
+        `The workflow \`${template?.name}\` in Pile begins with an agent. Its first stage has to belong to a person, because anybody who sees the page can write feedback.`,
       );
     }
     const thread = await startThread(this.ctx, {
@@ -396,7 +400,7 @@ export class PileProvider implements ReviewProvider {
       project: home.id,
       repos: [this.ctx.repoId],
       workflow,
-      ...(template ? { template: TEMPLATE } : {}),
+      ...(template ? { template: template.name } : {}),
     });
     const url = threadUrl(this.ctx, thread.id);
     return {
