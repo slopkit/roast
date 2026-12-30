@@ -10,6 +10,8 @@ import {
   resetAdminSessions,
   SESSION_COOKIE,
 } from "../admin-auth.ts";
+import { AuthRateLimiter, type AuthRateLimitConfig } from "../auth-rate-limit.ts";
+import { Invitations } from "../invitations.ts";
 import { ProjectMembers } from "../members.ts";
 import { ProjectStore } from "../projects.ts";
 import { ReviewStore } from "../reviews.ts";
@@ -18,6 +20,7 @@ import { signViewerToken, verifyViewerToken } from "../site-tokens.ts";
 import { SitePages } from "../site-pages.ts";
 import type { RuntimeClient } from "../runtime-client.ts";
 import { Uploads } from "../uploads.ts";
+import { createAdminRoutes } from "./admin.ts";
 import { createSiteRoutes } from "./sites.ts";
 import { createViewerRoutes } from "./viewer.ts";
 
@@ -29,7 +32,7 @@ const noopRuntimeClient: RuntimeClient = {
   createSession: async () => null,
 };
 
-function makeFixture() {
+function makeFixture(authRateLimit?: AuthRateLimitConfig, clientAddressHeader?: string) {
   const dir = mkdtempSync(join(tmpdir(), "roast-viewer-"));
   const path = join(dir, "test.db");
   const store = new ProjectStore(path, KEY);
@@ -44,7 +47,12 @@ function makeFixture() {
   );
 
   const app = new Hono();
-  app.route("/viewer", createViewerRoutes(store, userStore, members));
+  const signIn = { authLimiter: new AuthRateLimiter(authRateLimit), clientAddressHeader };
+  app.route(
+    "/admin/api",
+    createAdminRoutes(store, userStore, members, new Invitations(path, members), signIn),
+  );
+  app.route("/viewer", createViewerRoutes(store, userStore, members, signIn));
   app.route("/v1/sites", createSiteRoutes(store, reviewStore, members, userStore, {
     sitePages,
     runtimeClient: noopRuntimeClient,
@@ -126,6 +134,15 @@ test("with no session the viewer login renders the sign-in form", async () => {
   const response = await app.request(`/viewer/login?site=quickpage&origin=${encodeURIComponent(ORIGIN)}`);
   const html = await response.text();
   assert.ok(html.includes('id="signin-form"'));
+});
+
+test("viewer login escapes the site name and leaves apostrophes bare", async () => {
+  const { app, store } = makeFixture();
+  store.updateSite("quickpage", { config: { name: `A&B "quoted" <tag> don't` } });
+
+  const response = await app.request(`/viewer/login?site=quickpage&origin=${encodeURIComponent(ORIGIN)}`);
+  const html = await response.text();
+  assert.ok(html.includes("Sign in to A&amp;B &quot;quoted&quot; &lt;tag&gt; don't to comment."));
 });
 
 test("GET /me returns the viewer user and role for a viewer token", async () => {
@@ -234,5 +251,64 @@ test("viewer sign-in omits Secure on a local HTTP origin", async () => {
   } finally {
     configureAdminCookie({ publicOrigin: null });
     resetAdminSessions();
+  }
+});
+
+test("failed viewer and admin sign-ins count towards one limit", async () => {
+  const ADMIN = "/admin/api/login";
+  const VIEWER = "/viewer/login";
+
+  for (const [first, second] of [
+    [ADMIN, VIEWER],
+    [VIEWER, ADMIN],
+  ]) {
+    let clock = 1_000_000;
+    const { app, userStore } = makeFixture(
+      { maxFailures: 2, windowMs: 60_000, now: () => clock },
+      "CF-Connecting-IP",
+    );
+    for (const name of ["ada", "bob", "cleo"]) {
+      await userStore.create({ email: `${name}@example.com`, name, password: "password123" });
+    }
+    const signIn = (path: string, name: string, password: string, visitor: string) =>
+      app.request(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": visitor },
+        body: JSON.stringify({
+          email: `${name}@example.com`,
+          password,
+          site: "quickpage",
+          origin: ORIGIN,
+        }),
+      });
+    const status = async (...attempt: Parameters<typeof signIn>) =>
+      (await signIn(...attempt)).status;
+
+    // By account: each attempt comes from another address.
+    assert.equal(await status(first, "ada", "wrong", "203.0.113.1"), 401);
+    assert.equal(await status(second, "ada", "wrong", "203.0.113.2"), 401);
+    for (const path of [first, second]) {
+      const blocked = await signIn(path, "ada", "password123", "203.0.113.3");
+      assert.equal(blocked.status, 429, path);
+      assert.equal(blocked.headers.get("Retry-After"), "60");
+      assert.equal(blocked.headers.get("set-cookie"), null);
+      assert.match(((await blocked.json()) as { error: string }).error, /too many/i);
+    }
+
+    // By address: each attempt names another account.
+    assert.equal(await status(first, "nobody1", "wrong", "198.51.100.1"), 401);
+    assert.equal(await status(second, "nobody2", "wrong", "198.51.100.1"), 401);
+    assert.equal(await status(first, "bob", "password123", "198.51.100.1"), 429);
+    assert.equal(await status(second, "bob", "password123", "198.51.100.1"), 429);
+    assert.equal(await status(second, "bob", "password123", "198.51.100.2"), 200);
+
+    // A successful sign-in on one route clears the account's failures from the other.
+    assert.equal(await status(first, "cleo", "wrong", "192.0.2.1"), 401);
+    assert.equal(await status(second, "cleo", "password123", "192.0.2.2"), 200);
+    assert.equal(await status(first, "cleo", "wrong", "192.0.2.3"), 401);
+    assert.equal(await status(first, "cleo", "password123", "192.0.2.4"), 200);
+
+    clock += 60_000;
+    assert.equal(await status(second, "ada", "password123", "203.0.113.3"), 200);
   }
 });

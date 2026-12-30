@@ -59,7 +59,9 @@ function applyCommentNote(
       ? "resolved"
       : local.status === "resolved"
         ? "submitted"
-        : local.status;
+        : note.inProgress && local.status === "submitted"
+          ? "in_progress"
+          : local.status;
     if (nextStatus !== local.status) {
       reviewStore.updateCommentStatus(local.id, nextStatus);
       reviewStore.appendEvent({

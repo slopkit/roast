@@ -7,9 +7,6 @@
   <style>
     html, body { background: #0a0c10; color: #e8e8ec; }
   </style>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
   <link rel="stylesheet" data-kit-asset="slopkit-ui.css" href="https://ui.slopkit.dev/slopkit-ui.css">
   <link rel="stylesheet" href="admin.css?v=4">
   <script data-kit-base>
@@ -37,7 +34,7 @@
     }
     var preload = document.createElement("link");
     preload.rel = "modulepreload";
-    preload.href = base + "vk-all.js";
+    preload.href = base + "core/vk-base.js";
     document.head.appendChild(preload);
   })();
   </script>
@@ -85,7 +82,7 @@
     </span>
   </footer>
 
-  <script type="module" src="admin.js?v=3"></script>
+  <script type="module" src="admin.js?v=7"></script>
   <script src="https://analytics.slopkit.dev/sdk.js"></script>
   <script>slopkit.init("sk_6740c26539eaf391f80516df050c67942dfa337077a076b1");</script>
 </body>

@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 import type { Context } from "hono";
-import { resolveClientAddress } from "../auth-rate-limit.ts";
+import { resolveClientAddress } from "./auth-rate-limit.ts";
 
 /**
  * The first four groups of an IPv6 address. One subscriber holds a whole /64,
@@ -20,8 +20,8 @@ function ipv6Network(address: string): string {
     .join(":");
 }
 
-/** The address the demo limits count. */
-export function demoClientAddress(c: Context, trustedHeader: string): string {
+/** The address the sign-in and demo limits count. */
+export function clientAddress(c: Context, trustedHeader: string): string {
   const fromHeader = trustedHeader ? (c.req.header(trustedHeader) ?? "").trim() : "";
   const address = isIP(fromHeader) ? fromHeader : resolveClientAddress(c);
   const plain = address.replace(/^::ffff:(?=\d+\.)/i, "");

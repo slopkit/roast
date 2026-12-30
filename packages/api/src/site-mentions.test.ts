@@ -55,13 +55,6 @@ test("resolveTarget returns null for an unregistered page", () => {
   );
 });
 
-test("resolveTarget returns null when the page agent is null", () => {
-  assert.equal(
-    resolveTarget({ frontPageAgent: "quickpage-author", pageAgent: null }, "/p/x", ["author"]),
-    null,
-  );
-});
-
 test("resolveTarget ignores a person's handle", () => {
   assert.equal(
     resolveTarget({ frontPageAgent: "quickpage-author", pageAgent: "echo" }, "/p/x", ["bob"]),

@@ -26,6 +26,17 @@ import { acpWebSocketUrl, createDirectAcp } from "./direct.js";
 import { wireAttachmentPicker } from "./attachments.js";
 import { ensureKitCss, KIT_CSS, loadKit, resolveKitBase } from "./kit.js";
 
+// The kit files this shell needs, not all of `vk-all.js`: one for every `vk-*`
+// tag in its markup, and `vk-spinner`, which a loading `vk-button` renders but
+// does not import. `kit-modules.test.ts` checks the list.
+const KIT_MODULES = [
+  "core/vk-theme.js",
+  "feedback/vk-spinner.js",
+  "forms/vk-button.js",
+  "media/vk-icon.js",
+  "overlay/vk-dock.js",
+];
+
 const kitPromiseByBase = new Map();
 
 async function loadChatElements(base) {
@@ -202,7 +213,7 @@ export function bootstrapDirectShell(targetOrOptions = {}, maybeOptions = {}) {
   };
 
   void (async () => {
-    await loadKit(config.kitBase);
+    await loadKit(config.kitBase, KIT_MODULES);
     await loadChatElements(config.kitBase);
     if (destroyed) return;
     loading.remove();

@@ -7,6 +7,7 @@ Self-hosted visual review service — embeddable toolbar, Hono API, GitLab integ
 - [Visual review workflow](VISUAL_REVIEW.md) — preview → submit → approve flow
 - [Embed script](embed.md) — generic HTML `<script>` tag
 - [Admin setup](admin-setup.md) — register projects and CI variables
+- [Projects on Pile](pile.md) — Threads instead of merge requests
 - [Deploy](deploy.md) — Docker, GitLab CI, production URL
 - [Direct agent sessions](direct-agent-sessions.md) — OAuth authorization server, direct sessions, direct-mode embed
 - [Sites and page comments](sites.md) — site projects, page comments, invitations, mentions, uploads

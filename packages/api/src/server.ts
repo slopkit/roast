@@ -13,6 +13,7 @@ import {
   handleReviewWsMessage,
   reviewWsOpen,
 } from "./routes/acp.ts";
+import { AuthRateLimiter } from "./auth-rate-limit.ts";
 import { createAdminRoutes, createInviteRoutes } from "./routes/admin.ts";
 import { authorizeConnector, isConnectorHello } from "./routes/connector.ts";
 import { createMcpRoutes } from "./routes/mcp.ts";
@@ -78,6 +79,7 @@ const encryptionKey = requireEnv(
   "dev-encryption-key-change-me",
 );
 const signupDisabled = process.env.SIGNUP_DISABLED === "true";
+const clientAddressHeader = process.env.CLIENT_ADDRESS_HEADER?.trim() || "";
 
 mkdirSync(dirname(databasePath), { recursive: true });
 
@@ -211,10 +213,11 @@ app.get(
 );
 
 app.route("/open", createOpenRoutes(store, databasePath));
-app.route("/admin/api", createAdminRoutes(store, userStore, members, invitations, { signupDisabled }));
+const authLimiter = new AuthRateLimiter();
+app.route("/admin/api", createAdminRoutes(store, userStore, members, invitations, { signupDisabled, authLimiter, clientAddressHeader, pileUrl: process.env.PILE_URL }));
 app.route("/admin/invite", createInviteRoutes(store, invitations));
-app.route("/viewer", createViewerRoutes(store, userStore, members));
-app.route("/demo", createDemoRoutes(demoStore, { publicOrigin, config: demoConfig }));
+app.route("/viewer", createViewerRoutes(store, userStore, members, { authLimiter, clientAddressHeader }));
+app.route("/demo", createDemoRoutes(demoStore, { publicOrigin, config: demoConfig, clientAddressHeader }));
 
 const adminDir = join(repoRoot, "packages/admin");
 const toolbarDir = join(repoRoot, "packages/toolbar");

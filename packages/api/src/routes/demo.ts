@@ -7,7 +7,7 @@ import { createProvider } from "@slopkit/roast-providers";
 import { sessionCookieOptions } from "../admin-auth.ts";
 import { AuthRateLimiter } from "../auth-rate-limit.ts";
 import { constantTimeEqual } from "../crypto.ts";
-import { demoClientAddress } from "../demo/client-address.ts";
+import { clientAddress } from "../client-address.ts";
 import type { DemoConfig, DemoTarget } from "../demo/config.ts";
 import {
   buildAuthorizeUrl,
@@ -33,6 +33,8 @@ const RETURN_PATH = "/sample/";
 export interface DemoRouteOptions {
   publicOrigin: string;
   config: DemoConfig;
+  /** Header the proxy sets to the visitor's address; empty when there is none. */
+  clientAddressHeader?: string;
   /** Test hook: replaces posting through the review provider. */
   post?: (target: DemoTarget, comment: GuestComment) => Promise<GuestCommentReceipt>;
   now?: () => number;
@@ -86,7 +88,7 @@ export function createDemoRoutes(store: DemoStore, options: DemoRouteOptions) {
     ((target: DemoTarget, comment: GuestComment) =>
       createProvider(target.project).postGuestComment(target.changeRequestId, comment));
 
-  const address = (c: Context) => demoClientAddress(c, config.clientAddressHeader);
+  const address = (c: Context) => clientAddress(c, options.clientAddressHeader ?? "");
   const account = (c: Context) => store.accountForSession(getCookie(c, DEMO_SESSION_COOKIE));
   const sessionCookie = () => ({ ...sessionCookieOptions(), path: "/demo" });
   const oauthCookie = () => ({ ...sessionCookieOptions(), path: "/demo/auth" });

@@ -13,7 +13,7 @@ import {
   resetGitLabOAuthState,
   storePendingOAuthToken,
 } from "../gitlab-oauth.ts";
-import type { AuthRateLimitConfig } from "../auth-rate-limit.ts";
+import { AuthRateLimiter, type AuthRateLimitConfig } from "../auth-rate-limit.ts";
 
 const KEY = "test-encryption-key";
 
@@ -21,7 +21,7 @@ afterEach(() => {
   resetGitLabOAuthState();
 });
 
-function makeApp(authRateLimit?: AuthRateLimitConfig) {
+function makeApp(authRateLimit?: AuthRateLimitConfig, clientAddressHeader?: string) {
   const dir = mkdtempSync(join(tmpdir(), "roast-admin-hardening-"));
   const path = join(dir, "test.db");
   const store = new ProjectStore(path, KEY);
@@ -29,7 +29,8 @@ function makeApp(authRateLimit?: AuthRateLimitConfig) {
   const members = new ProjectMembers(path);
   const invitations = new Invitations(path, members);
   const app = createAdminRoutes(store, userStore, members, invitations, {
-    authRateLimit,
+    authLimiter: new AuthRateLimiter(authRateLimit),
+    clientAddressHeader,
   });
   return { app, store, userStore, members, invitations };
 }
@@ -54,13 +55,13 @@ function postJson(
 
 function installGitLabStub(remoteUrl: string, accessToken: string) {
   const original = globalThis.fetch;
-  const calls: Array<{ url: string; authorization: string }> = [];
+  const calls: Array<{ url: string; authorization: string; body: string }> = [];
   globalThis.fetch = (async (input: Request | string | URL, init?: RequestInit) => {
     const url =
       typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const headers = new Headers(init?.headers);
     const authorization = headers.get("authorization") || "";
-    calls.push({ url, authorization });
+    calls.push({ url, authorization, body: String(init?.body ?? "") });
 
     if (url === `${remoteUrl}/oauth/token`) {
       return new Response(JSON.stringify({ access_token: accessToken }), {
@@ -96,9 +97,11 @@ function installGitLabStub(remoteUrl: string, accessToken: string) {
   };
 }
 
-async function withOAuthEnv(fn: () => Promise<void>) {
+async function withOAuthEnv(fn: () => Promise<void>, gitlabUrl?: string) {
   const previousId = process.env.GITLAB_OAUTH_CLIENT_ID;
   const previousSecret = process.env.GITLAB_OAUTH_CLIENT_SECRET;
+  const previousUrl = process.env.DEFAULT_GITLAB_URL;
+  if (gitlabUrl) process.env.DEFAULT_GITLAB_URL = gitlabUrl;
   process.env.GITLAB_OAUTH_CLIENT_ID = "client-id";
   process.env.GITLAB_OAUTH_CLIENT_SECRET = "client-secret";
   try {
@@ -108,6 +111,8 @@ async function withOAuthEnv(fn: () => Promise<void>) {
     else process.env.GITLAB_OAUTH_CLIENT_ID = previousId;
     if (previousSecret === undefined) delete process.env.GITLAB_OAUTH_CLIENT_SECRET;
     else process.env.GITLAB_OAUTH_CLIENT_SECRET = previousSecret;
+    if (previousUrl === undefined) delete process.env.DEFAULT_GITLAB_URL;
+    else process.env.DEFAULT_GITLAB_URL = previousUrl;
     resetGitLabOAuthState();
   }
 }
@@ -210,6 +215,57 @@ test("proxy clients are counted separately and a forged forwarding header cannot
     (await login("alice@example.com", "password123", "198.51.100.77, 203.0.113.10")).status,
     429,
   );
+});
+
+test("behind a CDN each visitor has their own limit on every sign-in and sign-up route", async () => {
+  const routes = [
+    { path: "/login", failure: 401 },
+    { path: "/invitations/unknown/login", failure: 409 },
+    { path: "/signup", failure: 400 },
+    { path: "/invitations/unknown/signup", failure: 409 },
+  ];
+  for (const { path, failure } of routes) {
+    const fixture = makeApp({ maxFailures: 2, windowMs: 60_000 }, "CF-Connecting-IP");
+    let account = 0;
+    // Every request reaches the server from the CDN's one address.
+    const attempt = async (visitor: string) => {
+      account += 1;
+      const response = await postJson(
+        fixture.app,
+        path,
+        { email: `user${account}@example.com`, password: "short" },
+        { "X-Forwarded-For": "172.64.0.1", "CF-Connecting-IP": visitor },
+      );
+      return response.status;
+    };
+
+    assert.equal(await attempt("203.0.113.5"), failure, path);
+    assert.equal(await attempt("203.0.113.5"), failure, path);
+    assert.equal(await attempt("203.0.113.5"), 429, path);
+    assert.equal(await attempt("203.0.113.6"), failure, path);
+
+    // One subscriber holds a whole IPv6 /64, so its addresses count as one.
+    assert.equal(await attempt("2001:db8:1:2::1"), failure, path);
+    assert.equal(await attempt("2001:db8:1:2::2"), failure, path);
+    assert.equal(await attempt("2001:db8:1:2::3"), 429, path);
+  }
+});
+
+test("a visitor address header nobody configured is ignored", async () => {
+  const fixture = makeApp({ maxFailures: 2, windowMs: 60_000 });
+  const attempt = async (visitor: string) =>
+    (
+      await postJson(
+        fixture.app,
+        "/login",
+        { email: `${visitor}@example.com`, password: "wrong-password" },
+        { "X-Forwarded-For": "203.0.113.5", "CF-Connecting-IP": visitor },
+      )
+    ).status;
+
+  assert.equal(await attempt("198.51.100.1"), 401);
+  assert.equal(await attempt("198.51.100.2"), 401);
+  assert.equal(await attempt("198.51.100.3"), 429);
 });
 
 test("one client cannot probe different accounts past the login limit", async () => {
@@ -386,6 +442,7 @@ test("invitation login is throttled like the main login", async () => {
 });
 
 test("GitLab OAuth connect, project listing, and creation keep the access token on the server", async () => {
+  const remoteUrl = "https://gitlab.stub.test";
   await withOAuthEnv(async () => {
     const fixture = makeApp();
     const user = await fixture.userStore.create({
@@ -394,15 +451,11 @@ test("GitLab OAuth connect, project listing, and creation keep the access token 
       password: "password123",
     });
     const headers = sessionHeaders(user.id);
-    const remoteUrl = "https://gitlab.stub.test";
     const rawToken = "raw-oauth-token-123";
     const stub = installGitLabStub(remoteUrl, rawToken);
 
     try {
-      const start = await fixture.app.request(
-        `/gitlab/oauth/start?remoteUrl=${encodeURIComponent(remoteUrl)}`,
-        { headers },
-      );
+      const start = await fixture.app.request("/gitlab/oauth/start", { headers });
       assert.equal(start.status, 200);
       const startHtml = await start.text();
       assert.equal(startHtml.includes(rawToken), false);
@@ -469,7 +522,48 @@ test("GitLab OAuth connect, project listing, and creation keep the access token 
     } finally {
       stub.restore();
     }
-  });
+  }, remoteUrl);
+});
+
+test("GitLab OAuth connect sends the client secret only to the configured GitLab, whatever the request names", async () => {
+  const remoteUrl = "https://gitlab.configured.test";
+  await withOAuthEnv(async () => {
+    const fixture = makeApp();
+    const user = await fixture.userStore.create({
+      email: "owner@example.com",
+      name: "Owner",
+      password: "password123",
+    });
+    const headers = sessionHeaders(user.id);
+    const stub = installGitLabStub(remoteUrl, "raw-oauth-token-host");
+
+    try {
+      const start = await fixture.app.request(
+        `/gitlab/oauth/start?remoteUrl=${encodeURIComponent("https://evil.example")}`,
+        { headers },
+      );
+      const page = await start.text();
+      const authorizeUrl = new URL(
+        JSON.parse(/location\.replace\(("[^"]+")\)/.exec(page)?.[1] ?? '""') as string,
+      );
+      const state = authorizeUrl.searchParams.get("state") ?? "";
+      await fixture.app.request(
+        `/gitlab/oauth/callback?code=test-code&state=${encodeURIComponent(state)}`,
+      );
+
+      const secretWentTo = stub.calls
+        .filter((call) => call.body.includes("client-secret"))
+        .map((call) => call.url);
+      assert.deepEqual(secretWentTo, [`${remoteUrl}/oauth/token`]);
+      assert.equal(authorizeUrl.origin, remoteUrl);
+      assert.ok(!page.includes("evil.example"));
+
+      const status = await fixture.app.request("/gitlab/oauth/token", { headers });
+      assert.deepEqual(await status.json(), { ok: true, connected: true, remoteUrl });
+    } finally {
+      stub.restore();
+    }
+  }, remoteUrl);
 });
 
 test("a pending OAuth token is never sent to a caller-supplied remote URL", async () => {

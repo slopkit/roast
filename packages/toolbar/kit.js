@@ -37,9 +37,9 @@ export function resolveKitBase(el) {
 
 export const KIT_CSS = "slopkit-ui.css";
 
-/** Load the SlopKit UI kit module from `base`. */
-export async function loadKit(base) {
-  await import(`${base}vk-all.js`);
+/** Load the kit files in `modules` (paths under `base`), not all of `vk-all.js`. */
+export async function loadKit(base, modules) {
+  await Promise.all(modules.map((module) => import(`${base}${module}`)));
 }
 
 /** Add the kit stylesheet to the host document once. */

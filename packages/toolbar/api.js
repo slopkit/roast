@@ -30,7 +30,9 @@ export function createApiClient(config, options = {}) {
       projectPath: config.projectPath,
       branch: config.branch,
       previewUrl: window.location.origin,
-      mrUrl: `${config.remoteUrl}/${config.projectPath}/-/merge_requests/${config.changeRequestId}`,
+      mrUrl: /^\d+$/.test(String(config.changeRequestId))
+        ? `${config.remoteUrl}/${config.projectPath}/-/merge_requests/${config.changeRequestId}`
+        : `${config.remoteUrl}/${config.projectPath.split("/")[0]}/threads/${config.changeRequestId}`,
       ...extra,
     };
   }

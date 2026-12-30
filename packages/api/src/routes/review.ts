@@ -8,6 +8,7 @@ import type {
   ResolvedPlugins,
   Review,
   ReviewItem,
+  Screenshot,
   SinkReceipt,
 } from "@slopkit/roast-providers";
 import type { ProjectStore } from "../projects.ts";
@@ -24,6 +25,7 @@ import {
 import type { ReviewContext } from "../review-auth.ts";
 import { derivePhase } from "../services/phase.ts";
 import { reconcileInbound } from "../services/discussion-sync.ts";
+import { MAX_UPLOAD_BYTES, sniffImageType } from "../uploads.ts";
 
 type WireCommentInput = Comment & { location?: string };
 
@@ -87,6 +89,26 @@ function toNewComment(raw: unknown): NewComment {
     top: typeof value.top === "number" ? value.top : undefined,
     left: typeof value.left === "number" ? value.left : undefined,
   };
+}
+
+/** What the project's sinks can show with a comment, or nothing when they cannot. */
+function acceptedExtras(plugins: ResolvedPlugins): { author?: true; screenshot?: true } {
+  return {
+    ...(plugins.sinks.some((sink) => sink.accepts?.author) ? { author: true as const } : {}),
+    ...(plugins.sinks.some((sink) => sink.accepts?.screenshot) ? { screenshot: true as const } : {}),
+  };
+}
+
+const MAX_AUTHOR_NAME = 80;
+const MAX_ENCODED_SCREENSHOT = Math.ceil(MAX_UPLOAD_BYTES / 3) * 4;
+
+/** The picture in a `data:` URL. The bytes say what it is, not the visitor. */
+function readScreenshot(value: unknown): Screenshot | null {
+  const [, data = ""] = /^data:image\/[\w.+-]+;base64,(.+)$/s.exec(String(value)) ?? [];
+  if (!data || data.length > MAX_ENCODED_SCREENSHOT) return null;
+  const bytes = Buffer.from(data, "base64");
+  const contentType = sniffImageType(bytes);
+  return contentType ? { contentType, bytes } : null;
 }
 
 function readSessionId(
@@ -288,6 +310,31 @@ export function createReviewRoutes(
       return jsonResponse({ error: "No comments to submit" }, 400);
     }
 
+    const plugins = pluginsFor(ctx);
+    const accepts = acceptedExtras(plugins);
+    const fresh: NewComment[] = [];
+    const screenshots: Array<Screenshot | undefined> = [];
+    for (const raw of rawComments) {
+      const { authorName, screenshot } = (raw ?? {}) as Record<string, unknown>;
+      const comment = toNewComment(raw);
+      if (accepts.author && typeof authorName === "string" && authorName.trim()) {
+        comment.authorName = authorName.trim().slice(0, MAX_AUTHOR_NAME);
+      }
+      fresh.push(comment);
+      if (!accepts.screenshot || !screenshot) {
+        screenshots.push(undefined);
+        continue;
+      }
+      const picture = readScreenshot(screenshot);
+      if (!picture) {
+        return jsonResponse(
+          { error: "A screenshot must be a PNG, JPEG, GIF or WebP picture of at most 5 MB" },
+          400,
+        );
+      }
+      screenshots.push(picture);
+    }
+
     const submittedAt = new Date().toISOString();
     let review = reviewStore.upsertReview({
       projectId: ctx.project.id,
@@ -298,7 +345,7 @@ export function createReviewRoutes(
       submittedAt,
     });
 
-    const comments = reviewStore.addComments(review.id, rawComments.map(toNewComment));
+    const comments = reviewStore.addComments(review.id, fresh);
     for (const comment of comments) {
       reviewStore.appendEvent({
         reviewId: review.id,
@@ -310,11 +357,13 @@ export function createReviewRoutes(
       });
     }
 
-    const plugins = pluginsFor(ctx);
+    const outgoing = comments.map((comment, index) =>
+      screenshots[index] ? { ...comment, screenshot: screenshots[index] } : comment,
+    );
     const receipts: SinkReceipt[] = [];
     for (const sink of plugins.sinks) {
       try {
-        const result = await sink.deliver(review, comments);
+        const result = await sink.deliver(review, outgoing);
         receipts.push(...result);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Delivery failed";
@@ -396,11 +445,10 @@ export function createReviewRoutes(
     }
 
     const plugins = pluginsFor(ctx);
-    const hostStatus = plugins.status
-      ? await plugins.status.fetch(review).catch(() => undefined)
-      : undefined;
-
-    const syncedItems: ReviewItem[] = await reconcileInbound(plugins, reviewStore, review);
+    const [hostStatus, syncedItems] = await Promise.all([
+      plugins.status?.fetch(review).catch(() => undefined),
+      reconcileInbound(plugins, reviewStore, review),
+    ]);
 
     const comments = reviewStore.listComments(review.id);
     const phase = derivePhase(review, comments, hostStatus);
@@ -410,7 +458,7 @@ export function createReviewRoutes(
     const statusLabel = hostStatus ? pickStatusLabel(hostStatus.labels) : null;
 
     const preview = plugins.preview
-      ? await plugins.preview.resolve(review).catch(() => ({
+      ? await plugins.preview.resolve(review, hostStatus).catch(() => ({
           previewUrl: review.previewUrl,
           status: review.previewStatus,
           deployed: false,
@@ -429,6 +477,7 @@ export function createReviewRoutes(
           state: hostStatus?.state ?? "",
         };
 
+    const accepts = acceptedExtras(plugins);
     const items = [
       ...comments.map(commentToWire),
       ...syncedItems.map(externalItemToWire),
@@ -447,6 +496,8 @@ export function createReviewRoutes(
       projectId: meta.projectId,
       mrIid: meta.mrIid,
       changeRequestId: meta.mrIid,
+      ...(accepts.author || accepts.screenshot ? { accepts } : {}),
+      ...(plugins.host?.decidesItself ? { decideAt: hostStatus?.webUrl ?? "" } : {}),
       ...(hostStatus
         ? {
             mr: hostStatusToWire(hostStatus),

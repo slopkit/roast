@@ -6,11 +6,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- A provider for SlopKit Pile beside the GitLab one. A project can stand on a repository in Pile: comments become messages of Roast's own agent in the Thread, a screenshot becomes an Artifact, and the state of a comment follows pushes, answers and the landing. The admin offers it only when `PILE_URL` is set. See [Projects on Pile](docs/pile.md).
+- Where the host can show them, the review panel takes a name and a screenshot (pasted or chosen) with a comment. On GitLab nothing changes.
 - The sample page at `/sample/` is a working public demo. Visitors sign up with an email address and password or a SlopKit account, and their comments go to one demo merge request, posted by the Roast bot. A demo account works in the demo only. See [Public demo](docs/guide.md#public-demo).
 
 ### Changed
 
 - The server and the connector run from their TypeScript sources; there is no build step and `npm run build` is gone. `npm run check` type-checks with TypeScript 7 and lints with oxlint. The published `@slopkit/roast-mcp` and `@slopkit/roast-providers` packages still ship JavaScript and type declarations.
+- The admin page takes its display font from SlopKit UI and no longer loads anything from Google Fonts.
+- An open review panel waits for one status answer before it asks again, pauses in hidden tabs, refreshes when the tab becomes visible and stops after the merge. Each status request asks GitLab 4 times in 2 steps instead of 6 times in 5.
+- The admin and the review, page and direct panels load only the UI kit components they use, not the whole kit. On a slow connection they appear much sooner. A mirrored kit must serve the single module files, not only `vk-all.js`.
 - The Rust direct-agent service (`rust/direct-api`) moved to reqwest 0.13 with rustls on ring and checks HTTPS certificates against the system trust store instead of bundled Mozilla roots; it needs a CA bundle at start (the container image has one).
 
 ### Fixed
@@ -24,7 +29,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Security
 
+- Failed sign-ins at `/viewer/login` count towards the same limit as the admin sign-in: 5 per account and per address in 15 minutes. Before, passwords could be guessed there without end.
+- Behind a CDN, the limits on failed admin sign-ins and sign-ups count each visitor's own address when `CLIENT_ADDRESS_HEADER` names the header that holds it. On roast.slopkit.dev everybody shared one limit, so one person's wrong passwords could block email sign-in for all.
 - **Sign in with GitLab** always uses the server's `DEFAULT_GITLAB_URL`. Before, a link could name any other server, which could then sign in as any existing account.
+- **Connect with GitLab** also uses only `DEFAULT_GITLAB_URL`. Before, a signed-in user could name any other server, and Roast sent it the secret of its GitLab OAuth app. Replace that secret after you update. Projects on another GitLab connect with an access token.
 - The sample page no longer loads the toolbar from a server named in a review link, and the review panel escapes comment and merge request text.
 - Production no longer serves a working review token at `/sample/config.json`. The hosted sample page posts through the demo instead.
 - Public signup is closed on roast.slopkit.dev. New accounts join through an invitation.
