@@ -26,7 +26,7 @@ aes-gcm = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 uuid = { version = "1", features = ["v4"] }
 reqwest = { version = "0.13", default-features = false }
-rig-client = { git = "https://gitlab.techtailors.net/slopkit/rig.git", rev = "4ece1a9328b582c2cff26c2dd1a1f081a275c86c" }
+rig-client = { git = "https://gitlab.techtailors.net/slopkit/rig.git", rev = "f3128d994bf104a7b4c9685dd2a250528f1592b3" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow = "1"
