@@ -88,6 +88,20 @@ export function createApiClient(config, options = {}) {
         body: JSON.stringify({ meta: meta(), comments }),
       });
     },
+    promptAgent(reviewId, text) {
+      return request(`/v1/reviews/${encodeURIComponent(reviewId)}/prompt`, {
+        method: "POST",
+        token: config.token,
+        body: JSON.stringify({ projectId: config.projectId, text }),
+      });
+    },
+    cancelAgent(reviewId) {
+      return request(`/v1/reviews/${encodeURIComponent(reviewId)}/cancel`, {
+        method: "POST",
+        token: config.token,
+        body: JSON.stringify({ projectId: config.projectId }),
+      });
+    },
     approve() {
       return request("/v1/approve", {
         method: "POST",
