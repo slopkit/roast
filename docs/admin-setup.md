@@ -41,7 +41,7 @@ With `PILE_URL` on the server, **New project** also asks for the host. See [Proj
 
 ### By a program
 
-`POST /v1/manage/projects` makes a project without a browser, and `PUT /v1/manage/projects/:id` changes one, for example when its token was renewed. Both are off until `MANAGE_TOKEN` is set on the server, at least 32 characters (`openssl rand -hex 32`). Whoever has it may set up projects for every account, so keep it with the server's other secrets.
+`POST /v1/manage/projects` makes a project without a browser, and `PUT /v1/manage/projects/:id` changes one, for example when its token was renewed. Both are off until `MANAGE_TOKEN` is set on the server, at least 32 characters (`openssl rand -hex 32`). Whoever has it may make accounts, and set up projects for every one, so keep it with the server's other secrets.
 
 ```sh
 curl -sS "$ROAST_URL/v1/manage/projects" -H "Authorization: Bearer $MANAGE_TOKEN" -H "Content-Type: application/json" -d @- <<'JSON'
@@ -50,7 +50,13 @@ curl -sS "$ROAST_URL/v1/manage/projects" -H "Authorization: Bearer $MANAGE_TOKEN
 JSON
 ```
 
-`owner` is the email address of an account that is there already; the project appears in that person's admin. The other fields are those of the admin's form. The answer has the `id` and, only here, the `reviewSecret`. These two routes list nothing and delete nothing.
+`owner` is the email address of an account that is there already; the project appears in that person's admin. The other fields are those of the admin's form. The answer has the `id` and, only here, the `reviewSecret`. These routes list nothing and delete nothing.
+
+Without an account, make it first. It works while `SIGNUP_DISABLED=true`, too. Nobody learns its password, so its owner signs in with the GitLab account that has this address. An account that is there already stays as it is, and the answer says `"created": false`.
+
+```sh
+curl -sS "$ROAST_URL/v1/manage/accounts" -H "Authorization: Bearer $MANAGE_TOKEN" -H "Content-Type: application/json" -d '{ "email": "ada@example.com", "name": "Ada" }'
+```
 
 ## CI setup
 

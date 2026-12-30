@@ -20,9 +20,9 @@ export interface ManageRouteOptions {
 }
 
 /**
- * Projects set up by a program, without a browser. `owner` in the body is the
- * email address of an account that is there already, and the project belongs to
- * it as if that person had made it in the admin.
+ * Accounts and projects set up by a program, without a browser. `owner` of a
+ * project is the email address of an account that is there already, and the
+ * project belongs to it as if that person had made it in the admin.
  */
 export function createManageRoutes(store: ProjectStore, userStore: UserStore, options: ManageRouteOptions = {}) {
   const app = new Hono<ManageEnv>();
@@ -36,9 +36,26 @@ export function createManageRoutes(store: ProjectStore, userStore: UserStore, op
     callerId: (c: Context) => c.get("ownerId") as string,
   });
 
-  app.use("/projects/*", async (c, next) => {
+  app.use("*", async (c, next) => {
     if (!token) return jsonResponse({ error: "MANAGE_TOKEN is not set on this server" }, 503);
     if (!constantTimeEqual(getBearerToken(c), token)) return jsonResponse({ error: "Unauthorized" }, 401);
+    await next();
+  });
+
+  // Nobody learns its password, so the person signs in with GitLab.
+  app.post("/accounts", async (c) => {
+    const body = await c.req.json<{ email?: unknown; name?: unknown } | null>().catch(() => null);
+    const email = typeof body?.email === "string" ? body.email : "";
+    if (userStore.getByEmail(email)) return jsonResponse({ ok: true, created: false });
+    try {
+      await userStore.createFromGitLab({ email, name: typeof body?.name === "string" ? body.name : undefined });
+    } catch (error) {
+      return jsonResponse({ error: error instanceof Error ? error.message : "The account could not be made" }, 400);
+    }
+    return jsonResponse({ ok: true, created: true });
+  });
+
+  app.use("/projects/*", async (c, next) => {
     const body = await c.req.json<{ owner?: unknown } | null>().catch(() => null);
     if (typeof body?.owner !== "string" || !body.owner.trim()) {
       return jsonResponse({ error: "owner is required: the email address of an account" }, 400);
