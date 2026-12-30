@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { PreviewInfo, Review } from "@slopkit/roast-providers";
 import type { ProjectStore } from "../projects.ts";
 import { SAMPLE_REMOTE_PROJECT_ID, sampleConfigPath } from "../ensure-sample.ts";
+import { escapeHtml } from "../auth-page.ts";
 import { resolveKitBase } from "../kit-base.ts";
 import { publicOriginFromRequest } from "../request-origin.ts";
 import { appendReviewDeepLink, encodeReviewDeepLink, type ReviewDeepLinkConfig } from "../review-link.ts";
@@ -46,14 +47,6 @@ function isSampleProject(projectRemoteId: string, databasePath: string): boolean
   }
   const sample = readSampleConfig(databasePath);
   return sample?.remoteProjectId === projectRemoteId;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
 }
 
 /** What the page calls a change request and its host. */

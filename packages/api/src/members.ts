@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
+import { closeStoreDatabase, openStoreDatabase } from "./sqlite-store.ts";
 
 export type MemberRole = "admin" | "commenter";
 
@@ -19,8 +20,7 @@ export class ProjectMembers {
   private readonly db: DatabaseSync;
 
   constructor(databasePath: string) {
-    this.db = new DatabaseSync(databasePath);
-    this.db.exec("PRAGMA journal_mode = WAL");
+    this.db = openStoreDatabase(databasePath);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS project_members (
         project_id TEXT NOT NULL,
@@ -33,10 +33,7 @@ export class ProjectMembers {
   }
 
   close() {
-    try {
-      this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-    } catch {}
-    this.db.close();
+    closeStoreDatabase(this.db);
   }
 
   add(projectId: string, userId: string, role: MemberRole): void {
