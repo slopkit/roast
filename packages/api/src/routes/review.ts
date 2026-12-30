@@ -4,6 +4,7 @@ import { isProductionBootstrapToken, pickStatusLabel } from "@slopkit/roast-prov
 import type {
   AcpRuntimePort,
   Comment,
+  CommentView,
   HostStatus,
   ResolvedPlugins,
   Review,
@@ -23,6 +24,7 @@ import {
   tokenSeesChangeRequest,
 } from "../review-auth.ts";
 import type { ReviewContext } from "../review-auth.ts";
+import { AuthRateLimiter, rateLimited } from "../auth-rate-limit.ts";
 import { derivePhase } from "../services/phase.ts";
 import { reconcileInbound } from "../services/discussion-sync.ts";
 import { MAX_UPLOAD_BYTES, sniffImageType } from "../uploads.ts";
@@ -91,13 +93,29 @@ function toNewComment(raw: unknown): NewComment {
   };
 }
 
+const EXTRAS = ["author", "screenshot", "view"] as const;
+type Extra = (typeof EXTRAS)[number];
+
 /** What the project's sinks can show with a comment, or nothing when they cannot. */
-function acceptedExtras(plugins: ResolvedPlugins): { author?: true; screenshot?: true } {
-  return {
-    ...(plugins.sinks.some((sink) => sink.accepts?.author) ? { author: true as const } : {}),
-    ...(plugins.sinks.some((sink) => sink.accepts?.screenshot) ? { screenshot: true as const } : {}),
-  };
+function acceptedExtras(plugins: ResolvedPlugins): Partial<Record<Extra, true>> {
+  const accepted = EXTRAS.filter((extra) => plugins.sinks.some((sink) => sink.accepts?.[extra]));
+  return Object.fromEntries(accepted.map((extra) => [extra, true]));
 }
+
+/** What the visitor's browser says they had before them. */
+function readView(value: unknown): CommentView | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const given = value as Record<string, unknown>;
+  const text = (key: string, max: number) =>
+    typeof given[key] === "string" && given[key] ? given[key].slice(0, max) : undefined;
+  return { address: text("address", 2000), window: text("window", 80), browser: text("browser", 300) };
+}
+
+/**
+ * A production token is in the page for everybody to read. So this is how much
+ * a visitor can fill a host with, whose change requests begin with feedback.
+ */
+const FEEDBACK_STARTS = { maxFailures: 20, windowMs: 24 * 60 * 60 * 1000 };
 
 const MAX_AUTHOR_NAME = 80;
 const MAX_ENCODED_SCREENSHOT = Math.ceil(MAX_UPLOAD_BYTES / 3) * 4;
@@ -165,6 +183,7 @@ export function createReviewRoutes(
   options: ReviewRouteOptions = {},
 ) {
   const app = new Hono();
+  const feedbackStarts = new AuthRateLimiter(FEEDBACK_STARTS);
 
   const pluginsFor = (ctx: ReviewContext) =>
     options.resolvePlugins ? options.resolvePlugins(ctx.project) : ctx.plugins;
@@ -314,13 +333,15 @@ export function createReviewRoutes(
     const accepts = acceptedExtras(plugins);
     const fresh: NewComment[] = [];
     const screenshots: Array<Screenshot | undefined> = [];
+    const views: Array<CommentView | undefined> = [];
     for (const raw of rawComments) {
-      const { authorName, screenshot } = (raw ?? {}) as Record<string, unknown>;
+      const { authorName, screenshot, view } = (raw ?? {}) as Record<string, unknown>;
       const comment = toNewComment(raw);
       if (accepts.author && typeof authorName === "string" && authorName.trim()) {
         comment.authorName = authorName.trim().slice(0, MAX_AUTHOR_NAME);
       }
       fresh.push(comment);
+      views.push(accepts.view ? readView(view) : undefined);
       if (!accepts.screenshot || !screenshot) {
         screenshots.push(undefined);
         continue;
@@ -357,9 +378,11 @@ export function createReviewRoutes(
       });
     }
 
-    const outgoing = comments.map((comment, index) =>
-      screenshots[index] ? { ...comment, screenshot: screenshots[index] } : comment,
-    );
+    const outgoing = comments.map((comment, index) => ({
+      ...comment,
+      ...(screenshots[index] ? { screenshot: screenshots[index] } : {}),
+      ...(views[index] ? { view: views[index] } : {}),
+    }));
     const receipts: SinkReceipt[] = [];
     for (const sink of plugins.sinks) {
       try {
@@ -496,7 +519,7 @@ export function createReviewRoutes(
       projectId: meta.projectId,
       mrIid: meta.mrIid,
       changeRequestId: meta.mrIid,
-      ...(accepts.author || accepts.screenshot ? { accepts } : {}),
+      ...(Object.keys(accepts).length > 0 ? { accepts } : {}),
       ...(plugins.host?.decidesItself ? { decideAt: hostStatus?.webUrl ?? "" } : {}),
       ...(hostStatus
         ? {
@@ -525,11 +548,21 @@ export function createReviewRoutes(
     return handleDecision(ctx, meta, true);
   });
 
-  app.post("/create-change-request", async (c) => {
+  /** What a page can offer before there is a change request to ask about. */
+  app.get("/capabilities", (c) => {
+    const ctx = contextFor(c, c.req.query("projectId") || "");
+    if (ctx instanceof Response) return ctx;
+    const denied = requireProduction(ctx);
+    if (denied) return denied;
+    return jsonResponse({ ok: true, accepts: acceptedExtras(pluginsFor(ctx)) });
+  });
+
+  async function createChangeRequest(c: Context): Promise<Response> {
     const body = await c.req.json<{
       meta?: Record<string, unknown>;
       title?: string;
       pagePath?: string;
+      page?: string;
     }>();
     const resolved = productionContext(c, (body.meta ?? {}) as Record<string, unknown>);
     if (resolved instanceof Response) return resolved;
@@ -537,11 +570,17 @@ export function createReviewRoutes(
     const plugins = pluginsFor(ctx);
     const missing = requireHost(plugins);
     if (missing) return missing;
+    if (plugins.host!.decidesItself) {
+      const limit = feedbackStarts.check(ctx.project.id);
+      if (!limit.allowed) return rateLimited(c, limit.retryAfterSeconds);
+    }
     try {
       const created = await plugins.host!.create({
-        title: body.title,
+        title: typeof body.title === "string" ? body.title : undefined,
         pagePath: body.pagePath || meta.pagePath,
+        page: typeof body.page === "string" ? body.page : undefined,
       });
+      if (plugins.host!.decidesItself) feedbackStarts.recordFailure(ctx.project.id);
       return jsonResponse({
         ok: true,
         ...created,
@@ -552,36 +591,10 @@ export function createReviewRoutes(
       const message = error instanceof Error ? error.message : "Create change request failed";
       return jsonResponse({ error: message }, 502);
     }
-  });
+  }
 
-  app.post("/create-mr", async (c) => {
-    const body = await c.req.json<{
-      meta?: Record<string, unknown>;
-      title?: string;
-      pagePath?: string;
-    }>();
-    const resolved = productionContext(c, (body.meta ?? {}) as Record<string, unknown>);
-    if (resolved instanceof Response) return resolved;
-    const { ctx, meta } = resolved;
-    const plugins = pluginsFor(ctx);
-    const missing = requireHost(plugins);
-    if (missing) return missing;
-    try {
-      const created = await plugins.host!.create({
-        title: body.title,
-        pagePath: body.pagePath || meta.pagePath,
-      });
-      return jsonResponse({
-        ok: true,
-        ...created,
-        mrIid: created.mrIid,
-        changeRequestId: created.mrIid,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Create MR failed";
-      return jsonResponse({ error: message }, 502);
-    }
-  });
+  app.post("/create-change-request", createChangeRequest);
+  app.post("/create-mr", createChangeRequest);
 
   app.post("/issue-token", async (c) => {
     const body = await c.req.json<{

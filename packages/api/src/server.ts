@@ -16,6 +16,7 @@ import {
 import { AuthRateLimiter } from "./auth-rate-limit.ts";
 import { createAdminRoutes, createInviteRoutes } from "./routes/admin.ts";
 import { authorizeConnector, isConnectorHello } from "./routes/connector.ts";
+import { createManageRoutes } from "./routes/manage.ts";
 import { createMcpRoutes } from "./routes/mcp.ts";
 import { createOpenRoutes } from "./routes/open.ts";
 import { createReviewRoutes } from "./routes/review.ts";
@@ -136,6 +137,7 @@ if (directApiUrl) {
 
 app.route("/", createMcpRoutes({ store, reviewStore, hub, runtime: acpRuntime }));
 
+app.route("/v1/manage", createManageRoutes(store, userStore, { token: process.env.MANAGE_TOKEN, pileUrl: process.env.PILE_URL }));
 app.route("/v1", createReviewRoutes(store, reviewStore, { runtime: acpRuntime }));
 app.route("/v1", createAcpRoutes(acpDeps));
 app.route("/v1/sites", createSiteRoutes(store, reviewStore, members, userStore, {

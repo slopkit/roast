@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import {
   issueChangeRequestToken,
+  issueProductionBootstrapToken,
   type Comment,
   type ProjectRecord,
   type ResolvedPlugins,
@@ -104,6 +105,24 @@ test("a project on Pile uses the server's address and keeps the token secret", a
   assert.ok(asked.every((url) => url.startsWith(`${PILE}/api/`)));
 });
 
+test("the sites that show the toolbar are kept as origins", async (t) => {
+  const { store, call } = admin(t, PILE);
+  const created = await call("POST", "/projects", {
+    ...pileProject,
+    allowedOrigins: ["https://shop.example/cart?a=1", "https://shop.example"],
+  });
+  const { id } = created.body.project;
+  assert.deepEqual(store.get(id)!.allowedOrigins, ["https://shop.example"]);
+
+  await call("PUT", `/projects/${id}`, { accessToken: "next-token" });
+  assert.deepEqual(store.get(id)!.allowedOrigins, ["https://shop.example"]);
+  for (const wrong of [["shop.example"], ["javascript:alert(1)"], "https://shop.example"]) {
+    assert.equal((await call("PUT", `/projects/${id}`, { allowedOrigins: wrong })).status, 400);
+  }
+  await call("PUT", `/projects/${id}`, { allowedOrigins: [] });
+  assert.deepEqual(store.get(id)!.allowedOrigins, []);
+});
+
 const project = {
   id: "p1",
   provider: "pile",
@@ -113,11 +132,14 @@ const project = {
   routeMap: {},
 } as unknown as ProjectRecord;
 
-function reviewApp(accepts?: { author?: boolean; screenshot?: boolean }) {
+function reviewApp(
+  accepts?: { author?: boolean; screenshot?: boolean; view?: boolean },
+  create?: (start: object) => Promise<object>,
+) {
   const reviewStore = new ReviewStore(":memory:");
   const delivered: Comment[] = [];
   const plugins = {
-    ...(accepts ? { host: { decidesItself: true } } : {}),
+    ...(accepts ? { host: { decidesItself: true, create } } : {}),
     sinks: [
       {
         accepts,
@@ -135,9 +157,22 @@ function reviewApp(accepts?: { author?: boolean; screenshot?: boolean }) {
     Authorization: `Bearer ${issueChangeRequestToken("secret", "repo-shop", "t-1")}`,
     "Content-Type": "application/json",
   };
+  const production = {
+    ...headers,
+    Authorization: `Bearer ${issueProductionBootstrapToken("secret", "repo-shop")}`,
+  };
   return {
     delivered,
     reviewStore,
+    capabilities: (token = production) =>
+      app.request("/v1/capabilities?projectId=repo-shop", { headers: token }),
+    headers,
+    start: (body: object) =>
+      app.request("/v1/create-change-request", {
+        method: "POST",
+        headers: production,
+        body: JSON.stringify({ meta: { projectId: "repo-shop" }, ...body }),
+      }),
     submit: (extra: object) =>
       app.request("/v1/submit", {
         method: "POST",
@@ -165,6 +200,46 @@ test("the name and the picture reach a sink that takes them, and the picture is 
   const status = await app.status();
   assert.deepEqual(status.accepts, { author: true, screenshot: true });
   assert.equal(status.decideAt, "");
+});
+
+test("what the visitor had before them goes along, cut to size and not stored", async () => {
+  const app = reviewApp({ view: true });
+  const view = { address: "https://shop.example/", window: "x".repeat(500), browser: 5, more: "no" };
+  assert.equal((await app.submit({ view })).status, 200);
+  assert.deepEqual({ ...app.delivered[0].view }, {
+    address: "https://shop.example/",
+    window: "x".repeat(80),
+    browser: undefined,
+  });
+  assert.equal(app.reviewStore.getComment("c-1")!.view, undefined);
+
+  const other = reviewApp({ author: true });
+  await other.submit({ view });
+  assert.ok(!("view" in other.delivered[0]));
+});
+
+test("a page asks what comments may carry before there is a change request", async () => {
+  const app = reviewApp({ screenshot: true });
+  const response = await app.capabilities();
+  assert.deepEqual(((await response.json()) as Record<string, unknown>).accepts, { screenshot: true });
+  assert.equal((await app.capabilities({ ...app.headers, Authorization: "Bearer x" })).status, 401);
+});
+
+test("feedback starts a limited number of change requests a day, and failures do not count", async () => {
+  const asked: object[] = [];
+  let works = false;
+  const app = reviewApp({}, async (start) => {
+    if (!works) throw new Error("Pile is away");
+    asked.push(start);
+    return { mrIid: "t-1", token: "x" };
+  });
+  assert.equal((await app.start({ title: "Too dark" })).status, 502);
+  works = true;
+  const start = { title: "Too dark", page: "https://shop.example/", pagePath: "/" };
+  for (let n = 0; n < 20; n++) assert.equal((await app.start(start)).status, 200);
+  assert.equal((await app.start(start)).status, 429);
+  assert.equal(asked.length, 20);
+  assert.deepEqual(asked[0], start);
 });
 
 test("something that is no picture is refused before anything is stored", async () => {

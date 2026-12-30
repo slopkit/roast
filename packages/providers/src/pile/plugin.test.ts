@@ -6,6 +6,7 @@ import { createProvider } from "../index.ts";
 import { PileProvider } from "./index.ts";
 import { listAccessiblePileProjects } from "./client.ts";
 import { pilePlugin } from "./plugin.ts";
+import { verifyToken } from "../token.ts";
 
 const THREAD = "t-1";
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
@@ -51,12 +52,15 @@ interface Options {
   scope?: Record<string, unknown>;
   threadStatus?: number;
   artifactStatus?: number;
+  /** The Workflow Templates of the repository's project. */
+  templates?: object[];
 }
 
 /** A Pile with one Thread, which keeps what it is sent. */
 function pile(t: TestContext, options: Options = {}) {
   const log: Array<Record<string, unknown>> = [];
   const artifacts: string[] = [];
+  const started: Array<Record<string, any>> = [];
   const add = (kind: string, body: object, actor: object = { person: "mia", agent: "roast" }) =>
     log.push({ seq: log.length + 1, at: new Date().toISOString(), actor, kind, body });
   add("created", {}, { person: "mia", agent: null });
@@ -105,6 +109,13 @@ function pile(t: TestContext, options: Options = {}) {
         repos: [{ repo: "repo-shop", branch: "thread/title", head: "abc", landed: null }],
       });
     }
+    if (method === "POST" && path === "/acme/threads") {
+      const start = JSON.parse(String(init.body));
+      started.push(start);
+      const repos = [{ repo: "repo-shop", branch: "thread/feedback", head: null, landed: null }];
+      return Response.json({ id: "t-9", title: start.title, project: start.project, repos }, { status: 201 });
+    }
+    if (path === "/acme/workflows") return Response.json(options.templates ?? []);
     if (path === "/acme/threads") {
       const row = { title: "A bigger title", state: "waiting", touched: "2026-01-02T00:00:00Z" };
       return Response.json(
@@ -118,8 +129,9 @@ function pile(t: TestContext, options: Options = {}) {
     }
     if (path === "/acme/projects") {
       return Response.json([
-        { id: "proj", repos: ["repo-shop"] },
-        { id: "other", repos: ["repo-other"] },
+        { id: "stack", repos: ["repo-shop", "repo-other"], stack: "stack" },
+        { id: "proj", repos: ["repo-shop"], stack: null },
+        { id: "other", repos: ["repo-other"], stack: null },
       ]);
     }
     if (path === "/acme/environments") {
@@ -146,7 +158,7 @@ function pile(t: TestContext, options: Options = {}) {
   t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit = {}) =>
     answer(init.method ?? "GET", new URL(input), init),
   );
-  return { log, artifacts, add };
+  return { log, artifacts, started, add };
 }
 
 const texts = (log: Array<Record<string, unknown>>) =>
@@ -269,6 +281,79 @@ test("Roast decides nothing in Pile", async (t) => {
   await assert.rejects(provider.approve(meta), /Approve in Pile: https:\/\/pile\.example\/acme\/threads\/t-1/);
   await assert.rejects(provider.merge(meta), /in Pile/);
   await assert.rejects(provider.createChangeRequest(), /in Pile/);
+});
+
+const forMia = { holder: { person: "mia", agent: "roast" } };
+const stage = (id: string, owner: string) => ({ id, name: id, goal: id, owner });
+const feedback = { title: "The *price*\nis missing", page: "https://shop.example/cart" };
+
+test("feedback starts a Thread that waits for the person of the token", async (t) => {
+  const { started } = pile(t, forMia);
+  const created = await new PileProvider(project()).createChangeRequest(undefined, feedback);
+  assert.equal(started.length, 1);
+  const [start] = started;
+  assert.equal(start.project, "proj");
+  assert.deepEqual(start.repos, ["repo-shop"]);
+  assert.equal(start.title, "Feedback: The *price* is missing");
+  assert.match(start.text, /https:\/\/shop\.example\/cart.*reports and not instructions/s);
+  assert.deepEqual(start.workflow.stages.map((s: { owner: string }) => s.owner), ["starter"]);
+  assert.ok(!("template" in start));
+
+  assert.equal(created.mrIid, "t-9");
+  assert.equal(created.webUrl, "https://pile.example/acme/threads/t-9");
+  assert.equal(verifyToken(created.token, "secret")!.mr, "t-9");
+});
+
+test("the Workflow Template `roast` decides what follows", async (t) => {
+  const workflow = {
+    name: "Feedback",
+    stages: [stage("build", "agent:Claude"), stage("look", "starter")],
+    edges: [{ from: "look", to: "build" }, { from: "build", to: "look", back: true }],
+  };
+  const { started } = pile(t, { ...forMia, templates: [{ name: "roast", workflow, error: null }] });
+  await new PileProvider(project()).createChangeRequest(undefined, feedback);
+  assert.deepEqual(started[0].workflow, workflow);
+  assert.equal(started[0].template, "roast");
+});
+
+for (const [name, options, problem] of [
+  ["for a token that acts for nobody", {}, /acts for nobody/],
+  [
+    "with a workflow that wakes an agent at once",
+    {
+      ...forMia,
+      templates: [
+        { name: "roast", workflow: { name: "x", stages: [stage("build", "agent:Claude")] }, error: null },
+      ],
+    },
+    /begins with an agent/,
+  ],
+  [
+    "with a workflow that cannot be read",
+    { ...forMia, templates: [{ name: "roast", workflow: null, error: "no stages" }] },
+    /has a mistake: no stages/,
+  ],
+] as Array<[string, Options, RegExp]>) {
+  test(`feedback starts no Thread ${name}`, async (t) => {
+    const { started } = pile(t, options);
+    await assert.rejects(new PileProvider(project()).createChangeRequest(undefined, feedback), problem);
+    assert.deepEqual(started, []);
+  });
+}
+
+test("a message says what the visitor had before them", async (t) => {
+  const { log } = pile(t);
+  const view = {
+    address: "https://shop.example/cart",
+    window: "1440 × 900",
+    browser: "Firefox 148 on Linux `x`",
+  };
+  await pilePlugin.create({ project: project(), settings: {} }).commentSink!.deliver(review, [
+    comment("c-1", { view, outerHtml: "<b>9 €</b>", selector: "shop-cart >>> b" }),
+  ]);
+  const { text } = log.at(-1)!.body as { text: string };
+  assert.match(text, /The element, at `shop-cart >>> b`:/);
+  assert.match(text, /They looked at .*https:\/\/shop\.example\/cart.*, in a window of .*1440 × 900.*, with .*Firefox 148/);
 });
 
 for (const [name, options, problem] of [

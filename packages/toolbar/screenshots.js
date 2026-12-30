@@ -1,6 +1,6 @@
 /** Pictures a reviewer adds to a comment, where the host can show them. */
 
-const MAX_BYTES = 5 * 1024 * 1024;
+export const MAX_BYTES = 5 * 1024 * 1024;
 const TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 export const SCREENSHOT_ACCEPT = TYPES.join(",");
 

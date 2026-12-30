@@ -1,6 +1,7 @@
 import { bootstrapReviewShell } from "./review-shell.js";
 import { bootstrapDirectShell, readDirectConfig } from "./direct-shell.js";
 import { bootstrapPageShell, readPageConfig } from "./page-shell.js";
+import { bootstrapFeedbackShell } from "./feedback-shell.js";
 import { applyDeepLinkToScript, findToolbarScript } from "./deep-link.js";
 
 const script = findToolbarScript();
@@ -15,6 +16,8 @@ if (script) {
     // Page mode exposes a synchronous controller too, so gawk can call
     // setPage(path) on every route change without waiting for the kit.
     globalThis.SlopKitRoast = bootstrapPageShell(readPageConfig(script));
+  } else if ((script.dataset.mode || "") === "feedback") {
+    globalThis.SlopKitRoast = bootstrapFeedbackShell(script);
   } else {
     bootstrapReviewShell(script).catch((error) => {
       console.error("[slopkit-roast] Failed to start:", error);

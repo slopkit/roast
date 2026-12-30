@@ -54,6 +54,7 @@ const entryPoints: EntryPoint[] = [
   shell("review"),
   shell("page"),
   shell("direct"),
+  shell("feedback"),
 ];
 
 function stripComments(source: string): string {

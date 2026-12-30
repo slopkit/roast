@@ -1,5 +1,6 @@
 import type {
   ChangeRequestSummary,
+  CommentView,
   CreateChangeRequestResult,
   GuestComment,
   GuestCommentReceipt,
@@ -25,25 +26,30 @@ import {
   fetchLog,
   fetchProjects,
   fetchRepoFile,
+  fetchTemplates,
   fetchThread,
   fetchThreads,
   fetchToken,
   lastPosition,
   ownAgent,
+  ownHolder,
   pileContext,
   sendMessage,
+  startThread,
   threadUrl,
   tokenProblem,
   type PileCheckSet,
   type PileContext,
   type PileEnvironment,
   type PileThread,
+  type PileWorkflow,
 } from "./client.ts";
 import {
   COMMENT_ID,
   formatAnswer,
   formatChange,
   formatComment,
+  formatStart,
   markerOf,
   readConversation,
   toIncoming,
@@ -56,6 +62,29 @@ const EXTENSIONS: Record<string, string> = {
   "image/gif": "gif",
   "image/webp": "webp",
 };
+
+/** The Workflow Template of a repository or an Organisation for feedback. */
+const TEMPLATE = "roast";
+
+/** Without that Template a person decides before anything happens. */
+const LOOK_FIRST = {
+  name: "Look first",
+  about: "Somebody left feedback in Roast. A person decides what becomes of it.",
+  stages: [
+    {
+      id: "look",
+      name: "Look",
+      goal: "It is decided what becomes of this feedback.",
+      owner: "starter",
+    },
+  ],
+};
+
+/** Whether an agent has a Stage that nothing comes before. */
+function agentBegins({ stages, edges = [] }: PileWorkflow): boolean {
+  const later = new Set(edges.filter((edge) => !edge.back).map((edge) => edge.to));
+  return stages.some((stage) => !later.has(stage.id) && stage.owner.startsWith("agent:"));
+}
 
 /** What Roast calls a preview that Pile has in one of its states. */
 const PREVIEW_STATES: Record<string, string> = {
@@ -125,9 +154,11 @@ function onlyInPile(what: string, url: string): never {
  */
 export class PileProvider implements ReviewProvider {
   private readonly ctx: PileContext;
+  private readonly project: ProjectRecord;
 
   constructor(project: ProjectRecord) {
     this.ctx = pileContext(project);
+    this.project = project;
   }
 
   async validateCredentials(): Promise<{ ok: boolean; error?: string }> {
@@ -155,12 +186,13 @@ export class PileProvider implements ReviewProvider {
       comment: ReviewComment;
       author?: string;
       screenshot?: Screenshot;
+      view?: CommentView;
     }>,
     preview?: string,
   ): Promise<PileDelivery[]> {
     const results: PileDelivery[] = [];
     const before = await this.reach(thread);
-    for (const { comment, author, screenshot } of comments) {
+    for (const { comment, author, screenshot, view } of comments) {
       if (!COMMENT_ID.test(comment.id)) {
         results.push({ id: comment.id, error: "Pile does not take a comment with this id" });
         continue;
@@ -170,6 +202,7 @@ export class PileProvider implements ReviewProvider {
           toIncoming(comment, {
             author,
             previewUrl: preview,
+            view,
             ...(screenshot
               ? { screenshot: await this.keepScreenshot(thread, comment.id, screenshot) }
               : {}),
@@ -327,9 +360,57 @@ export class PileProvider implements ReviewProvider {
       });
   }
 
-  /** A Thread sets agents to work, so a person starts it. */
-  async createChangeRequest(): Promise<CreateChangeRequestResult> {
-    return onlyInPile("Start the Thread", `${this.ctx.remoteUrl}/${this.ctx.org}/new`);
+  /**
+   * Starts the Thread that holds somebody's feedback. Their words set no agent
+   * to work: the first Stage belongs to the person whom Roast's token acts for.
+   */
+  async createChangeRequest(
+    _meta?: ReviewMeta,
+    { title, page }: { title?: string; page?: string } = {},
+  ): Promise<CreateChangeRequestResult> {
+    // Without feedback there is nothing for that person to look at.
+    if (!title?.trim()) {
+      return onlyInPile("Start the Thread", `${this.ctx.remoteUrl}/${this.ctx.org}/new`);
+    }
+    const { person } = await ownHolder(this.ctx);
+    if (!person) {
+      throw new Error(
+        "Roast's token acts for nobody, so nobody would look at the feedback. Make a new one yourself in Pile, for Roast's agent.",
+      );
+    }
+    const ours = (await fetchProjects(this.ctx)).filter((p) => p.repos.includes(this.ctx.repoId));
+    const home = ours.find((p) => p.stack === null) ?? ours[0];
+    if (!home) throw new Error("Pile shows Roast no project with this repository.");
+    const template = (await fetchTemplates(this.ctx, home.id)).find((t) => t.name === TEMPLATE);
+    if (template && !template.workflow) {
+      throw new Error(`The workflow \`${TEMPLATE}\` in Pile has a mistake: ${template.error}`);
+    }
+    const workflow = template?.workflow ?? LOOK_FIRST;
+    if (agentBegins(workflow)) {
+      throw new Error(
+        `The workflow \`${TEMPLATE}\` in Pile begins with an agent. Its first stage has to belong to a person, because anybody who sees the page can write feedback.`,
+      );
+    }
+    const thread = await startThread(this.ctx, {
+      ...formatStart({ title, page }),
+      project: home.id,
+      repos: [this.ctx.repoId],
+      workflow,
+      ...(template ? { template: TEMPLATE } : {}),
+    });
+    const url = threadUrl(this.ctx, thread.id);
+    return {
+      mrIid: thread.id,
+      branch: thread.repos.find((repo) => repo.repo === this.ctx.repoId)?.branch ?? "",
+      title: thread.title,
+      mrUrl: url,
+      webUrl: url,
+      token: this.issueChangeRequestToken(
+        this.project.remoteProjectId,
+        thread.id,
+        this.project.reviewSecret,
+      ),
+    };
   }
 
   async approve(meta: ReviewMeta): Promise<never> {
