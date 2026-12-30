@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 const ALGORITHM = "aes-256-gcm";
 
@@ -30,6 +30,16 @@ export function decryptSecret(payload: string, encryptionKey: string): string {
     decipher.final(),
   ]);
   return decrypted.toString("utf8");
+}
+
+/** Constant-time comparison of two strings; lengths must match for a true result. */
+export function constantTimeEqual(a: string, b: string): boolean {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  if (left.length !== right.length) {
+    return false;
+  }
+  return timingSafeEqual(left, right);
 }
 
 export function generateReviewSecret(): string {

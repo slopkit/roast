@@ -330,6 +330,8 @@ Given("a site that allows only the origin {string}", async (ctx, origin: string)
     throw new Error(`Site creation failed: ${describe(created)}`);
   }
   ctx.state.siteId = siteId;
+  ctx.state.siteOrigin = origin;
+  ctx.state.siteToken = (created.body as { siteToken?: string }).siteToken;
 });
 
 // --- Origin policy requests ----------------------------------------------
@@ -718,5 +720,293 @@ Then("the clearing cookie is not marked Secure", (ctx) => {
   }
   if (hasCookieAttribute(header, "Secure")) {
     throw new Error(`Clearing cookie must not be Secure on plain HTTP: ${header}`);
+  }
+});
+
+// --- Site comment authentication -----------------------------------------
+
+interface SiteState {
+  id: string;
+  origin: string;
+}
+
+function firstSite(ctx: Context): SiteState {
+  const id = ctx.state.siteId as string | undefined;
+  if (!id) {
+    throw new Error("No site in this Scenario; add the site Given step first");
+  }
+  return { id, origin: String(ctx.state.siteOrigin ?? "") };
+}
+
+async function signInViewer(
+  ctx: Context,
+  user: { email: string; password: string },
+  sessionCookie: string,
+  site: SiteState,
+): Promise<string> {
+  const login = await send(ctx, "/viewer/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: user.email,
+      password: user.password,
+      site: site.id,
+      origin: site.origin,
+    }),
+  });
+  if (login.status !== 200) {
+    throw new Error(`Viewer sign-in failed: ${describe(login)}`);
+  }
+  const page = await ctx.fetch(
+    `${baseUrl(ctx)}/viewer/login?site=${encodeURIComponent(site.id)}&origin=${encodeURIComponent(site.origin)}`,
+    { headers: { Cookie: sessionCookie } },
+  );
+  const html = await page.text();
+  const match = html.match(/var payload = (\{.*?\});/s);
+  if (page.status !== 200 || !match) {
+    throw new Error(`Viewer login page did not carry a viewer token (status ${page.status})`);
+  }
+  return (JSON.parse(match[1]) as { token: string }).token;
+}
+
+function authHeaders(token: string | null, json = false): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (json) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
+Given("another site that allows only the origin {string}", async (ctx, origin: string) => {
+  const admin = await signUpAdmin(ctx);
+  const id = `hunt-site-${uniqueSuffix(ctx)}`;
+  const created = await send(ctx, "/admin/api/sites", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: admin.cookie },
+    body: JSON.stringify({ id, name: "Hunt other site", allowedOrigins: [origin] }),
+  });
+  if (created.status !== 200) {
+    throw new Error(`Site creation failed: ${describe(created)}`);
+  }
+  ctx.state.otherSite = { id, origin } satisfies SiteState;
+});
+
+Given("the site owner signs in to comment", async (ctx) => {
+  const admin = await signUpAdmin(ctx);
+  ctx.state.viewerToken = await signInViewer(ctx, admin, admin.cookie, firstSite(ctx));
+});
+
+Given("the other site signs the admin in to comment", async (ctx) => {
+  const admin = await signUpAdmin(ctx);
+  const other = ctx.state.otherSite as SiteState | undefined;
+  if (!other) {
+    throw new Error("No other site in this Scenario; add the other site Given step first");
+  }
+  ctx.state.otherViewerToken = await signInViewer(ctx, admin, admin.cookie, other);
+});
+
+Given("a second user who is not yet a member", async (ctx) => {
+  const email = `hunt-second-${uniqueSuffix(ctx)}@example.com`;
+  const password = "hunt-password-123";
+  const response = await send(ctx, "/admin/api/signup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, name: "Second User", password }),
+  });
+  if (response.status !== 200) {
+    throw new Error(`Second user signup failed: ${describe(response)}`);
+  }
+  const cookie = (response.setCookie ?? "").split(";")[0] ?? "";
+  const me = await send(ctx, "/admin/api/me", { headers: { Cookie: cookie } });
+  const userId = (me.body as { user?: { id?: string } }).user?.id;
+  if (!cookie || !userId) {
+    throw new Error(`Second user signup did not establish a session: ${describe(me)}`);
+  }
+  ctx.state.secondUser = { email, password, cookie, userId };
+});
+
+When("the admin invites the second user to the site as a commenter", async (ctx) => {
+  const admin = await signUpAdmin(ctx);
+  const site = firstSite(ctx);
+  const invite = await send(ctx, `/admin/api/projects/${encodeURIComponent(site.id)}/invitations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: admin.cookie },
+    body: JSON.stringify({ role: "commenter" }),
+  });
+  if (invite.status !== 200) {
+    throw new Error(`Invitation failed: ${describe(invite)}`);
+  }
+  const token = String((invite.body as { url?: string }).url ?? "").split("/").pop();
+  if (!token) {
+    throw new Error(`Invitation response has no link: ${describe(invite)}`);
+  }
+  const second = ctx.state.secondUser as { cookie: string };
+  const accepted = await send(ctx, `/admin/api/invitations/${encodeURIComponent(token)}/accept`, {
+    method: "POST",
+    headers: { Cookie: second.cookie },
+  });
+  if (accepted.status !== 200) {
+    throw new Error(`Accepting the invitation failed: ${describe(accepted)}`);
+  }
+});
+
+When("the second user signs in to comment", async (ctx) => {
+  const second = ctx.state.secondUser as { email: string; password: string; cookie: string };
+  ctx.state.secondViewerToken = await signInViewer(ctx, second, second.cookie, firstSite(ctx));
+});
+
+When("the admin removes the second user from the site", async (ctx) => {
+  const admin = await signUpAdmin(ctx);
+  const site = firstSite(ctx);
+  const second = ctx.state.secondUser as { userId: string };
+  const removed = await send(
+    ctx,
+    `/admin/api/projects/${encodeURIComponent(site.id)}/members/${encodeURIComponent(second.userId)}`,
+    { method: "DELETE", headers: { Cookie: admin.cookie } },
+  );
+  if (removed.status !== 200) {
+    throw new Error(`Removing the member failed: ${describe(removed)}`);
+  }
+});
+
+async function registerSitePage(ctx: Context, pagePath: string, token: string | null) {
+  const site = firstSite(ctx);
+  await send(ctx, `/v1/sites/${encodeURIComponent(site.id)}/pages`, {
+    method: "POST",
+    headers: authHeaders(token, true),
+    body: JSON.stringify({ pagePath }),
+  });
+}
+
+When("the site registers the page {string} with its site token", async (ctx, pagePath: string) => {
+  const token = ctx.state.siteToken as string | undefined;
+  if (!token) {
+    throw new Error("The site Given step did not return a site token");
+  }
+  await registerSitePage(ctx, pagePath, token);
+});
+
+When("the site registers the page {string} with another site's token", async (ctx, pagePath: string) => {
+  await registerSitePage(ctx, pagePath, `wrong-${uniqueSuffix(ctx)}`);
+});
+
+When("the site registers the page {string} without a token", async (ctx, pagePath: string) => {
+  await registerSitePage(ctx, pagePath, null);
+});
+
+async function postSiteComment(ctx: Context, pagePath: string, body: string, token: string | null) {
+  const site = firstSite(ctx);
+  const response = await send(ctx, `/v1/sites/${encodeURIComponent(site.id)}/comments`, {
+    method: "POST",
+    headers: authHeaders(token, true),
+    body: JSON.stringify({ pagePath, body }),
+  });
+  if (response.status === 200) {
+    const threadId = (response.body as { thread?: { id?: string } }).thread?.id;
+    if (threadId) {
+      ctx.state.threadId = threadId;
+    }
+  }
+}
+
+When(
+  "the site owner posts the comment {string} on the page {string}",
+  async (ctx, body: string, pagePath: string) => {
+    await postSiteComment(ctx, pagePath, body, ctx.state.viewerToken as string);
+  },
+);
+
+When(
+  "the second user posts the comment {string} on the page {string}",
+  async (ctx, body: string, pagePath: string) => {
+    await postSiteComment(ctx, pagePath, body, ctx.state.secondViewerToken as string);
+  },
+);
+
+When(
+  "a visitor without a token posts the comment {string} on the page {string}",
+  async (ctx, body: string, pagePath: string) => {
+    await postSiteComment(ctx, pagePath, body, null);
+  },
+);
+
+When("the other site's viewer posts a comment on the first site", async (ctx) => {
+  await postSiteComment(ctx, "/p/hello", "Cross-site comment", ctx.state.otherViewerToken as string);
+});
+
+function siteThreadId(ctx: Context): string {
+  const threadId = ctx.state.threadId as string | undefined;
+  if (!threadId) {
+    throw new Error("No thread in this Scenario; post a comment first");
+  }
+  return threadId;
+}
+
+async function setSiteThreadStatus(
+  ctx: Context,
+  action: "resolve" | "reopen",
+  token: string | null,
+) {
+  const site = firstSite(ctx);
+  await send(
+    ctx,
+    `/v1/sites/${encodeURIComponent(site.id)}/threads/${encodeURIComponent(siteThreadId(ctx))}/${action}`,
+    { method: "POST", headers: authHeaders(token) },
+  );
+}
+
+When("the site owner resolves the thread", async (ctx) => {
+  await setSiteThreadStatus(ctx, "resolve", ctx.state.viewerToken as string);
+});
+
+When("the site owner reopens the thread", async (ctx) => {
+  await setSiteThreadStatus(ctx, "reopen", ctx.state.viewerToken as string);
+});
+
+When("the second user resolves the thread", async (ctx) => {
+  await setSiteThreadStatus(ctx, "resolve", ctx.state.secondViewerToken as string);
+});
+
+When("a visitor without a token resolves the thread", async (ctx) => {
+  await setSiteThreadStatus(ctx, "resolve", null);
+});
+
+When("a visitor without a token reopens the thread", async (ctx) => {
+  await setSiteThreadStatus(ctx, "reopen", null);
+});
+
+When("the other site's viewer resolves the thread on the first site", async (ctx) => {
+  await setSiteThreadStatus(ctx, "resolve", ctx.state.otherViewerToken as string);
+});
+
+When("the site owner asks the site who they are", async (ctx) => {
+  const site = firstSite(ctx);
+  await send(ctx, `/v1/sites/${encodeURIComponent(site.id)}/me`, {
+    headers: authHeaders(ctx.state.viewerToken as string),
+  });
+});
+
+When("a visitor without a token asks the site who they are", async (ctx) => {
+  const site = firstSite(ctx);
+  await send(ctx, `/v1/sites/${encodeURIComponent(site.id)}/me`, { headers: authHeaders(null) });
+});
+
+Then("the thread is resolved", (ctx) => {
+  const body = lastResponse(ctx).body as { thread?: { status?: string } };
+  if (body.thread?.status !== "resolved") {
+    throw new Error(`Expected the thread to be resolved, got ${describe(lastResponse(ctx))}`);
+  }
+});
+
+Then("the thread is open", (ctx) => {
+  const body = lastResponse(ctx).body as { thread?: { status?: string } };
+  if (body.thread?.status !== "open") {
+    throw new Error(`Expected the thread to be open, got ${describe(lastResponse(ctx))}`);
+  }
+});
+
+Then("the site reports the user as its admin", (ctx) => {
+  const body = lastResponse(ctx).body as { user?: { role?: string } };
+  if (body.user?.role !== "admin") {
+    throw new Error(`Expected the site to report role admin, got ${describe(lastResponse(ctx))}`);
   }
 });

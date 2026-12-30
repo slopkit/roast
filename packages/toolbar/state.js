@@ -90,6 +90,18 @@ export function normalizePagePath() {
   return path;
 }
 
+/** Between the selectors of a component and of something inside its shadow root. */
+const INSIDE = " >>> ";
+
+/** `buildSelector` through shadow roots, which a plain selector cannot enter. */
+export function buildDeepSelector(element) {
+  const parts = [];
+  for (let current = element; current; current = current.getRootNode().host) {
+    parts.unshift(buildSelector(current));
+  }
+  return parts.join(INSIDE);
+}
+
 export function buildSelector(element) {
   if (!element || element === document.body) {
     return "body";
