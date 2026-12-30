@@ -149,8 +149,12 @@ injected map and the admin failed to boot with "The specifier
 An import map is only safe as static markup in the initial HTML.
 
 The `<script type="module" src="admin.js?v=<n>">` tag carries a manual version
-because the file is served with `max-age`. Bump it when `admin.js` changes, and
-bump the `admin.css?v=` query in the same way.
+because the file is served with `max-age`. Every relative admin module import
+carries the same numeric `?v=<n>` (`./shared.js?v=<n>`), and
+`admin-shell.test.ts` rejects an import that is missing it or carries a
+different number. Bump the script tag and all relative admin module imports
+together in one step when any admin module changes, and bump the `admin.css?v=`
+query in the same way.
 
 ## Direct agent service
 
