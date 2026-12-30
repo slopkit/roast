@@ -366,6 +366,11 @@ export class ReviewStore {
       .run(phase, new Date().toISOString(), id);
   }
 
+  /**
+   * Stores comments of a review. The id a comment brings along makes sending it
+   * again an update, but only of the same author's comment in the same review:
+   * when another comment holds the id, this one gets a new id.
+   */
   addComments(reviewId: string, comments: NewComment[]): Comment[] {
     const review = this.getReview(reviewId);
     if (!review) {
@@ -404,11 +409,20 @@ export class ReviewStore {
          status = 'submitted',
          updated_at = excluded.updated_at`,
     );
+    const heldByAnother = this.db.prepare(
+      `SELECT 1 FROM comments
+       WHERE id = ? AND NOT (review_id = ? AND author_role = ? AND author_id IS ?)`,
+    );
     const ids: string[] = [];
     this.db.exec("BEGIN");
     try {
       for (const comment of comments) {
-        const id = comment.id ?? newId("c");
+        const authorRole = comment.authorRole ?? "reviewer";
+        const authorId = comment.authorId ?? null;
+        const id =
+          comment.id && !heldByAnother.get(comment.id, review.id, authorRole, authorId)
+            ? comment.id
+            : newId("c");
         ids.push(id);
         insert.run(
           id,
@@ -428,9 +442,9 @@ export class ReviewStore {
           comment.proposedText ?? null,
           comment.top ?? null,
           comment.left ?? null,
-          comment.authorId ?? null,
+          authorId,
           comment.authorName ?? null,
-          comment.authorRole ?? "reviewer",
+          authorRole,
           JSON.stringify(comment.externalRefs ?? []),
           now,
           now,
