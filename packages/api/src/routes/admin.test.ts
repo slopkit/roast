@@ -100,6 +100,36 @@ test("plugin catalog requires an admin session", async () => {
   assert.equal(response.status, 401);
 });
 
+test("a project keeps its settings when the new access token is refused", async (t) => {
+  const { app, store, headers } = makeApp();
+  const project = seedProject(store);
+  const asked: Array<[string, string | null]> = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    const sent = new Headers(init?.headers);
+    const token = sent.get("PRIVATE-TOKEN") ?? sent.get("Authorization");
+    asked.push([String(url), token]);
+    return token?.includes("glpat-new")
+      ? Response.json({ id: 292 })
+      : new Response("401 Unauthorized", { status: 401 });
+  });
+  const update = (body: Record<string, unknown>) =>
+    app.request(`/projects/${project.id}`, {
+      method: "PUT",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  const refused = await update({ accessToken: "glpat-wrong", remoteProjectId: "292" });
+  assert.equal(refused.status, 400);
+  assert.deepEqual(store.get(project.id, OWNER), project);
+
+  const accepted = await update({ accessToken: "glpat-new", remoteProjectId: "292" });
+  assert.equal(accepted.status, 200);
+  assert.equal(store.get(project.id, OWNER)?.accessToken, "glpat-new");
+  assert.equal(store.get(project.id, OWNER)?.remoteProjectId, "292");
+  assert.ok(asked.every(([url]) => url.endsWith("/api/v4/projects/292")));
+});
+
 test("project plugins response redacts the access token", async () => {
   const { app, store, headers } = makeApp();
   const project = seedProject(store);

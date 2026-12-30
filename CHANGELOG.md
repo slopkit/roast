@@ -26,6 +26,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - The bar shown in comment mode was empty, and its close button did not close it.
 - On a narrow screen the open panel covered the page in comment mode. It now closes while you pick an element and opens again after you save.
 - Fixed `/admin/` failing to boot with "The specifier `@slopkit/vk-all.js` was a bare specifier, but was not remapped to anything"; the page now loads the SlopKit UI kit from an absolute URL built from the UI kit base.
+- A new access token for a project is checked before it is saved. Before, a refused token replaced the working one.
 
 ### Security
 
