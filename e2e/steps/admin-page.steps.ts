@@ -76,3 +76,11 @@ Then("every admin module the page loads answers 200", (ctx) => {
     assert.equal(status, 200, `/admin/${file} answered ${status}`);
   }
 });
+
+Then("the admin page loads the module {string}", (ctx, name: string) => {
+  const page = pageOf(ctx);
+  assert.ok(
+    page.modules.some((module) => module.file === name),
+    `the admin page did not load /admin/${name}`,
+  );
+});

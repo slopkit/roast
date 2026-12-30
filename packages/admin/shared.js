@@ -29,6 +29,20 @@ export function escapeHtml(value) {
     .replace(/>/g, "&gt;");
 }
 
+// The project form is replaced on submit/success/reset; never assume the error
+// callout survived. Return the existing one or create it in place.
+export function formErrorEl(form) {
+  let errorEl = form.querySelector("#form-error");
+  if (!errorEl) {
+    errorEl = document.createElement("vk-callout");
+    errorEl.id = "form-error";
+    errorEl.setAttribute("variant", "danger");
+    errorEl.classList.add("hidden");
+    form.prepend(errorEl);
+  }
+  return errorEl;
+}
+
 export function gitlabHost(remoteUrl) {
   try {
     return new URL(remoteUrl).host;
