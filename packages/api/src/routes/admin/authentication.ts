@@ -124,9 +124,9 @@ function gitlabOAuthRedirectUri(c: Context): string {
   return `${requestOrigin(c)}${gitlabOAuthCallbackPath()}`;
 }
 
-/** Same Secure rule as the session cookie; sent only to the OAuth routes. */
+/** Same Secure rule as the session cookie; sent only to the callback it is for. */
 function oauthBindingCookieOptions() {
-  return { ...sessionCookieOptions(), path: "/admin/api/gitlab/oauth" };
+  return { ...sessionCookieOptions(), path: gitlabOAuthCallbackPath() };
 }
 
 /** Hand the starting browser the value the callback must see again for this state. */
@@ -392,14 +392,19 @@ export function createAuthHandlers(deps: AuthHandlerDeps) {
         return adminRedirect(c, "/admin/?gitlab_auth=error&message=Missing+OAuth+code+or+state");
       }
 
+      // The admin page shows `gitlab_oauth` errors to a signed-in admin and `gitlab_auth`
+      // errors on the sign-in screen, so the one that fits the caller is the one they see.
+      const sessionUserId = sessionUserIdFromContext(c);
+      const refusedParam = sessionUserId ? "gitlab_oauth" : "gitlab_auth";
+
       const oauthState = consumeOAuthState(state, binding);
       if (!oauthState) {
-        return adminRedirect(c, "/admin/?gitlab_auth=error&message=Invalid+or+expired+OAuth+state");
+        return adminRedirect(c, `/admin/?${refusedParam}=error&message=Invalid+or+expired+OAuth+state`);
       }
-      if (oauthState.purpose === "connect" && sessionUserIdFromContext(c) !== oauthState.userId) {
+      if (oauthState.purpose === "connect" && sessionUserId !== oauthState.userId) {
         return adminRedirect(
           c,
-          "/admin/?gitlab_oauth=error&message=Sign+in+as+the+admin+who+started+the+connection",
+          `/admin/?${refusedParam}=error&message=Sign+in+as+the+admin+who+started+the+connection`,
         );
       }
 

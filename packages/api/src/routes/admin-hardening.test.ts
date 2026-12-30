@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Hono } from "hono";
 import { createAdminRoutes } from "./admin.ts";
 import { configureAdminCookie, createAdminSession, SESSION_COOKIE } from "../admin-auth.ts";
 import { Invitations } from "../invitations.ts";
@@ -42,7 +43,7 @@ function sessionHeaders(userId: string): Record<string, string> {
 
 /** Start a GitLab flow the way a browser does: read the state off the page and keep the cookies. */
 async function startOAuthFlow(
-  app: ReturnType<typeof makeApp>["app"],
+  app: Pick<ReturnType<typeof makeApp>["app"], "request">,
   path: string,
   headers: Record<string, string> = {},
 ) {
@@ -56,6 +57,7 @@ async function startOAuthFlow(
     page,
     setCookies,
     state: authorizeUrl.searchParams.get("state") ?? "",
+    redirectUri: authorizeUrl.searchParams.get("redirect_uri") ?? "",
     cookie: setCookies.map((value) => value.split(";")[0]).join("; "),
   };
 }
@@ -914,7 +916,14 @@ test("a GitLab connection started in one browser is refused when the callback ar
       const start = await startOAuthFlow(fixture.app, "/gitlab/oauth/start", ownerHeaders);
       const callback = await oauthCallback(fixture.app, start.state, otherHeaders.Cookie);
       assert.equal(callback.status, 302);
-      assert.match(callback.headers.get("location") ?? "", /gitlab_auth=error/);
+      // A signed-in admin sees `gitlab_oauth` errors on the project list; `gitlab_auth` would show nothing.
+      assert.match(callback.headers.get("location") ?? "", /gitlab_oauth=error&message=Invalid\+or\+expired/);
+      assert.equal(tokenCalls(stub, remoteUrl), 0);
+
+      // With no session at all the message goes where the sign-in screen shows it.
+      const again = await startOAuthFlow(fixture.app, "/gitlab/oauth/start", ownerHeaders);
+      const anonymous = await oauthCallback(fixture.app, again.state);
+      assert.match(anonymous.headers.get("location") ?? "", /gitlab_auth=error&message=Invalid\+or\+expired/);
       assert.equal(tokenCalls(stub, remoteUrl), 0);
 
       for (const headers of [ownerHeaders, otherHeaders]) {
@@ -977,7 +986,10 @@ test("a GitLab connection is refused when another admin is signed in at the call
       const start = await startOAuthFlow(fixture.app, "/gitlab/oauth/start", ownerHeaders);
       const callback = await oauthCallback(fixture.app, start.state, otherHeaders.Cookie, start.cookie);
       assert.equal(callback.status, 302);
-      assert.match(callback.headers.get("location") ?? "", /gitlab_oauth=error/);
+      assert.match(
+        callback.headers.get("location") ?? "",
+        /gitlab_oauth=error&message=Sign\+in\+as\+the\+admin/,
+      );
       assert.equal(tokenCalls(stub, remoteUrl), 0);
 
       for (const headers of [ownerHeaders, otherHeaders]) {
@@ -985,10 +997,13 @@ test("a GitLab connection is refused when another admin is signed in at the call
         assert.deepEqual(await status.json(), { ok: true, connected: false });
       }
 
-      // Signed out at the callback is refused as well.
+      // Signed out at the callback is refused as well, with the message on the sign-in screen's parameter.
       const again = await startOAuthFlow(fixture.app, "/gitlab/oauth/start", ownerHeaders);
       const signedOut = await oauthCallback(fixture.app, again.state, again.cookie);
-      assert.match(signedOut.headers.get("location") ?? "", /gitlab_oauth=error/);
+      assert.match(
+        signedOut.headers.get("location") ?? "",
+        /gitlab_auth=error&message=Sign\+in\+as\+the\+admin/,
+      );
       assert.equal(tokenCalls(stub, remoteUrl), 0);
     } finally {
       stub.restore();
@@ -1103,7 +1118,7 @@ test("the GitLab flow cookie is HttpOnly and Lax, and Secure only on an HTTPS pu
           assert.match(cookie, /^sr_gitlab_oauth_[\w-]+=[\w-]{20,};/);
           assert.match(cookie, /(?:^|;\s*)HttpOnly(?:;|$)/i);
           assert.match(cookie, /(?:^|;\s*)SameSite=Lax(?:;|$)/i);
-          assert.match(cookie, /(?:^|;\s*)Path=\/admin\/api\/gitlab\/oauth(?:;|$)/i);
+          assert.match(cookie, /(?:^|;\s*)Path=\/admin\/api\/gitlab\/oauth\/callback(?:;|$)/i);
           assert.match(cookie, /(?:^|;\s*)Max-Age=600(?:;|$)/i);
           assert.equal(/(?:^|;\s*)Secure(?:;|$)/i.test(cookie), secure, `${publicOrigin} ${path}`);
         }
@@ -1112,4 +1127,33 @@ test("the GitLab flow cookie is HttpOnly and Lax, and Secure only on an HTTPS pu
       configureAdminCookie({ publicOrigin: null });
     }
   });
+});
+
+test("the GitLab flow cookie reaches the callback where the server mounts the admin routes", async () => {
+  const remoteUrl = "https://gitlab.stub.test";
+  await withOAuthEnv(async () => {
+    const fixture = makeApp();
+    const { ownerHeaders } = await twoAdmins(fixture);
+    const stub = installGitLabStub(remoteUrl, "raw-oauth-token-mounted");
+    // server.ts mounts them at /admin/api; the redirect URI GitLab gets names the same path.
+    const mounted = new Hono().route("/admin/api", fixture.app);
+
+    try {
+      const start = await startOAuthFlow(mounted, "/admin/api/gitlab/oauth/start", ownerHeaders);
+      const cookiePath = /;\s*Path=([^;]+)/i.exec(start.setCookies[0] ?? "")?.[1];
+      const callbackPath = new URL(start.redirectUri).pathname;
+      assert.equal(callbackPath, "/admin/api/gitlab/oauth/callback");
+      // A browser sends a cookie to the paths below its Path, so these two must be the same.
+      assert.equal(cookiePath, callbackPath);
+
+      const done = await mounted.request(
+        `${callbackPath}?code=test-code&state=${encodeURIComponent(start.state)}`,
+        { headers: { Cookie: [ownerHeaders.Cookie, start.cookie].join("; ") } },
+      );
+      assert.equal(done.status, 200);
+      assert.match(await done.text(), /gitlab_oauth=connected/);
+    } finally {
+      stub.restore();
+    }
+  }, remoteUrl);
 });
