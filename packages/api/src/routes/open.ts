@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { readFileSync } from "node:fs";
 import type { PreviewInfo, Review } from "@slopkit/roast-providers";
-import { escapeHtml } from "../auth-page.ts";
 import type { ProjectStore } from "../projects.ts";
 import { SAMPLE_REMOTE_PROJECT_ID, sampleConfigPath } from "../ensure-sample.ts";
 import { escapeHtml } from "../auth-page.ts";

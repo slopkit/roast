@@ -24,6 +24,7 @@ export function storageKeys(projectId, changeRequestId, sessionId = "") {
     comments: `${base}:comments`,
     tracking: `${base}:tracking`,
     session: `${PREFIX}:${projectId}:${changeRequestId || "production"}:session`,
+    active: `${PREFIX}:active:${projectId}`,
   };
 }
 
