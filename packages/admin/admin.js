@@ -1,4 +1,8 @@
-const API = "/admin/api";
+import { API, api, escapeHtml, gitlabHost, setAuthLayout } from "./shared.js?v=7";
+import { gitlabConfig, refreshGitlabOAuthConfig } from "./config.js?v=7";
+import { renderAuth } from "./auth.js?v=7";
+
+const config = gitlabConfig();
 
 const DEFAULT_KIT_BASE = "https://ui.slopkit.dev/";
 
@@ -45,27 +49,6 @@ async function loadKit() {
   }
 }
 
-async function api(path, options = {}) {
-  const response = await fetch(`${API}${path}`, {
-    credentials: "same-origin",
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-    ...options,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data.error || `Request failed (${response.status})`);
-  }
-  return data;
-}
-
-function setAuthLayout(isAuth) {
-  document.body.classList.toggle("is-auth", isAuth);
-  document.getElementById("app").classList.toggle("auth-view", isAuth);
-}
-
 function markAppReady() {
   const root = document.getElementById("app");
   root.classList.add("is-ready");
@@ -75,159 +58,6 @@ function markAppReady() {
 function showBootError(root, message) {
   root.innerHTML = `<vk-callout variant="danger">${message}</vk-callout>`;
   markAppReady();
-}
-
-function renderAuth(root, onSuccess, initialTab = "signin") {
-  setAuthLayout(true);
-  const authError = root._gitlabAuthError
-    ? `<vk-callout variant="danger" class="auth-error">${escapeHtml(root._gitlabAuthError)}</vk-callout>`
-    : "";
-  root._gitlabAuthError = null;
-
-  const gitlabHostLabel = escapeHtml(gitlabHost(defaultGitlabUrl));
-  const gitlabAuthBlock = gitlabOAuthConfigured
-    ? `
-      <div class="auth-divider" role="separator">or</div>
-      <vk-button type="button" variant="secondary" class="auth-gitlab-btn" data-gitlab-auth>
-        Continue with GitLab
-      </vk-button>
-      <p class="auth-gitlab-note">Uses ${gitlabHostLabel}</p>
-    `
-    : "";
-
-  const loginForm = `
-    <form id="login-form" class="form-grid">
-      <label>Email
-        <input type="email" name="email" required autocomplete="email" placeholder="you@company.com">
-      </label>
-      <label>Password
-        <input type="password" name="password" required autocomplete="current-password" minlength="8">
-      </label>
-      <vk-button type="submit" variant="primary">Sign in</vk-button>
-      ${gitlabAuthBlock}
-      <vk-callout id="login-error" variant="danger" class="hidden"></vk-callout>
-    </form>
-  `;
-
-  const signupForm = `
-    <form id="signup-form" class="form-grid">
-      <label>Email
-        <input type="email" name="email" required autocomplete="email" placeholder="you@company.com">
-      </label>
-      <label>Password
-        <input type="password" name="password" required autocomplete="new-password" minlength="8">
-      </label>
-      <label>Confirm password
-        <input type="password" name="confirmPassword" required autocomplete="new-password" minlength="8">
-      </label>
-      <vk-button type="submit" variant="primary">Create account</vk-button>
-      ${gitlabAuthBlock}
-      <vk-callout id="signup-error" variant="danger" class="hidden"></vk-callout>
-    </form>
-  `;
-
-  const authBody = signupDisabled
-    ? loginForm
-    : `
-      <vk-tabs id="auth-tabs" labels="Sign in,Sign up" active="${initialTab === "signup" ? "1" : "0"}">
-        <div>${loginForm}</div>
-        <div>${signupForm}</div>
-      </vk-tabs>
-    `;
-
-  root.innerHTML = `
-    <div class="auth-panel">
-      <vk-card variant="elevated" class="auth-card">
-        <span slot="header">Admin</span>
-        ${authError}
-        ${authBody}
-      </vk-card>
-    </div>
-  `;
-
-  root.querySelectorAll("[data-gitlab-auth]").forEach((button) => {
-    button.addEventListener("click", () => {
-      window.location.href = `${API}/gitlab/oauth/auth/start`;
-    });
-  });
-
-  root.querySelector("#login-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = new FormData(event.target);
-    const errorEl = root.querySelector("#login-error");
-    errorEl.classList.add("hidden");
-    try {
-      await api("/login", {
-        method: "POST",
-        body: JSON.stringify({
-          email: form.get("email"),
-          password: form.get("password"),
-        }),
-      });
-      onSuccess();
-    } catch (error) {
-      errorEl.textContent = error.message;
-      errorEl.classList.remove("hidden");
-    }
-  });
-
-  root.querySelector("#signup-form")?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = new FormData(event.target);
-    const errorEl = root.querySelector("#signup-error");
-    errorEl.classList.add("hidden");
-
-    const password = String(form.get("password") || "");
-    const confirmPassword = String(form.get("confirmPassword") || "");
-    if (password !== confirmPassword) {
-      errorEl.textContent = "Passwords do not match.";
-      errorEl.classList.remove("hidden");
-      return;
-    }
-
-    try {
-      await api("/signup", {
-        method: "POST",
-        body: JSON.stringify({
-          email: form.get("email"),
-          password,
-        }),
-      });
-      onSuccess();
-    } catch (error) {
-      errorEl.textContent = error.message;
-      errorEl.classList.remove("hidden");
-    }
-  });
-}
-
-let defaultGitlabUrl = "https://gitlab.com";
-let gitlabOAuthConfigured = false;
-let signupDisabled = false;
-// Set only when the server names a Pile; without it the page knows GitLab alone.
-let pileUrl = "";
-
-async function refreshGitlabOAuthConfig() {
-  try {
-    const data = await api("/gitlab/oauth/config");
-    gitlabOAuthConfigured = Boolean(data.configured);
-    signupDisabled = Boolean(data.signupDisabled);
-    pileUrl = data.pileUrl || "";
-    if (data.defaultGitlabUrl) {
-      defaultGitlabUrl = data.defaultGitlabUrl;
-    }
-  } catch {
-    gitlabOAuthConfigured = false;
-    signupDisabled = false;
-  }
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
 }
 
 // The project form is replaced on submit/success/reset; never assume the error
@@ -250,14 +80,6 @@ function normalizeGitLabUrl(input) {
     return trimmed.replace(/\/$/, "");
   }
   return `https://${trimmed.replace(/\/$/, "")}`;
-}
-
-function gitlabHost(remoteUrl) {
-  try {
-    return new URL(remoteUrl).host;
-  } catch {
-    return remoteUrl;
-  }
 }
 
 let pluginCatalog = [];
@@ -323,7 +145,7 @@ function integrationsBlock(host = "gitlab") {
         <fieldset class="integrations-settings${host === "pile" ? " hidden" : ""}">
           <legend>GitLab settings</legend>
           <label>GitLab URL
-            <input name="gitlabRemoteUrl" placeholder="${escapeHtml(defaultGitlabUrl)}">
+            <input name="gitlabRemoteUrl" placeholder="${escapeHtml(config.defaultGitlabUrl)}">
           </label>
           <label>Project ID
             <input name="gitlabRemoteProjectId" placeholder="291">
@@ -656,12 +478,12 @@ function setProjectPickerOptions(form, projects, { previousValue = "" } = {}) {
 
 /** The choice of the host, for a new project on a server that knows a Pile. */
 function hostField(host) {
-  if (!pileUrl) return "";
+  if (!config.pileUrl) return "";
   return `
     <label>Host
       <select id="project-host">
         <option value="gitlab" ${host === "gitlab" ? "selected" : ""}>GitLab</option>
-        <option value="pile" ${host === "pile" ? "selected" : ""}>Pile (${escapeHtml(gitlabHost(pileUrl))})</option>
+        <option value="pile" ${host === "pile" ? "selected" : ""}>Pile (${escapeHtml(gitlabHost(config.pileUrl))})</option>
       </select>
     </label>
   `;
@@ -691,7 +513,7 @@ function pileFormFields(project) {
 function projectFormFields(project = null, provider = "gitlab") {
   if (provider === "pile") return pileFormFields(project);
   const isEdit = Boolean(project);
-  const remoteUrl = project?.remoteUrl || defaultGitlabUrl;
+  const remoteUrl = project?.remoteUrl || config.defaultGitlabUrl;
   const host = gitlabHost(remoteUrl);
 
   if (isEdit) {
@@ -713,7 +535,7 @@ function projectFormFields(project = null, provider = "gitlab") {
     `;
   }
 
-  const manualOnly = !gitlabOAuthConfigured;
+  const manualOnly = !config.gitlabOAuthConfigured;
 
   return `
     ${hostField("gitlab")}
@@ -789,7 +611,7 @@ async function loadGitlabProjectOptions(form, button) {
 
   if (!onOAuth && !accessToken) {
     errorEl.textContent =
-      gitlabOAuthConfigured && oauthPanel
+      config.gitlabOAuthConfigured && oauthPanel
         ? "Enter an access token, then load projects."
         : "Enter an access token before loading projects.";
     errorEl.classList.remove("hidden");
@@ -896,8 +718,8 @@ function wireGitlabProjectForm(form) {
   const connectButton = form.querySelector("#connect-gitlab-oauth");
   connectButton?.addEventListener("click", () => {
     const remoteUrlInput = form.querySelector('[name="remoteUrl"]');
-    const host = gitlabHost(normalizeGitLabUrl(remoteUrlInput?.value || defaultGitlabUrl));
-    const oauthHost = gitlabHost(defaultGitlabUrl);
+    const host = gitlabHost(normalizeGitLabUrl(remoteUrlInput?.value || config.defaultGitlabUrl));
+    const oauthHost = gitlabHost(config.defaultGitlabUrl);
     if (host !== oauthHost) {
       const errorEl = formErrorEl(form);
       errorEl.textContent = `Connect with GitLab works only with ${oauthHost}. For ${host}, use a personal access token.`;
@@ -951,7 +773,7 @@ function projectPayloadFromForm(form, { isEdit }) {
     payload.accessToken = accessToken;
   } else if (!isEdit && !onOAuth) {
     throw new Error(
-      gitlabOAuthConfigured
+      config.gitlabOAuthConfigured
         ? "Enter an access token and load projects."
         : "Access token is required.",
     );
