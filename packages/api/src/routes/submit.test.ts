@@ -129,6 +129,55 @@ test("submit is idempotent for a repeated comment id", async () => {
   assert.equal(reviewStore.listComments(firstBody.review.id).length, 1);
 });
 
+test("submit keeps what another reviewer with the same link said", async () => {
+  const reviewStore = new ReviewStore(":memory:");
+  const app = new Hono();
+  app.route(
+    "/v1",
+    createReviewRoutes(fakeStore(), reviewStore, {
+      resolvePlugins: () => ({ sinks: [] }),
+    }),
+  );
+
+  const token = issueChangeRequestToken("secret", "291", "42");
+  const submit = async (comment: Record<string, unknown>) => {
+    const response = await app.request("/v1/submit", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ meta: { projectId: "291", mrIid: "42" }, comments: [comment] }),
+    });
+    assert.equal(response.status, 200);
+    return (await response.json()) as { review: { id: string } };
+  };
+
+  await submit({ id: "c1", pagePath: "/", selector: "h1", comment: "first" });
+  const { review } = await submit({ id: "c1", pagePath: "/", selector: "h1", comment: "second" });
+
+  assert.equal(reviewStore.getComment("c1")?.body, "first");
+  assert.deepEqual(
+    reviewStore.listComments(review.id).map((comment) => comment.body),
+    ["first", "second"],
+  );
+});
+
+test("submit turns a draft into the comment, with what was changed last", async () => {
+  const reviewStore = new ReviewStore(":memory:");
+  reviewStore.setDraftComments("291", "42", "rs-1", [
+    { id: "c1", pagePath: "/", selector: "h1", body: "draft" },
+  ]);
+  const review = reviewStore.getReviewByChangeRequest("291", "42")!;
+
+  reviewStore.addComments(review.id, [
+    { id: "c1", pagePath: "/", selector: "h1", body: "final" },
+  ]);
+
+  assert.deepEqual(
+    reviewStore.listComments(review.id).map((comment) => [comment.id, comment.body]),
+    [["c1", "final"]],
+  );
+  assert.equal(reviewStore.listDraftComments("291", "42", "rs-1").length, 0);
+});
+
 test("submit keeps a comment that already holds the id in another review", async () => {
   const reviewStore = new ReviewStore(":memory:");
   const other = reviewStore.upsertReview({ projectId: "p2", changeRequestId: "7" });
