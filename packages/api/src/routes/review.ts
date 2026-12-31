@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { isProductionBootstrapToken, pickStatusLabel } from "@slopkit/roast-providers";
+import { pickStatusLabel } from "@slopkit/roast-providers";
 import type {
   AcpRuntimePort,
   Comment,
@@ -648,7 +648,7 @@ export function createReviewRoutes(
       return jsonResponse({ error: "changeRequestId is required" }, 400);
     }
 
-    if (!isProductionBootstrapToken(ctx.auth) && String(ctx.auth.mr) !== String(mrIid)) {
+    if (!tokenSeesChangeRequest(ctx.auth, mrIid)) {
       return jsonResponse(
         { error: "Production bootstrap token required to open other merge requests" },
         403,
@@ -689,7 +689,7 @@ export function createReviewRoutes(
       return jsonResponse({ error: "changeRequestId is required" }, 400);
     }
 
-    if (!isProductionBootstrapToken(ctx.auth) && String(ctx.auth.mr) !== String(changeRequestId)) {
+    if (!tokenSeesChangeRequest(ctx.auth, changeRequestId)) {
       return jsonResponse({ error: "Token does not match change request" }, 403);
     }
 

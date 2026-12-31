@@ -34,3 +34,13 @@ Feature: Viewer and invitation sign-in pages
     Then the sign-in is throttled with Retry-After and no cached response
     When the invitation sign-in is attempted with the right password
     Then the sign-in is throttled with Retry-After and no cached response
+
+  Scenario: An invalid invitation refusal counts as a failed sign-in
+    Given the server runs with a local HTTP origin
+    And an admin account exists
+    When the invitation sign-in for an unknown invitation is attempted 5 times with the right password
+    Then each invitation sign-in is refused as invalid
+    When the admin signs in with the right password
+    Then the sign-in is throttled with Retry-After and no cached response
+    When the invitation sign-in for an unknown invitation is attempted with the right password
+    Then the sign-in is throttled with Retry-After and no cached response

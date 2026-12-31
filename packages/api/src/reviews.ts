@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { closeStoreDatabase, openStoreDatabase } from "./sqlite-store.ts";
+import { createCommentAttachmentTable } from "./uploads.ts";
 import { randomBytes } from "node:crypto";
 import type {
   Comment,
@@ -239,19 +240,8 @@ export class ReviewStore {
         update_json TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS session_events_review ON session_events (review_id, seq);
-
-      CREATE TABLE IF NOT EXISTS comment_attachments (
-        id TEXT PRIMARY KEY,
-        site_id TEXT NOT NULL,
-        uploader_id TEXT,
-        comment_id TEXT,
-        content_type TEXT NOT NULL,
-        bytes BLOB NOT NULL,
-        created_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS comment_attachments_comment
-        ON comment_attachments (comment_id);
     `);
+    createCommentAttachmentTable(this.db);
     this.ensureAgentColumns();
   }
 

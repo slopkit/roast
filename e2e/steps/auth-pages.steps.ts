@@ -206,6 +206,60 @@ When("the admin signs in with the right password", async (ctx: Context) => {
   ctx.state.signIn = { status: response.status, headers: response.headers, text };
 });
 
+async function attemptUnknownInvitationSignIn(ctx: Context): Promise<{
+  status: number;
+  headers: Headers;
+  text: string;
+}> {
+  const admin = adminOf(ctx);
+  const response = await ctx.fetch(
+    `${baseUrl(ctx)}/admin/api/invitations/${encodeURIComponent(`unknown-${suffix(ctx)}`)}/login`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Forwarded-For": `invite-${suffix(ctx)}`,
+      },
+      body: JSON.stringify({ email: admin.email, password: admin.password }),
+    },
+  );
+  return { status: response.status, headers: response.headers, text: await response.text() };
+}
+
+When(
+  "the invitation sign-in for an unknown invitation is attempted {int} times with the right password",
+  async (ctx: Context, count: number) => {
+    const attempts = [];
+    for (let attempt = 0; attempt < count; attempt += 1) {
+      attempts.push(await attemptUnknownInvitationSignIn(ctx));
+    }
+    ctx.state.invitationAttempts = attempts;
+  },
+);
+
+Then("each invitation sign-in is refused as invalid", (ctx: Context) => {
+  const attempts = ctx.state.invitationAttempts as
+    | Array<{ status: number; headers: Headers; text: string }>
+    | undefined;
+  if (!attempts || attempts.length === 0) {
+    throw new Error("No invitation sign-in attempt in this Scenario; add a When step first");
+  }
+  for (const [index, attempt] of attempts.entries()) {
+    assert.equal(
+      attempt.status,
+      409,
+      `invalid invitation attempt ${index + 1} answered ${attempt.status}: ${attempt.text}`,
+    );
+    const body = JSON.parse(attempt.text) as { error?: string };
+    assert.equal(body.error, "Invitation is invalid, used, or expired");
+  }
+});
+
+When("the invitation sign-in for an unknown invitation is attempted with the right password", async (ctx: Context) => {
+  const attempt = await attemptUnknownInvitationSignIn(ctx);
+  ctx.state.signIn = { ...attempt };
+});
+
 When("the invitation sign-in is attempted with the right password", async (ctx: Context) => {
   const admin = adminOf(ctx);
   const response = await ctx.fetch(

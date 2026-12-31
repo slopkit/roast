@@ -12,14 +12,14 @@ import {
 import type { ProjectStore } from "../../projects.ts";
 import { jsonResponse } from "../../review-auth.ts";
 import type { UserStore } from "../../users.ts";
-import { InvitationError, type Invitations } from "../../invitations.ts";
+import { InvitationError, type InvitationResult, type Invitations } from "../../invitations.ts";
 import {
   AuthRateLimiter,
-  loginRateLimitKeys,
   normalizedAccount,
   rateLimited,
   resetLoginRateLimit,
 } from "../../auth-rate-limit.ts";
+import { attemptPasswordLogin } from "../../password-login.ts";
 import { escapeHtml, siteNameForProject } from "../../auth-page.ts";
 import { clientAddress } from "../../client-address.ts";
 import {
@@ -258,30 +258,26 @@ export function createAuthHandlers(deps: AuthHandlerDeps) {
         password?: string;
       }>();
 
-      const email = normalizedAccount(body.email || "");
-      const password = body.password || "";
-
-      if (!email) {
+      if (!normalizedAccount(body.email || "")) {
         return jsonResponse({ error: "Email is required" }, 400);
       }
 
-      const client = clientAddress(c, clientAddressHeader);
-      const limitKeys = loginRateLimitKeys(email, client);
-      const limit = authLimiter.checkAll(limitKeys.keys);
-      if (!limit.allowed) {
-        return rateLimited(c, limit.retryAfterSeconds);
+      const attempt = await attemptPasswordLogin({
+        c,
+        userStore,
+        limiter: authLimiter,
+        clientAddressHeader,
+        email: body.email || "",
+        password: body.password || "",
+      });
+      if (!attempt.ok) {
+        return attempt.response;
       }
-
-      const user = userStore.getByEmail(email);
-      if (!user || !(await userStore.verifyPassword(user, password))) {
-        authLimiter.recordFailures(limitKeys.keys);
-        return jsonResponse({ error: "Invalid email or password" }, 401);
-      }
-      resetLoginRateLimit(authLimiter, email, client);
-      const sessionId = createAdminSession(user.id);
+      resetLoginRateLimit(authLimiter, attempt.account, attempt.client);
+      const sessionId = createAdminSession(attempt.user.id);
       setAdminSessionCookie(c, sessionId);
       return c.json(
-        { ok: true, user: userStore.toPublic(user) },
+        { ok: true, user: userStore.toPublic(attempt.user) },
         200,
         { "Cache-Control": "no-store" },
       );
@@ -339,32 +335,30 @@ export function createAuthHandlers(deps: AuthHandlerDeps) {
       const body = await c.req
         .json<{ email?: string; password?: string }>()
         .catch(() => ({} as { email?: string; password?: string }));
-      const email = normalizedAccount(body.email || "");
-      const password = body.password || "";
-
-      const client = clientAddress(c, clientAddressHeader);
-      const limitKeys = loginRateLimitKeys(email, client);
-      const limit = authLimiter.checkAll(limitKeys.keys);
-      if (!limit.allowed) {
-        return rateLimited(c, limit.retryAfterSeconds);
+      let invitation: InvitationResult | null = null;
+      const attempt = await attemptPasswordLogin({
+        c,
+        userStore,
+        limiter: authLimiter,
+        clientAddressHeader,
+        email: body.email || "",
+        password: body.password || "",
+        beforePassword: () => {
+          invitation = invitations.peekInvitation(token);
+          return invitation
+            ? null
+            : jsonResponse({ error: "Invitation is invalid, used, or expired" }, 409);
+        },
+      });
+      if (!attempt.ok) {
+        return attempt.response;
       }
-
-      const invitation = invitations.peekInvitation(token);
-      if (!invitation) {
-        authLimiter.recordFailures(limitKeys.keys);
-        return jsonResponse({ error: "Invitation is invalid, used, or expired" }, 409);
-      }
-      const user = userStore.getByEmail(email);
-      if (!user || !(await userStore.verifyPassword(user, password))) {
-        authLimiter.recordFailures(limitKeys.keys);
-        return jsonResponse({ error: "Invalid email or password" }, 401);
-      }
-      const sessionId = createAdminSession(user.id);
+      const sessionId = createAdminSession(attempt.user.id);
       setAdminSessionCookie(c, sessionId);
-      invitations.acceptInvitation(token, user.id);
-      resetLoginRateLimit(authLimiter, email, client);
+      invitations.acceptInvitation(token, attempt.user.id);
+      resetLoginRateLimit(authLimiter, attempt.account, attempt.client);
       return c.json(
-        { ok: true, siteName: siteNameForProject(store, invitation.projectId) },
+        { ok: true, siteName: siteNameForProject(store, invitation!.projectId) },
         200,
         { "Cache-Control": "no-store" },
       );
