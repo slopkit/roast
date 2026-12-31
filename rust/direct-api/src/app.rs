@@ -495,7 +495,8 @@ async fn start_runtime_session(
     let token = state
         .runtime
         .mint_session_token(settings, &session_id)
-        .await?;
+        .await?
+        .token;
     Ok(CreatedSession {
         session_id,
         runtime_url: settings.base_url.clone(),
@@ -530,7 +531,7 @@ async fn mint_agent_session_token(
             "project has no ACP runtime configured",
         );
     };
-    match state.runtime.mint_session_token_body(&settings, &id).await {
+    match state.runtime.mint_session_token(&settings, &id).await {
         Ok(body) => Json(body).into_response(),
         Err(err) => runtime_error_response(err),
     }

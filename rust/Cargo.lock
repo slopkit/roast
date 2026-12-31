@@ -1085,6 +1085,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rig-client"
+version = "0.0.0"
+source = "git+https://gitlab.techtailors.net/slopkit/rig.git?rev=f3128d994bf104a7b4c9685dd2a250528f1592b3#f3128d994bf104a7b4c9685dd2a250528f1592b3"
+dependencies = [
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "ring"
 version = "0.17.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1130,8 +1142,8 @@ dependencies = [
  "oxide-auth-axum",
  "rand",
  "reqwest",
+ "rig-client",
  "rusqlite",
- "rustls",
  "serde",
  "serde_json",
  "sha2",

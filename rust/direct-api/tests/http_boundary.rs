@@ -46,7 +46,12 @@ fn stub_router(stub: StubRuntime) -> Router {
             .push(serde_json::json!({ "mint": "sess-1" }));
         (
             StatusCode::CREATED,
-            Json(serde_json::json!({ "token": "browser-token", "sessionId": "sess-1" })),
+            Json(serde_json::json!({
+                "token": "browser-token",
+                "sessionId": "sess-1",
+                "scopes": ["session"],
+                "expiresAt": 1
+            })),
         )
     }
     async fn list(State(stub): State<StubRuntime>) -> impl IntoResponse {
