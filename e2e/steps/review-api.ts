@@ -175,6 +175,14 @@ async function startFakeGitLab(ctx: Context, mrs: string[]): Promise<FakeGitLab>
       sendJson(200, mergeRequests);
       return;
     }
+    const single = /^\/api\/v4\/projects\/[^/]+\/merge_requests\/([^/]+)$/.exec(url.pathname);
+    if (single) {
+      const mr = mergeRequests.find((item) => String(item.iid) === single[1]);
+      if (mr) {
+        sendJson(200, mr);
+        return;
+      }
+    }
     sendJson(404, { message: "Not found" });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -486,6 +494,74 @@ When(
       ctx,
       `/v1/reviews/${encodeURIComponent(reviewId)}?projectId=${encodeURIComponent(current.remoteProjectId)}`,
       { headers: { Authorization: `Bearer ${changeRequestToken(current, tokenMr)}` } },
+    );
+  },
+);
+
+When(
+  "a review link is requested for change request {string} with the token for change request {string}",
+  async (ctx, targetMr: string, tokenMr: string) => {
+    const current = project(ctx);
+    await send(ctx, "/v1/review-link", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${changeRequestToken(current, tokenMr)}`,
+      },
+      body: JSON.stringify({ projectId: current.remoteProjectId, mrIid: targetMr }),
+    });
+  },
+);
+
+When(
+  "a review link is requested for change request {string} with a production bootstrap token",
+  async (ctx, targetMr: string) => {
+    const current = project(ctx);
+    await send(ctx, "/v1/review-link", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${bootstrapToken(current)}`,
+      },
+      body: JSON.stringify({ projectId: current.remoteProjectId, mrIid: targetMr }),
+    });
+  },
+);
+
+Then("the review link is for change request {string}", (ctx, mr: string) => {
+  const body = lastResponse(ctx).body as {
+    url?: string;
+    changeRequestId?: string;
+    mrIid?: string;
+  };
+  if (String(body.changeRequestId) !== mr || String(body.mrIid) !== mr) {
+    throw new Error(`Expected a review link for change request ${mr}: ${describe(lastResponse(ctx))}`);
+  }
+  if (!body.url?.includes(`/open/`)) {
+    throw new Error(`Review link has no review URL: ${describe(lastResponse(ctx))}`);
+  }
+});
+
+When(
+  "a preview URL is requested for change request {string} with the token for change request {string}",
+  async (ctx, targetMr: string, tokenMr: string) => {
+    const current = project(ctx);
+    await send(
+      ctx,
+      `/v1/preview-url?projectId=${encodeURIComponent(current.remoteProjectId)}&mrIid=${encodeURIComponent(targetMr)}`,
+      { headers: { Authorization: `Bearer ${changeRequestToken(current, tokenMr)}` } },
+    );
+  },
+);
+
+When(
+  "a preview URL is requested for change request {string} with a production bootstrap token",
+  async (ctx, targetMr: string) => {
+    const current = project(ctx);
+    await send(
+      ctx,
+      `/v1/preview-url?projectId=${encodeURIComponent(current.remoteProjectId)}&mrIid=${encodeURIComponent(targetMr)}`,
+      { headers: { Authorization: `Bearer ${bootstrapToken(current)}` } },
     );
   },
 );
@@ -921,6 +997,107 @@ When(
 
 When("the other site's viewer posts a comment on the first site", async (ctx) => {
   await postSiteComment(ctx, "/p/hello", "Cross-site comment", ctx.state.otherViewerToken as string);
+});
+
+function pngBytes(): Uint8Array {
+  return Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+}
+
+When("the site owner uploads a PNG image to the site", async (ctx) => {
+  const site = firstSite(ctx);
+  const token = ctx.state.viewerToken as string | undefined;
+  if (!token) {
+    throw new Error("No site viewer in this Scenario; add the site owner Given step first");
+  }
+  const form = new FormData();
+  form.append("file", new File([new Uint8Array(pngBytes())], "screenshot.png", { type: "image/png" }));
+  const response = await send(ctx, `/v1/sites/${encodeURIComponent(site.id)}/uploads`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  if (response.status === 201) {
+    ctx.state.upload = response.body as { id: string; url: string };
+  }
+});
+
+When(
+  "the site owner posts a comment with the uploaded image on the page {string}",
+  async (ctx, pagePath: string) => {
+    const site = firstSite(ctx);
+    const upload = ctx.state.upload as { id?: string } | undefined;
+    if (!upload?.id) {
+      throw new Error("No upload in this Scenario; upload the image first");
+    }
+    const token = ctx.state.viewerToken as string | undefined;
+    if (!token) {
+      throw new Error("No site viewer in this Scenario; add the site owner Given step first");
+    }
+    const response = await send(ctx, `/v1/sites/${encodeURIComponent(site.id)}/comments`, {
+      method: "POST",
+      headers: authHeaders(token, true),
+      body: JSON.stringify({
+        pagePath,
+        body: "A screenshot from the site",
+        uploadIds: [upload.id],
+      }),
+    });
+    if (response.status === 200) {
+      const threadId = (response.body as { thread?: { id?: string } }).thread?.id;
+      if (threadId) {
+        ctx.state.threadId = threadId;
+      }
+    }
+  },
+);
+
+Then("the comment carries the uploaded image", (ctx) => {
+  const upload = ctx.state.upload as { id?: string; url?: string } | undefined;
+  const body = lastResponse(ctx).body as {
+    comment?: { attachments?: Array<{ id: string; url: string }> };
+    thread?: { comments?: Array<{ attachments?: Array<{ id: string; url: string }> }> };
+  };
+  const attachments =
+    body.comment?.attachments ?? body.thread?.comments?.[0]?.attachments ?? [];
+  if (!upload?.id || !attachments.some((item) => item.id === upload.id && item.url === upload.url)) {
+    throw new Error(`Comment does not carry the uploaded image: ${describe(lastResponse(ctx))}`);
+  }
+});
+
+When("a visitor requests the uploaded image", async (ctx) => {
+  const upload = ctx.state.upload as { url?: string } | undefined;
+  if (!upload?.url) {
+    throw new Error("No upload in this Scenario; upload the image first");
+  }
+  const response = await ctx.fetch(`${baseUrl(ctx)}${upload.url}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  ctx.state.uploadResponse = {
+    status: response.status,
+    contentType: response.headers.get("content-type"),
+    bytes,
+  };
+});
+
+Then("the uploaded image is served back as a PNG with the same bytes", (ctx) => {
+  const served = ctx.state.uploadResponse as
+    | { status: number; contentType: string | null; bytes: Uint8Array }
+    | undefined;
+  if (!served) {
+    throw new Error("No uploaded image request in this Scenario");
+  }
+  if (served.status !== 200) {
+    throw new Error(`Uploaded image answered ${served.status}`);
+  }
+  if (served.contentType !== "image/png") {
+    throw new Error(`Uploaded image content type is ${served.contentType}`);
+  }
+  const expected = pngBytes();
+  if (
+    served.bytes.length !== expected.length ||
+    expected.some((byte, index) => served.bytes[index] !== byte)
+  ) {
+    throw new Error("Uploaded image bytes differ from what was uploaded");
+  }
 });
 
 function siteThreadId(ctx: Context): string {

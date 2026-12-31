@@ -54,6 +54,19 @@ Feature: Site comment authentication
     When the other site's viewer resolves the thread on the first site
     Then the server rejects the request with status 401
 
+  Scenario: A site owner attaches an uploaded image to a comment
+    Given the server runs with a local HTTP origin
+    And an admin account exists
+    And a site that allows only the origin "https://site.example"
+    When the site owner signs in to comment
+    And the site owner uploads a PNG image to the site
+    Then the server accepts the request with status 201
+    When the site owner posts a comment with the uploaded image on the page "/p/hello"
+    Then the server accepts the request with status 200
+    And the comment carries the uploaded image
+    When a visitor requests the uploaded image
+    Then the uploaded image is served back as a PNG with the same bytes
+
   Scenario: A removed member's viewer token is refused
     Given the server runs with a local HTTP origin
     And an admin account exists
