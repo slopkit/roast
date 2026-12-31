@@ -170,10 +170,6 @@ export function bootstrapDirectShell(targetOrOptions = {}, maybeOptions = {}) {
   const sessionPayload = (extra = {}) => ({
     agent: config.agent,
     sessionId: config.sessionId,
-    // `baseUrl` + `token` are for @slopkit/chat 0.1, which reads the session
-    // itself. Drop them once ui.slopkit.dev serves 0.2.
-    baseUrl: runtimeBase(),
-    token: config.token,
     repo: config.projectId,
     ...extra,
   });
