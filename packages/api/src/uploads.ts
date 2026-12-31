@@ -53,6 +53,23 @@ function uploadUrl(siteId: string, id: string): string {
   return `/v1/sites/${siteId}/uploads/${id}`;
 }
 
+/** The attachments table: Uploads writes it and the comment store attaches to it. */
+export function createCommentAttachmentTable(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS comment_attachments (
+      id TEXT PRIMARY KEY,
+      site_id TEXT NOT NULL,
+      uploader_id TEXT,
+      comment_id TEXT,
+      content_type TEXT NOT NULL,
+      bytes BLOB NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS comment_attachments_comment
+      ON comment_attachments (comment_id);
+  `);
+}
+
 /**
  * Image attachments for site comments. Uploads start unattached (`comment_id`
  * is null); the comment store attaches them when a comment is posted, and the
@@ -63,17 +80,7 @@ export class Uploads {
 
   constructor(databasePath: string) {
     this.db = openStoreDatabase(databasePath);
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS comment_attachments (
-        id TEXT PRIMARY KEY,
-        site_id TEXT NOT NULL,
-        uploader_id TEXT,
-        comment_id TEXT,
-        content_type TEXT NOT NULL,
-        bytes BLOB NOT NULL,
-        created_at TEXT NOT NULL
-      )
-    `);
+    createCommentAttachmentTable(this.db);
   }
 
   close() {

@@ -7,14 +7,8 @@ import {
   setAdminSessionCookie,
   SESSION_COOKIE,
 } from "../admin-auth.ts";
-import {
-  type AuthRateLimiter,
-  loginRateLimitKeys,
-  normalizedAccount,
-  rateLimited,
-  resetLoginRateLimit,
-} from "../auth-rate-limit.ts";
-import { clientAddress } from "../client-address.ts";
+import { type AuthRateLimiter, resetLoginRateLimit } from "../auth-rate-limit.ts";
+import { attemptPasswordLogin } from "../password-login.ts";
 import type { ProjectMembers } from "../members.ts";
 import type { ProjectRecord } from "@slopkit/roast-providers";
 import type { ProjectStore } from "../projects.ts";
@@ -114,23 +108,19 @@ export function createViewerRoutes(
       return jsonResponse({ error: "Origin not allowed for this site" }, 400);
     }
 
-    const email = normalizedAccount(body.email || "");
-    const password = body.password || "";
-
-    const client = clientAddress(c, clientAddressHeader);
-    const limitKeys = loginRateLimitKeys(email, client);
-    const limit = authLimiter.checkAll(limitKeys.keys);
-    if (!limit.allowed) {
-      return rateLimited(c, limit.retryAfterSeconds);
+    const attempt = await attemptPasswordLogin({
+      c,
+      userStore,
+      limiter: authLimiter,
+      clientAddressHeader,
+      email: body.email || "",
+      password: body.password || "",
+    });
+    if (!attempt.ok) {
+      return attempt.response;
     }
-
-    const user = userStore.getByEmail(email);
-    if (!user || !(await userStore.verifyPassword(user, password))) {
-      authLimiter.recordFailures(limitKeys.keys);
-      return jsonResponse({ error: "Invalid email or password" }, 401);
-    }
-    resetLoginRateLimit(authLimiter, email, client);
-    setAdminSessionCookie(c, createAdminSession(user.id));
+    resetLoginRateLimit(authLimiter, attempt.account, attempt.client);
+    setAdminSessionCookie(c, createAdminSession(attempt.user.id));
     return c.json({ ok: true }, 200, { "Cache-Control": "no-store" });
   });
 
