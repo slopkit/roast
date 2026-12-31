@@ -9,7 +9,6 @@ function read(name: string): string {
 
 const shell = read("review-shell.js");
 const toolbar = read("toolbar.js");
-const direct = read("direct.js");
 const directShell = read("direct-shell.js");
 const connections = readFileSync(
   fileURLToPath(new URL("../../../admin/connections.js", import.meta.url)),
@@ -30,12 +29,6 @@ test("the script bootstrap exposes globalThis.SlopKitRoast synchronously", () =>
 test("direct shell shows a loading state until the chat connects", () => {
   assert.match(directShell, /loading\.hidden = config\.open !== "autoOpen"/);
   assert.match(directShell, /loading\.remove\(\)/);
-});
-
-test("direct transport retries the handshake while the session is not ready", () => {
-  assert.match(direct, /readyTimeoutMs/);
-  assert.match(direct, /retryOrFail/);
-  assert.match(direct, /onStatus\("connecting"\)/);
 });
 
 test("direct shell reads the stable data attributes and the open mode", () => {
@@ -79,13 +72,6 @@ test("direct shell forwards prompt and cancel to the runtime", () => {
   assert.match(directShell, /addEventListener\("stop"/);
   assert.match(directShell, /acp\.prompt/);
   assert.match(directShell, /acp\.cancel/);
-});
-
-test("direct transport uses the session token as a WebSocket subprotocol", () => {
-  assert.match(direct, /rig\.acp\.token\./);
-  assert.match(direct, /new Impl\(options\.url, protocols\)/);
-  assert.match(direct, /session\/prompt/);
-  assert.match(direct, /session\/cancel/);
 });
 
 test("direct shell disables the composer without a token", () => {

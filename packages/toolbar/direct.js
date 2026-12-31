@@ -1,15 +1,15 @@
 /**
  * Direct ACP transport for the runtime's `/v1/acp` WebSocket.
  *
- * The browser authenticates with a short-lived, session-scoped token carried in
- * the WebSocket subprotocol (`rig.acp.token.<token>`). A first-message fallback
- * is available for runtimes that cannot read the handshake.
+ * The browser authenticates with a short-lived, session-scoped token, which
+ * rig's client sends in the first message.
  *
  * A freshly created runtime session may still be `creating`, so the handshake
  * retries with backoff and keeps reporting `connecting` until the session is
  * ready (or `readyTimeoutMs` elapses). That lets the host open the chat and show
  * a loading status instead of an error.
  */
+import { openAcp } from "./runtime-acp.js";
 
 function selectPermissionOption(options) {
   return (
@@ -18,181 +18,98 @@ function selectPermissionOption(options) {
   );
 }
 
-function tokenProtocol(token) {
-  return token ? [`rig.acp.token.${token}`] : [];
-}
-
 export function createDirectAcp(options) {
-  const Impl = options.WebSocketImpl ?? WebSocket;
-  const useFirstMessage = options.firstMessage === true;
-  const protocols = useFirstMessage
-    ? ["rig.acp.first-message"]
-    : tokenProtocol(options.token || "");
   const readyTimeoutMs = options.readyTimeoutMs ?? 90_000;
   const retryEnabled = options.retry !== false;
   const setTimeoutImpl = options.setTimeoutImpl ?? setTimeout;
   const clearTimeoutImpl = options.clearTimeoutImpl ?? clearTimeout;
 
-  let socket = null;
+  let acp = null;
   let handlers = null;
   let disposed = false;
   let connecting = false;
   let retryTimer = null;
-  let nextId = 1;
   let sessionId = options.sessionId || "";
-  const pending = new Map();
 
-  const send = (message) => {
-    socket?.send(JSON.stringify(message));
-  };
-  const request = (method, params) => {
-    const id = nextId++;
-    return new Promise((resolve, reject) => {
-      pending.set(id, { resolve, reject });
-      send({ jsonrpc: "2.0", id, method, params });
-    });
-  };
-  const failPending = (error) => {
-    for (const waiter of pending.values()) waiter.reject(error);
-    pending.clear();
-  };
-  const dispatch = (message) => {
-    if (message.method) {
-      if (message.method === "session/update") {
-        if (message.params?.update !== undefined) handlers?.onUpdate(message.params.update);
-        return;
-      }
-      if (message.method === "session/request_permission" && message.id != null) {
-        const selected = selectPermissionOption(message.params?.options ?? []);
-        send({
-          jsonrpc: "2.0",
-          id: message.id,
-          result: {
-            outcome: selected
-              ? { outcome: "selected", optionId: selected.optionId }
-              : { outcome: "cancelled" },
-          },
-        });
-        return;
-      }
+  const onNotification = (message) => {
+    if (message.method === "session/update") {
+      if (message.params?.update !== undefined) handlers?.onUpdate(message.params.update);
+    } else if (message.method.startsWith("_")) {
       // `_`-prefixed extensions carry session data (context, git status, diffs).
-      if (message.method.startsWith("_")) {
-        handlers?.onNotification?.(message);
-      }
-      return;
+      handlers?.onNotification?.(message);
     }
-    if (message.id != null) {
-      const waiter = pending.get(message.id);
-      if (waiter) {
-        pending.delete(message.id);
-        waiter.resolve(message);
+  };
+  const onRequest = (message) => {
+    if (message.method !== "session/request_permission") return undefined;
+    const selected = selectPermissionOption(message.params?.options ?? []);
+    return {
+      outcome: selected
+        ? { outcome: "selected", optionId: selected.optionId }
+        : { outcome: "cancelled" },
+    };
+  };
+
+  // Open the socket and the session on it.
+  const attempt = async () => {
+    let ready = false;
+    const current = await openAcp({
+      url: options.url,
+      token: options.token,
+      client: {
+        name: options.clientName ?? "slopkit-roast-embed",
+        version: options.clientVersion ?? "0.1.0",
+      },
+      onNotification,
+      onRequest,
+      onClose: () => {
+        if (ready) handlers?.onStatus("closed");
+      },
+      WebSocketImpl: options.WebSocketImpl,
+    });
+    try {
+      if (disposed) throw new Error("ACP connection closed");
+      acp = current;
+      if (sessionId) {
+        await current.load(sessionId);
+      } else {
+        const created = await current.call("session/new", {
+          cwd: "/home/agent/workdir",
+          mcpServers: [],
+          ...(options.agent ? { _meta: { agent: options.agent } } : {}),
+        });
+        if (typeof created?.sessionId !== "string") throw new Error("ACP session/new failed");
+        sessionId = created.sessionId;
       }
+      ready = true;
+    } catch (error) {
+      current.close();
+      throw error;
     }
   };
 
   // One logical connect, retrying the handshake while the session is not ready.
-  const connect = () => {
+  const connect = async () => {
     const deadline = Date.now() + readyTimeoutMs;
-    let attempt = 0;
-    return new Promise((resolve, reject) => {
-      const start = () => {
-        if (disposed) {
-          reject(new Error("ACP connection closed"));
-          return;
+    for (let delay = 500; ; delay = Math.min(delay * 2, 5_000)) {
+      if (disposed) throw new Error("ACP connection closed");
+      handlers?.onStatus("connecting");
+      try {
+        await attempt();
+        handlers?.onStatus("open");
+        return sessionId;
+      } catch (error) {
+        if (disposed) throw error;
+        if (!retryEnabled || Date.now() >= deadline) {
+          handlers?.onError?.(error);
+          handlers?.onStatus("error");
+          throw error;
         }
-        handlers?.onStatus("connecting");
-        const current = new Impl(options.url, protocols);
-        socket = current;
-        let settled = false;
-        const retryOrFail = (error) => {
-          if (settled) return;
-          settled = true;
-          failPending(error);
-          // Detach before closing so a retry does not surface a spurious
-          // "closed" status.
-          current.onopen = current.onmessage = current.onerror = current.onclose = null;
-          try {
-            current.close();
-          } catch {
-            /* already closed */
-          }
-          if (socket === current) socket = null;
-          attempt += 1;
-          const delay = Math.min(500 * 2 ** (attempt - 1), 5_000);
-          if (!disposed && retryEnabled && Date.now() < deadline) {
-            retryTimer = setTimeoutImpl(() => {
-              retryTimer = null;
-              start();
-            }, delay);
-          } else {
-            handlers?.onError?.(error);
-            handlers?.onStatus("error");
-            reject(error);
-          }
-        };
-        current.onopen = () => {
-          void (async () => {
-            try {
-              const meta = useFirstMessage ? { sessionToken: options.token } : undefined;
-              const init = await request("initialize", {
-                protocolVersion: 1,
-                clientInfo: {
-                  name: options.clientName ?? "slopkit-roast-embed",
-                  version: options.clientVersion ?? "0.1.0",
-                },
-                ...(meta ? { _meta: meta } : {}),
-              });
-              if (init.error || init.result?.protocolVersion !== 1) {
-                throw new Error(init.error?.message ?? "ACP initialize failed");
-              }
-              let id = sessionId;
-              if (id) {
-                const loaded = await request("session/load", {
-                  sessionId: id,
-                  cwd: "/home/agent/workdir",
-                  mcpServers: [],
-                });
-                if (loaded.error) throw new Error(loaded.error.message);
-              } else {
-                const created = await request("session/new", {
-                  cwd: "/home/agent/workdir",
-                  mcpServers: [],
-                  ...(options.agent ? { _meta: { agent: options.agent } } : {}),
-                });
-                if (created.error || typeof created.result?.sessionId !== "string") {
-                  throw new Error(created.error?.message ?? "ACP session/new failed");
-                }
-                id = created.result.sessionId;
-                sessionId = id;
-              }
-              if (settled) return;
-              settled = true;
-              handlers?.onStatus("open");
-              resolve(id);
-            } catch (error) {
-              retryOrFail(error);
-            }
-          })();
-        };
-        current.onmessage = (event) => {
-          try {
-            dispatch(JSON.parse(String(event.data)));
-          } catch {
-            /* ignore non-JSON frames */
-          }
-        };
-        current.onerror = () => retryOrFail(new Error("ACP socket error"));
-        current.onclose = () => {
-          if (disposed) return;
-          if (!settled) {
-            retryOrFail(new Error("ACP socket closed before ready"));
-            return;
-          }
-          handlers?.onStatus("closed");
-        };
-      };
-      start();
-    });
+      }
+      await new Promise((resolve) => {
+        retryTimer = setTimeoutImpl(resolve, delay);
+      });
+      retryTimer = null;
+    }
   };
 
   let ready = Promise.resolve("");
@@ -203,13 +120,8 @@ export function createDirectAcp(options) {
       clearTimeoutImpl(retryTimer);
       retryTimer = null;
     }
-    failPending(new Error("ACP connection closed"));
-    try {
-      socket?.close();
-    } catch {
-      /* already closed */
-    }
-    socket = null;
+    acp?.close();
+    acp = null;
   };
 
   const source = (nextHandlers) => {
@@ -228,17 +140,16 @@ export function createDirectAcp(options) {
     source,
     async prompt(text) {
       const id = await ready;
-      const response = await request("session/prompt", {
-        sessionId: id,
-        prompt: [{ type: "text", text }],
-      });
-      if (response.error) return { stopReason: "error" };
-      const stopReason = response.result?.stopReason;
-      return { stopReason: typeof stopReason === "string" ? stopReason : "end_turn" };
+      try {
+        const { stopReason } = await acp.prompt(id, text);
+        return { stopReason };
+      } catch {
+        return { stopReason: "error" };
+      }
     },
     async cancel() {
       const id = sessionId || (await ready.catch(() => undefined));
-      if (id) send({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId: id } });
+      if (id) acp?.cancel(id);
     },
     close,
     get sessionId() {

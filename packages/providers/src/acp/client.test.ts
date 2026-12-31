@@ -5,11 +5,17 @@ import { HttpAcpClient } from "./client.ts";
 class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
   private listeners = new Map<string, Array<(event: unknown) => void>>();
-  sent: string[] = [];
+  sent: Array<{ id: number; method: string; params: any }> = [];
   url: string;
+  private closed = false;
+  private events: unknown[];
 
   constructor(url: string) {
     this.url = url;
+    this.events = [
+      { sessionUpdate: "user_message_chunk" },
+      { sessionUpdate: "agent_message_chunk" },
+    ];
     FakeWebSocket.instances.push(this);
     queueMicrotask(() => this.emit("open", {}));
   }
@@ -19,10 +25,30 @@ class FakeWebSocket {
     this.listeners.set(type, list);
   }
   send(data: string) {
-    this.sent.push(data);
+    const message = JSON.parse(data);
+    this.sent.push(message);
+    if (message.method === "initialize") this.answer(message.id, { protocolVersion: 1 });
+    if (message.method === "session/load") {
+      this.events.forEach((update, i) => this.update(update, i + 1));
+      this.answer(message.id, { _meta: { rig: { position: this.events.length } } });
+      // Live already, in the same moment as the answer.
+      this.update({ sessionUpdate: "plan" }, this.events.length + 1);
+    }
+  }
+  answer(id: number, result: unknown) {
+    this.receive({ jsonrpc: "2.0", id, result });
+  }
+  update(update: unknown, position: number) {
+    this.receive({
+      jsonrpc: "2.0",
+      method: "session/update",
+      params: { sessionId: "sess-1", update, _meta: { position } },
+    });
   }
   close() {
-    this.emit("close", {});
+    if (this.closed) return;
+    this.closed = true;
+    queueMicrotask(() => this.emit("close", {}));
   }
   emit(type: string, event: unknown) {
     for (const listener of this.listeners.get(type) ?? []) listener(event);
@@ -99,31 +125,37 @@ test("createSession sends env but not mcpServers", async () => {
   assert.equal("mcpServers" in body, false);
 });
 
-test("connect streams updates and resolves prompt", async () => {
+test("connect loads the session, streams what is new and resolves prompt", async () => {
   const client = new HttpAcpClient({
     baseUrl: "https://rig.test",
     token: "tok",
     WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
   });
   const updates: unknown[] = [];
+  const states: string[] = [];
   const connection = await client.connect("sess-1", {
     onUpdate: (u) => updates.push(u),
-    onStatus: () => {},
+    onStatus: (state) => states.push(state),
   });
   const ws = FakeWebSocket.instances.at(-1)!;
-  assert.match(ws.url, /\/v1\/sessions\/sess-1\/acp\/ws\?token=tok/);
+  assert.equal(ws.url, "wss://rig.test/v1/acp");
+  assert.equal(ws.sent[0].params._meta.sessionToken, "tok");
+  assert.equal(ws.sent[1].params.sessionId, "sess-1");
+  assert.deepEqual(updates, [{ sessionUpdate: "plan" }]);
 
   const pending = connection.prompt("please fix");
-  const request = JSON.parse(ws.sent.at(-1)!) as { id: number; method: string };
+  const request = ws.sent.at(-1)!;
   assert.equal(request.method, "session/prompt");
-  ws.receive({
-    jsonrpc: "2.0",
-    method: "session/update",
-    params: { sessionId: "sess-1", update: { sessionUpdate: "agent_message_chunk" } },
-  });
-  ws.receive({ jsonrpc: "2.0", id: request.id, result: { stopReason: "end_turn" } });
+  assert.deepEqual(request.params.prompt, [{ type: "text", text: "please fix" }]);
+  ws.update({ sessionUpdate: "agent_message_chunk" }, 4);
+  ws.answer(request.id, { stopReason: "end_turn" });
   assert.deepEqual(await pending, { stopReason: "end_turn" });
-  assert.equal(updates.length, 1);
+  assert.equal(updates.length, 2);
+
+  await connection.cancel();
+  assert.equal(ws.sent.at(-1)!.method, "session/cancel");
+  connection.close();
+  assert.deepEqual(states, ["connecting", "open", "closed"]);
 });
 
 test("connect rejects and closes the socket when the handshake times out", async () => {
@@ -135,7 +167,7 @@ test("connect rejects and closes the socket when the handshake times out", async
   });
   await assert.rejects(
     () => client.connect("sess-1", { onUpdate: () => {}, onStatus: () => {} }),
-    /handshake timed out/,
+    /did not answer in time/,
   );
   assert.equal(SilentWebSocket.instances.at(-1)!.closed, true);
 });
