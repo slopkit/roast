@@ -366,7 +366,9 @@ export class ReviewStore {
   /**
    * Stores comments of a review. The id a comment brings along makes sending it
    * again an update, but only of the same author's comment in the same review:
-   * when another comment holds the id, this one gets a new id.
+   * when another comment holds the id, this one gets a new id. Reviewers who came
+   * by a link have no id of their own, so there only a draft can still change:
+   * what was submitted stays, and is sent again only when it says the same.
    */
   addComments(reviewId: string, comments: NewComment[]): Comment[] {
     const review = this.getReview(reviewId);
@@ -408,7 +410,10 @@ export class ReviewStore {
     );
     const heldByAnother = this.db.prepare(
       `SELECT 1 FROM comments
-       WHERE id = ? AND NOT (review_id = ? AND author_role = ? AND author_id IS ?)`,
+       WHERE id = ? AND NOT (review_id = ? AND author_role = ? AND author_id IS ?
+         AND (author_id IS NOT NULL OR status = 'draft'
+           OR (type = ? AND page_path = ? AND selector = ? AND body = ?
+             AND proposed_text IS ? AND author_name IS ?)))`,
     );
     const ids: string[] = [];
     this.db.exec("BEGIN");
@@ -416,10 +421,21 @@ export class ReviewStore {
       for (const comment of comments) {
         const authorRole = comment.authorRole ?? "reviewer";
         const authorId = comment.authorId ?? null;
-        const id =
-          comment.id && !heldByAnother.get(comment.id, review.id, authorRole, authorId)
-            ? comment.id
-            : newId("c");
+        const held =
+          comment.id &&
+          heldByAnother.get(
+            comment.id,
+            review.id,
+            authorRole,
+            authorId,
+            comment.type ?? "comment",
+            comment.pagePath,
+            comment.selector,
+            comment.body,
+            comment.proposedText ?? null,
+            comment.authorName ?? null,
+          );
+        const id = comment.id && !held ? comment.id : newId("c");
         ids.push(id);
         insert.run(
           id,
