@@ -68,6 +68,12 @@ test("direct shell connects the chat element to the runtime ACP WebSocket", () =
   assert.match(directShell, /acp\.source/);
 });
 
+test("direct shell leaves the session's data to the runtime's own module", () => {
+  assert.match(directShell, /\/assets\/session-data\.js/);
+  assert.match(directShell, /showSession\(/);
+  assert.match(directShell, /\.notify\(message\)/);
+});
+
 test("direct shell forwards prompt and cancel to the runtime", () => {
   assert.match(directShell, /addEventListener\("prompt"/);
   assert.match(directShell, /addEventListener\("stop"/);

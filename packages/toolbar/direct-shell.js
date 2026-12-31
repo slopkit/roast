@@ -46,6 +46,19 @@ async function loadChatElements(base) {
   await kitPromiseByBase.get(base);
 }
 
+/**
+ * The runtime's own module that fills the chat's panes with a session's files,
+ * git state and context. A runtime that does not serve it leaves them empty;
+ * the conversation works without it.
+ */
+async function loadSessionData(baseUrl) {
+  try {
+    return await import(`${baseUrl}/assets/session-data.js`);
+  } catch {
+    return null;
+  }
+}
+
 function normalizeOpen(value, openOnLoad) {
   if (value === "manual") return "manual";
   if (value === "autoOpen" || value === "auto-open") return "autoOpen";
@@ -152,13 +165,14 @@ export function bootstrapDirectShell(targetOrOptions = {}, maybeOptions = {}) {
     if (next.agent !== undefined) config.agent = next.agent;
   };
 
+  const runtimeBase = () => config.runtimeUrl.replace(/\/$/, "");
+
   const sessionPayload = (extra = {}) => ({
     agent: config.agent,
     sessionId: config.sessionId,
-    // `baseUrl` + `token` are what the element needs to fetch
-    // `/context`, `/git/status`, and `/git/diff` itself over CORS.
-    baseUrl: config.runtimeUrl.replace(/\/$/, ""),
-    runtimeUrl: config.runtimeUrl,
+    // `baseUrl` + `token` are for @slopkit/chat 0.1, which reads the session
+    // itself. Drop them once ui.slopkit.dev serves 0.2.
+    baseUrl: runtimeBase(),
     token: config.token,
     repo: config.projectId,
     ...extra,
@@ -310,6 +324,15 @@ export function bootstrapDirectShell(targetOrOptions = {}, maybeOptions = {}) {
       }
       dock.appendChild(chat);
       setSession({});
+      const mounted = chat;
+      const session = {
+        baseUrl: runtimeBase(),
+        sessionId: config.sessionId,
+        token: config.token,
+      };
+      const data = loadSessionData(session.baseUrl).then((module) =>
+        chat === mounted ? module?.showSession(mounted, session) : undefined,
+      );
       acp = createDirectAcp({
         url: acpWebSocketUrl(config.runtimeUrl),
         sessionId: config.sessionId,
@@ -321,11 +344,10 @@ export function bootstrapDirectShell(targetOrOptions = {}, maybeOptions = {}) {
         baseSource({
           ...handlers,
           onNotification(message) {
-            // Rig pushes session data as `_rig/*` extension notifications. The
-            // element folds them in when they arrive as `sessionUpdate`-tagged
-            // updates, so tag them with their method and forward verbatim.
+            // Rig pushes session data as `_rig/*` extension notifications,
+            // which its own module understands.
             if (typeof message.method === "string" && message.method.startsWith("_rig/")) {
-              chat.appendUpdate({ sessionUpdate: message.method, ...message.params });
+              void data.then((session) => session?.notify(message));
             }
           },
         }),

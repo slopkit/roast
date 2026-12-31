@@ -17,6 +17,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The direct agent chat fills its Context, Files, Git and Diff panes with the module the agent runtime serves at `/assets/session-data.js`, not with code inside `@slopkit/chat`. An older runtime keeps its conversation but shows empty panes; a page with a Content Security Policy must allow scripts from the runtime.
 - The server and the connector run from their TypeScript sources; there is no build step and `npm run build` is gone. `npm run check` type-checks with TypeScript 7 and lints with oxlint. The published `@slopkit/roast-mcp` and `@slopkit/roast-providers` packages still ship JavaScript and type declarations.
 - The admin page takes its display font from SlopKit UI and no longer loads anything from Google Fonts.
 - An open review panel waits for one status answer before it asks again, pauses in hidden tabs, refreshes when the tab becomes visible and stops after the merge. Each status request asks GitLab 4 times in 2 steps instead of 6 times in 5.

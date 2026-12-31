@@ -193,8 +193,11 @@ older elements. A `pick-request` with `{ detail: { mode: "none" } }` stops
 picking. The picker never lands on roast's own chrome (`#slopkit-roast-root`,
 `#slopkit-roast-pins`, `vk-dock`, `vk-popover`, `.sr-mode-bar`).
 
-Rig sends session data as `_rig/*` extension notifications. The shell forwards
-them to the element as session updates.
+The Context, Files, Git and Diff panes are filled by a module of the runtime
+itself, `<runtime url>/assets/session-data.js`: it reads the session's routes and
+understands the `_rig/*` notifications the shell passes to it. A page with a
+Content Security Policy needs the runtime in `script-src` as well as
+`connect-src`; without the module the panes stay empty and the chat works.
 
 ### Controller (module hosts)
 
