@@ -26,10 +26,15 @@ export type ReviewWsAuth =
   | { ok: true }
   | { ok: false; status: number; error: string };
 
-export function authorizeReviewWs(
+type AuthorizedReview =
+  | { ok: true; review: NonNullable<ReturnType<ReviewStore["getReview"]>> }
+  | { ok: false; status: number; error: string };
+
+/** The review a token names, once the token may act on its change request. */
+function authorizedReview(
   deps: AcpRouteDeps,
   input: { projectId: string; token: string; reviewId: string },
-): ReviewWsAuth {
+): AuthorizedReview {
   const ctx = resolveReviewContext(deps.store, input.projectId, input.token);
   if ("error" in ctx) return { ok: false, status: ctx.status, error: ctx.error };
   const review = deps.reviewStore.getReview(input.reviewId);
@@ -38,7 +43,15 @@ export function authorizeReviewWs(
   }
   const authz = authorizeChangeRequest(ctx.auth, ctx.project, review.changeRequestId);
   if (!authz.ok) return { ok: false, status: authz.status, error: authz.error };
-  return { ok: true };
+  return { ok: true, review };
+}
+
+export function authorizeReviewWs(
+  deps: AcpRouteDeps,
+  input: { projectId: string; token: string; reviewId: string },
+): ReviewWsAuth {
+  const result = authorizedReview(deps, input);
+  return result.ok ? { ok: true } : { ok: false, status: result.status, error: result.error };
 }
 
 export function reviewWsOpen(
@@ -99,17 +112,11 @@ export function createAcpRoutes(deps: AcpRouteDeps) {
     const projectId = String(
       body.projectId || c.req.query("projectId") || projectIdFromRawToken(token) || "",
     );
-    const ctx = resolveReviewContext(deps.store, projectId, token);
-    if ("error" in ctx) return jsonResponse({ error: ctx.error }, ctx.status);
-    const review = deps.reviewStore.getReview(c.req.param("id"));
-    if (!review || review.projectId !== ctx.project.id) {
-      return jsonResponse({ error: "Review not found" }, 404);
-    }
-    const authz = authorizeChangeRequest(ctx.auth, ctx.project, review.changeRequestId);
-    if (!authz.ok) return jsonResponse({ error: authz.error }, authz.status);
+    const result = authorizedReview(deps, { projectId, token, reviewId: c.req.param("id") });
+    if (!result.ok) return jsonResponse({ error: result.error }, result.status);
     if (!body.text) return jsonResponse({ error: "text is required" }, 400);
     try {
-      await deps.runtime.prompt(review.id, body.text);
+      await deps.runtime.prompt(result.review.id, body.text);
     } catch (error) {
       if (error instanceof Error && error.message.includes("No ACP session")) {
         return jsonResponse({ error: "No ACP session" }, 409);
@@ -127,15 +134,9 @@ export function createAcpRoutes(deps: AcpRouteDeps) {
     const projectId = String(
       body.projectId || c.req.query("projectId") || projectIdFromRawToken(token) || "",
     );
-    const ctx = resolveReviewContext(deps.store, projectId, token);
-    if ("error" in ctx) return jsonResponse({ error: ctx.error }, ctx.status);
-    const review = deps.reviewStore.getReview(c.req.param("id"));
-    if (!review || review.projectId !== ctx.project.id) {
-      return jsonResponse({ error: "Review not found" }, 404);
-    }
-    const authz = authorizeChangeRequest(ctx.auth, ctx.project, review.changeRequestId);
-    if (!authz.ok) return jsonResponse({ error: authz.error }, authz.status);
-    await deps.runtime.cancel(review.id);
+    const result = authorizedReview(deps, { projectId, token, reviewId: c.req.param("id") });
+    if (!result.ok) return jsonResponse({ error: result.error }, result.status);
+    await deps.runtime.cancel(result.review.id);
     return jsonResponse({ ok: true });
   });
 

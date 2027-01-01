@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { closeStoreDatabase, openStoreDatabase } from "./sqlite-store.ts";
+import { closeStoreDatabase, ensureColumns, openStoreDatabase } from "./sqlite-store.ts";
 import type {
   PluginRef,
   ProjectPlugins,
@@ -134,40 +134,19 @@ export class ProjectStore {
         updated_at TEXT NOT NULL
       )
     `);
-    this.ensureOwnerColumn();
-    this.ensurePluginColumns();
-    this.ensureSiteColumns();
+    this.ensureProjectColumns();
   }
 
-  private ensureOwnerColumn() {
-    const columns = this.db.prepare("PRAGMA table_info(projects)").all() as Array<{ name: string }>;
-    if (!columns.some((column) => column.name === "owner_id")) {
-      this.db.exec("ALTER TABLE projects ADD COLUMN owner_id TEXT");
-    }
-  }
-
-  private ensurePluginColumns() {
-    const columns = this.db.prepare("PRAGMA table_info(projects)").all() as Array<{ name: string }>;
-    if (!columns.some((column) => column.name === "plugin_config_json")) {
-      this.db.exec("ALTER TABLE projects ADD COLUMN plugin_config_json TEXT NOT NULL DEFAULT ''");
-    }
-    if (!columns.some((column) => column.name === "plugin_secrets_enc")) {
-      this.db.exec("ALTER TABLE projects ADD COLUMN plugin_secrets_enc TEXT NOT NULL DEFAULT ''");
-    }
+  private ensureProjectColumns() {
+    ensureColumns(this.db, "projects", {
+      owner_id: "TEXT",
+      plugin_config_json: "TEXT NOT NULL DEFAULT ''",
+      plugin_secrets_enc: "TEXT NOT NULL DEFAULT ''",
+      kind: "TEXT NOT NULL DEFAULT 'review'",
+      site_config_json: "TEXT NOT NULL DEFAULT ''",
+      site_token_hash: "TEXT",
+    });
     this.backfillPluginConfig();
-  }
-
-  private ensureSiteColumns() {
-    const columns = this.db.prepare("PRAGMA table_info(projects)").all() as Array<{ name: string }>;
-    if (!columns.some((column) => column.name === "kind")) {
-      this.db.exec("ALTER TABLE projects ADD COLUMN kind TEXT NOT NULL DEFAULT 'review'");
-    }
-    if (!columns.some((column) => column.name === "site_config_json")) {
-      this.db.exec("ALTER TABLE projects ADD COLUMN site_config_json TEXT NOT NULL DEFAULT ''");
-    }
-    if (!columns.some((column) => column.name === "site_token_hash")) {
-      this.db.exec("ALTER TABLE projects ADD COLUMN site_token_hash TEXT");
-    }
   }
 
   private legacyPluginConfig(row: ProjectRow): ProjectPlugins {
