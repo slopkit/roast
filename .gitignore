@@ -15,3 +15,5 @@ rust/target/
 /.protector/build
 /.protector/cache
 /.protector/reports
+
+.devenv/
