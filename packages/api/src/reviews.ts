@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { closeStoreDatabase, openStoreDatabase } from "./sqlite-store.ts";
+import { closeStoreDatabase, ensureColumns, openStoreDatabase } from "./sqlite-store.ts";
 import { createCommentAttachmentTable } from "./uploads.ts";
 import { randomBytes } from "node:crypto";
 import type {
@@ -242,28 +242,18 @@ export class ReviewStore {
       CREATE INDEX IF NOT EXISTS session_events_review ON session_events (review_id, seq);
     `);
     createCommentAttachmentTable(this.db);
-    this.ensureAgentColumns();
+    this.ensureReviewColumns();
   }
 
-  private ensureAgentColumns() {
-    const columns = this.db.prepare("PRAGMA table_info(reviews)").all() as unknown as Array<{
-      name: string;
-    }>;
-    if (!columns.some((column) => column.name === "agent_status")) {
-      this.db.exec("ALTER TABLE reviews ADD COLUMN agent_status TEXT");
-    }
-    if (!columns.some((column) => column.name === "pending_prompt")) {
-      this.db.exec("ALTER TABLE reviews ADD COLUMN pending_prompt TEXT");
-    }
-    const commentColumns = this.db.prepare("PRAGMA table_info(comments)").all() as unknown as Array<{
-      name: string;
-    }>;
-    if (!commentColumns.some((column) => column.name === "parent_comment_id")) {
-      this.db.exec("ALTER TABLE comments ADD COLUMN parent_comment_id TEXT");
-    }
-    if (!commentColumns.some((column) => column.name === "last_synced_at")) {
-      this.db.exec("ALTER TABLE comments ADD COLUMN last_synced_at TEXT");
-    }
+  private ensureReviewColumns() {
+    ensureColumns(this.db, "reviews", {
+      agent_status: "TEXT",
+      pending_prompt: "TEXT",
+    });
+    ensureColumns(this.db, "comments", {
+      parent_comment_id: "TEXT",
+      last_synced_at: "TEXT",
+    });
   }
 
   upsertReview(input: {

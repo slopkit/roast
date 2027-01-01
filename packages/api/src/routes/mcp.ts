@@ -5,15 +5,18 @@ import {
   MCP_PROTOCOL_VERSION,
   MCP_TOOL_NAMES,
   resolveProjectPlugins,
-  tokenMatchesProject,
-  verifyToken,
   type AcpRuntimePort,
 } from "@slopkit/roast-providers";
 import type { ProjectStore } from "../projects.ts";
 import type { ReviewStore } from "../reviews.ts";
 import type { ReviewHub } from "../services/review-hub.ts";
 import { callReviewTool, type McpToolContext } from "../services/mcp-tools.ts";
-import { getBearerToken, jsonResponse, projectIdFromRawToken } from "../review-auth.ts";
+import {
+  getBearerToken,
+  jsonResponse,
+  projectIdFromRawToken,
+  verifyProjectToken,
+} from "../review-auth.ts";
 
 export interface McpRouteDeps {
   store: ProjectStore;
@@ -87,20 +90,11 @@ export function createMcpRoutes(deps: McpRouteDeps) {
 
   app.post(MCP_ENDPOINT, async (c) => {
     const token = getBearerToken(c);
-    const projectId = projectIdFromRawToken(token);
-    const project = projectId
-      ? deps.store.get(projectId) || deps.store.getByRemoteProjectId(projectId)
-      : null;
-    if (!project) return jsonResponse({ error: "Unauthorized" }, 401);
-
-    const auth = verifyToken(token, project.reviewSecret);
-    if (
-      !auth ||
-      !isMcpToken(auth) ||
-      (!tokenMatchesProject(auth, project.remoteProjectId) && !tokenMatchesProject(auth, project.id))
-    ) {
+    const verified = verifyProjectToken(deps.store, projectIdFromRawToken(token), token);
+    if (!verified.ok || !isMcpToken(verified.auth)) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
+    const { project, auth } = verified;
 
     const review = auth.mr
       ? deps.reviewStore.getReviewByChangeRequest(project.id, String(auth.mr))

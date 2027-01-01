@@ -23,6 +23,34 @@ export function getBearerToken(c: Context): string {
   return auth.startsWith("Bearer ") ? auth.slice(7) : "";
 }
 
+export type ProjectTokenResult =
+  | { ok: true; project: ReviewContext["project"]; auth: TokenPayload }
+  | { ok: false; error: string };
+
+/**
+ * The project a review token names, and its verified claims. Fails when the
+ * project is unknown, the signature does not verify, or the token belongs to
+ * another project. Callers add their own rule for the token kinds they refuse.
+ */
+export function verifyProjectToken(
+  store: ProjectStore,
+  projectId: string,
+  token: string,
+): ProjectTokenResult {
+  const project = store.get(projectId) || store.getByRemoteProjectId(projectId);
+  if (!project) {
+    return { ok: false, error: "Project not found" };
+  }
+  const auth = verifyToken(token, project.reviewSecret);
+  if (!auth) {
+    return { ok: false, error: "Unauthorized" };
+  }
+  if (!tokenMatchesProject(auth, project.remoteProjectId) && !tokenMatchesProject(auth, project.id)) {
+    return { ok: false, error: "Unauthorized" };
+  }
+  return { ok: true, project, auth };
+}
+
 /**
  * Read the project id claim for candidate selection only. It is never trusted
  * on its own; the caller must confirm the token signature against the
@@ -47,21 +75,13 @@ export function resolveReviewContext(
   token: string,
   runtime?: AcpRuntimePort,
 ): ReviewContext | { error: string; status: number } {
-  const project = store.get(projectId) || store.getByRemoteProjectId(projectId);
-  if (!project) {
-    return { error: "Project not found", status: 404 };
+  const verified = verifyProjectToken(store, projectId, token);
+  if (!verified.ok) {
+    return { error: verified.error, status: verified.error === "Project not found" ? 404 : 401 };
   }
-
-  const auth = verifyToken(token, project.reviewSecret);
-  if (!auth) {
-    return { error: "Unauthorized", status: 401 };
-  }
+  const { project, auth } = verified;
 
   if (isMcpToken(auth)) {
-    return { error: "Unauthorized", status: 401 };
-  }
-
-  if (!tokenMatchesProject(auth, project.remoteProjectId) && !tokenMatchesProject(auth, project.id)) {
     return { error: "Unauthorized", status: 401 };
   }
 

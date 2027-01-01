@@ -1,8 +1,7 @@
 import type { Context, Hono, Next } from "hono";
 import { cors } from "hono/cors";
-import { tokenMatchesProject, verifyToken } from "@slopkit/roast-providers";
 import type { ProjectStore } from "./projects.ts";
-import { projectIdFromRawToken } from "./review-auth.ts";
+import { projectIdFromRawToken, verifyProjectToken } from "./review-auth.ts";
 
 const ALLOWED_ORIGIN_KEY = "slopkitAllowedOrigin";
 
@@ -20,17 +19,8 @@ function resolveVerifiedProject(
   if (!token) return null;
   const candidateId = c.req.query("projectId") || projectIdFromRawToken(token);
   if (!candidateId) return null;
-  const project = store.get(candidateId) || store.getByRemoteProjectId(candidateId);
-  if (!project) return null;
-  const auth = verifyToken(token, project.reviewSecret);
-  if (!auth) return null;
-  if (
-    !tokenMatchesProject(auth, project.remoteProjectId) &&
-    !tokenMatchesProject(auth, project.id)
-  ) {
-    return null;
-  }
-  return project;
+  const verified = verifyProjectToken(store, candidateId, token);
+  return verified.ok ? verified.project : null;
 }
 
 /** One origin decision: `*` allows any origin, otherwise an exact match. */
