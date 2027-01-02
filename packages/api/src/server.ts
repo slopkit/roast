@@ -14,6 +14,7 @@ import {
   reviewWsOpen,
 } from "./routes/acp.ts";
 import { AuthRateLimiter } from "./auth-rate-limit.ts";
+import { mountAdminPage } from "./admin-page.ts";
 import { createAdminRoutes, createInviteRoutes } from "./routes/admin.ts";
 import { authorizeConnector, isConnectorHello } from "./routes/connector.ts";
 import { createManageRoutes } from "./routes/manage.ts";
@@ -228,14 +229,7 @@ const landingDir = join(repoRoot, "landing/dist");
 const sampleDir = join(repoRoot, "packages/sample");
 const sampleConfigFile = sampleConfigPath(databasePath);
 
-app.use(
-  "/admin/*",
-  serveStatic({
-    root: adminDir,
-    rewriteRequestPath: (path) => path.replace(/^\/admin\/?/, "") || "index.html",
-  }),
-);
-app.get("/admin", (c) => c.redirect("/admin/"));
+mountAdminPage(app, adminDir);
 // Toolbar assets are content-hashed: relative imports carry `?v=<hash>`, so
 // their URLs are immutable and cached hard. The entry point itself is served
 // with `no-store`, so a deploy reaches hosts without waiting out a cache.

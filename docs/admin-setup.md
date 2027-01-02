@@ -2,7 +2,7 @@
 
 Register GitLab projects and configure CI for client sites.
 
-The default GitLab instance is **https://gitlab.com**. Override with `DEFAULT_GITLAB_URL` in server env if needed.
+The default GitLab instance is **https://gitlab.com**. Override with `DEFAULT_GITLAB_URL` in server env if needed; roast.slopkit.dev uses **https://gitlab.techtailors.net**.
 
 ## First login
 

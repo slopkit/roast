@@ -26,6 +26,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- `/admin` without the slash at the end showed a broken page. It now leads to `/admin/`.
+- **Continue with GitLab** on roast.slopkit.dev failed, because gitlab.com refused the server's credentials. It now signs in with gitlab.techtailors.net. Projects on gitlab.com stay connected.
 - A comment that somebody submitted stays as it was when another reviewer with the same link sends one under its id. Theirs becomes a comment of its own.
 - Comments reach an agent on a Rig runtime over HTTP again. Roast connected at an address that Rig no longer has.
 - Choosing a project in the admin's **Add project** window emptied the whole form, so the project could not be added. The form now stays as it is until the window closes.
