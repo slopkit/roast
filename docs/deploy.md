@@ -59,8 +59,8 @@ Set these on the **slopkit/roast** GitLab project (or group). Push uses in-clust
 | Variable | Purpose |
 |---|---|
 | `ADMIN_ENCRYPTION_KEY` | Encrypts stored GitLab tokens (required in production) |
-| `GITLAB_OAUTH_CLIENT_ID` | GitLab OAuth app ID for admin |
-| `GITLAB_OAUTH_CLIENT_SECRET` | GitLab OAuth app secret |
+| `GITLAB_OAUTH_CLIENT_ID` | ID of the "Roast" OAuth application on the GitLab that `DEFAULT_GITLAB_URL` in `deploy.nix` names |
+| `GITLAB_OAUTH_CLIENT_SECRET` | Its secret. Review deploys get placeholders for both, so GitLab sign-in does not work there |
 | `MANAGE_TOKEN` | Lets a program [set up projects](admin-setup.md#by-a-program). Optional |
 | `DEMO_ACCESS_TOKEN` | Token of the `roast_bot` user that posts [demo](guide.md#public-demo) comments. Expires 2027-12-20 |
 | `SLOPKIT_ACCOUNT_CLIENT_ID` / `SLOPKIT_ACCOUNT_CLIENT_SECRET` | The "Roast" OAuth application in SlopKit's Clerk instance |

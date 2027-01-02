@@ -42,6 +42,9 @@ in
       DATABASE_PATH = "/data/slopkit-roast.db";
       SLOPKIT_ROAST_PUBLIC_URL = "https://roast.slopkit.dev";
       ADMIN_ENCRYPTION_KEY = variables.ADMIN_ENCRYPTION_KEY;
+      # The GitLab where the OAuth application behind the two values below is
+      # registered; "Continue with GitLab" signs in there and nowhere else.
+      DEFAULT_GITLAB_URL = "https://gitlab.techtailors.net";
       GITLAB_OAUTH_CLIENT_ID = variables.GITLAB_OAUTH_CLIENT_ID;
       GITLAB_OAUTH_CLIENT_SECRET = variables.GITLAB_OAUTH_CLIENT_SECRET;
       RIG_DEFAULT_AGENT = defaultAgent;
